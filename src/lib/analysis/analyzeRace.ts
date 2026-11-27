@@ -9,6 +9,8 @@ export type DistanceMode = "watch" | "official";
 export const OFFICIAL_DISTANCE_M: Record<RaceType, number> = { half: 21097.5, full: 42195 };
 
 export type RaceAnalysis = {
+  /** The track the segments were measured on: trimmed, and scaled in official mode. */
+  measuredTrack: TrackPoint[];
   segments: Segment[];
   halves: Halves;
   totalDistanceM: number;
@@ -43,6 +45,7 @@ export function analyzeRace(
   ].filter((segment): segment is Segment => segment !== null);
 
   return {
+    measuredTrack,
     segments: [...fastest, halves.first, halves.second],
     halves,
     totalDistanceM: halves.second.endDistanceM - halves.first.startDistanceM,

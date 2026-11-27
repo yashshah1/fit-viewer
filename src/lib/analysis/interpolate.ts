@@ -14,6 +14,33 @@ export function timeAtDistance(track: TrackPoint[], distanceM: number): number {
   return before.elapsedSec + fraction * (after.elapsedSec - before.elapsedSec);
 }
 
+export type LatLon = [lat: number, lon: number];
+
+/** GPS positions covering a stretch of the race, with ends interpolated so a highlight starts and stops at the exact distances. */
+export function pathBetween(track: TrackPoint[], startDistanceM: number, endDistanceM: number): LatLon[] {
+  const inside = track
+    .filter((point) => point.distanceM > startDistanceM && point.distanceM < endDistanceM)
+    .flatMap(toLatLon);
+  const start = positionAtDistance(track, startDistanceM);
+  const end = positionAtDistance(track, endDistanceM);
+  return [...(start ? [start] : []), ...inside, ...(end ? [end] : [])];
+}
+
+function positionAtDistance(track: TrackPoint[], distanceM: number): LatLon | null {
+  const afterIndex = firstIndexAtOrBeyond(track, distanceM);
+  const after = track[afterIndex];
+  const before = track[afterIndex - 1];
+  if (!before || before.distanceM === after.distanceM) return toLatLon(after)[0] ?? null;
+  if (before.lat == null || before.lon == null || after.lat == null || after.lon == null) return null;
+
+  const fraction = (distanceM - before.distanceM) / (after.distanceM - before.distanceM);
+  return [before.lat + fraction * (after.lat - before.lat), before.lon + fraction * (after.lon - before.lon)];
+}
+
+function toLatLon(point: TrackPoint): LatLon[] {
+  return point.lat != null && point.lon != null ? [[point.lat, point.lon]] : [];
+}
+
 function firstIndexAtOrBeyond(track: TrackPoint[], distanceM: number): number {
   let low = 0;
   let high = track.length - 1;

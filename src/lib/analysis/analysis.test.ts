@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "@/lib/track";
 import { analyzeRace, detectRaceType } from "./analyzeRace";
 import { fastestWindow } from "./fastestWindow";
+import { pathBetween } from "./interpolate";
 import { splitHalves } from "./halves";
 import { trackFromPace } from "./testTracks";
 
@@ -89,5 +90,32 @@ describe("analyzeRace", () => {
 
     expect(analysis.totalSec).toBeCloseTo(finish.elapsedSec, 6);
     expect(analysis.halves.first.startSec).toBe(600);
+  });
+});
+
+describe("pathBetween", () => {
+  const track: TrackPoint[] = [
+    { distanceM: 0, elapsedSec: 0, lat: 0, lon: 0 },
+    { distanceM: 100, elapsedSec: 30, lat: 0, lon: 1 },
+    { distanceM: 200, elapsedSec: 60, lat: 0, lon: 2 },
+    { distanceM: 300, elapsedSec: 90, lat: 0, lon: 3 },
+  ];
+
+  it("interpolates both ends and keeps the points in between", () => {
+    expect(pathBetween(track, 50, 250)).toEqual([
+      [0, 0.5],
+      [0, 1],
+      [0, 2],
+      [0, 2.5],
+    ]);
+  });
+
+  it("covers the whole course from start to finish", () => {
+    expect(pathBetween(track, 0, 300)).toEqual([
+      [0, 0],
+      [0, 1],
+      [0, 2],
+      [0, 3],
+    ]);
   });
 });

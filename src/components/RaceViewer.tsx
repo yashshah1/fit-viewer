@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { SegmentId } from "@/lib/analysis/segment";
@@ -9,6 +10,12 @@ import type { TrackPoint } from "@/lib/track";
 import { RaceControls } from "./RaceControls";
 import { SegmentTable } from "./SegmentTable";
 import { TrackDropzone } from "./TrackDropzone";
+
+// Leaflet reads `window` when imported, so the map can only render in the browser.
+const RouteMap = dynamic(() => import("./RouteMap"), {
+  ssr: false,
+  loading: () => <div className="h-[420px] w-full animate-pulse rounded-lg bg-zinc-100 lg:h-[560px] dark:bg-zinc-900" />,
+});
 
 type LoadedRace = { fileName: string; track: TrackPoint[] };
 
@@ -23,6 +30,7 @@ export function RaceViewer() {
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),
     [loadedRace, raceType, distanceMode],
   );
+  const highlightedSegment = analysis?.segments.find((segment) => segment.id === hoveredSegmentId) ?? null;
 
   async function handleFile(file: File) {
     try {
@@ -55,12 +63,19 @@ export function RaceViewer() {
             onDistanceModeChange={setDistanceMode}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
-          <SegmentTable
-            segments={analysis.segments}
-            halves={analysis.halves}
-            hoveredSegmentId={hoveredSegmentId}
-            onHoverSegment={setHoveredSegmentId}
-          />
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            <SegmentTable
+              segments={analysis.segments}
+              halves={analysis.halves}
+              hoveredSegmentId={hoveredSegmentId}
+              onHoverSegment={setHoveredSegmentId}
+            />
+            <RouteMap
+              key={loadedRace.fileName}
+              measuredTrack={analysis.measuredTrack}
+              highlightedSegment={highlightedSegment}
+            />
+          </div>
         </section>
       )}
     </div>
