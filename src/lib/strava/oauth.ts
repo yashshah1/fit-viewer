@@ -10,6 +10,17 @@ export const REQUIRED_SCOPE = "activity:read_all";
 export const STATE_COOKIE_NAME = "strava_oauth_state";
 export const STATE_COOKIE_OPTIONS = cookieOptions(10 * 60);
 
+export class TokenRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Strava token request failed with HTTP ${status}.`);
+  }
+
+  /** Strava answers 400 or 401 when the refresh token was revoked or replaced; anything else may be temporary. */
+  get isRejected(): boolean {
+    return this.status === 400 || this.status === 401;
+  }
+}
+
 type TokenResponse = {
   access_token: string;
   refresh_token: string;
@@ -59,7 +70,7 @@ async function requestToken(grant: Record<string, string>): Promise<TokenRespons
     method: "POST",
     body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, ...grant }),
   });
-  if (!response.ok) throw new Error(`Strava token request failed with HTTP ${response.status}.`);
+  if (!response.ok) throw new TokenRequestError(response.status);
   return response.json();
 }
 

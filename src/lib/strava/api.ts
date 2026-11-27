@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
-import { refreshSession } from "./oauth";
+import { refreshSession, TokenRequestError } from "./oauth";
 import { openSession, sealSession, SESSION_COOKIE_NAME, SESSION_COOKIE_OPTIONS, type StravaSession } from "./session";
 import type { StravaApiError } from "./types";
 
@@ -54,8 +54,11 @@ async function currentSession(): Promise<StravaSession> {
   if (!session) throw await reconnect();
   if (session.expiresAt - Date.now() / 1000 > REFRESH_MARGIN_SEC) return session;
 
-  const refreshed = await refreshOnce(session).catch(() => null);
-  if (!refreshed) throw await reconnect();
+  const refreshed = await refreshOnce(session).catch(async (error) => {
+    // Only a refused token means the user has to connect again; an outage shouldn't log them out.
+    if (error instanceof TokenRequestError && error.isRejected) throw await reconnect();
+    throw new StravaRequestError("upstream", 502, "Couldn't reach Strava. Try again in a moment.");
+  });
   cookieStore.set(SESSION_COOKIE_NAME, await sealSession(refreshed), SESSION_COOKIE_OPTIONS);
   return refreshed;
 }
