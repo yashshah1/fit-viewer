@@ -2,8 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { filterActivities } from "@/lib/strava/filterActivities";
 import type { ActivitySummary, StravaApiError } from "@/lib/strava/types";
 import type { Units } from "@/lib/units";
+import { NO_FILTER_INPUTS, StravaSearchFilters, toActivityFilters } from "./StravaSearchFilters";
 import { StravaSearchTable } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
 
@@ -27,7 +29,7 @@ class StravaRequestError extends Error {
     readonly status: number,
     readonly body: StravaApiError | null,
   ) {
-    super(body?.message ?? `Strava request failed (${status}).`);
+    super(body?.message ?? `Loading activities failed (error ${status}). Try again in a moment.`);
   }
 }
 
@@ -35,7 +37,7 @@ const isUnits = (value: unknown): value is Units => value === "km" || value === 
 const subscribeToNothing = () => () => {};
 
 /**
- * The stored units and today's date exist only in the browser. Rendering nothing until then keeps the
+ * The stored units and today's date exist only in the browser. Showing a placeholder until then keeps the
  * prerendered page static and stops the server's guess from mismatching the browser's values.
  */
 export function StravaSearch() {
@@ -49,6 +51,7 @@ function StravaSearchInBrowser() {
   const [units] = useStoredState<Units>("units", "km", isUnits);
   const [dateRange, setDateRange] = useState(lastTwelveMonths);
   const [loaded, setLoaded] = useState<LoadedActivities>({ dateRange: null, activities: [], isComplete: false, errorMessage: null });
+  const [filterInputs, setFilterInputs] = useState(NO_FILTER_INPUTS);
 
   useEffect(() => {
     const range = epochRange(dateRange);
@@ -81,16 +84,22 @@ function StravaSearchInBrowser() {
   const isCurrent = loaded.dateRange === dateRange;
   const isLoading = isRangeValid && !(isCurrent && loaded.isComplete);
   const activities = useMemo(() => (isCurrent ? newestFirst(loaded.activities) : []), [isCurrent, loaded.activities]);
+  const presentSportTypes = useMemo(() => [...new Set(activities.map((activity) => activity.sportType))].sort(), [activities]);
+  const matchingActivities = useMemo(
+    () => filterActivities(activities, toActivityFilters(filterInputs, presentSportTypes, units)),
+    [activities, filterInputs, presentSportTypes, units],
+  );
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 dark:scheme-dark">
       <DateRangeInputs dateRange={dateRange} onChange={setDateRange} />
+      <StravaSearchFilters inputs={filterInputs} onChange={setFilterInputs} presentSportTypes={presentSportTypes} units={units} />
       <p className="text-sm text-zinc-500 tabular-nums" aria-live="polite">
         {!isRangeValid
           ? "Pick a start date on or before the end date."
           : isLoading
             ? `Loading… ${activities.length} activities`
-            : `${activities.length} activities${activities.length >= PAGE_SIZE * MAX_PAGES ? " (the most Strava search loads at once; narrow the dates to see the rest)" : ""}`}
+            : activities.length > 0 && countText(matchingActivities.length, activities.length)}
       </p>
       {isCurrent && loaded.errorMessage && (
         <p role="alert" className="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
@@ -100,9 +109,21 @@ function StravaSearchInBrowser() {
       {!isLoading && isRangeValid && activities.length === 0 && !loaded.errorMessage && (
         <EmptyState title="No activities between these dates." hint="Try an earlier start date." />
       )}
-      {activities.length > 0 && <StravaSearchTable activities={activities} units={units} />}
+      {activities.length > 0 && matchingActivities.length === 0 && (
+        <EmptyState
+          title="No activities match these filters."
+          hint="Try fewer name words, more activity types, a wider distance or time range, or turn off Races only."
+        />
+      )}
+      {matchingActivities.length > 0 && <StravaSearchTable activities={matchingActivities} units={units} />}
     </div>
   );
+}
+
+function countText(matchingCount: number, loadedCount: number): string {
+  const count = `${matchingCount} of ${loadedCount} activities`;
+  // Past the page cap the oldest or newest activities are missing, which the count alone wouldn't show.
+  return loadedCount >= PAGE_SIZE * MAX_PAGES ? `${count} (the most one search loads; narrow the dates to see the rest)` : count;
 }
 
 function DateRangeInputs({ dateRange, onChange }: { dateRange: DateRange; onChange: (dateRange: DateRange) => void }) {
