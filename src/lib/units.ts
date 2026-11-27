@@ -1,5 +1,7 @@
 export type Units = "km" | "mi";
 
+export const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
+
 export const METRES_PER_UNIT: Record<Units, number> = { km: 1000, mi: 1609.344 };
 
 export function formatDistance(distanceM: number, units: Units, digits = 2): string {

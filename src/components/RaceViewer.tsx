@@ -7,7 +7,7 @@ import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
-import { formatDistance, type Units } from "@/lib/units";
+import { formatDistance, isUnits, type Units } from "@/lib/units";
 import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
@@ -78,7 +78,6 @@ function parseActivityId(param: string | null): number | null {
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
 const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
 
-const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
   Array.isArray(value) && value.every((key) => PANEL_LABELS.some((panel) => panel.key === key));

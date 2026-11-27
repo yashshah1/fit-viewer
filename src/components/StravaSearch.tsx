@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { filterActivities } from "@/lib/strava/filterActivities";
 import type { ActivitySummary, StravaApiError } from "@/lib/strava/types";
-import type { Units } from "@/lib/units";
+import { isUnits, type Units } from "@/lib/units";
 import { NO_FILTER_INPUTS, StravaSearchFilters, toActivityFilters } from "./StravaSearchFilters";
 import { StravaSearchTable } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
@@ -33,7 +33,6 @@ class StravaRequestError extends Error {
   }
 }
 
-const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
 const subscribeToNothing = () => () => {};
 
 /**
