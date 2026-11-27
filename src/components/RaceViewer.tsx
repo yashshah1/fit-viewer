@@ -34,9 +34,12 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 const SMOOTHING_WINDOW_M = 100;
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
-type LoadedRace = ParsedRace & { fileName: string };
+type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
 
-const raceName = (fileName: string) => fileName.replace(/\.(fit|gpx)$/i, "");
+const raceNameFromFile = (fileName: string) => fileName.replace(/\.(fit|gpx)$/i, "");
+
+// Remounts the table and map, resetting their scroll and zoom, when a different race loads.
+const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
 
 const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
@@ -114,7 +117,7 @@ export function RaceViewer() {
       : buildComparison(
           analysis.measuredTrack,
           analyzeRace(comparisonRace!.track, detectRaceType(comparisonRace!.track), "watch").measuredTrack,
-          raceName(comparisonRace!.fileName),
+          comparisonRace!.name,
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
   }, [analysis, comparisonRace, ghostPlan, isChartSmoothed]);
@@ -155,7 +158,7 @@ export function RaceViewer() {
 
   async function handleComparisonFile(file: File) {
     try {
-      setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), fileName: file.name });
+      setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
       setGhostPlan(null);
       setParseError(null);
     } catch (error) {
@@ -163,17 +166,20 @@ export function RaceViewer() {
     }
   }
 
+  function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
+    const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
+    hasReadViewFromUrl.current = true;
+    setLoadedRace({ ...parsedRace, name, stravaActivityId });
+    setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
+    if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
+    setSelection(savedView.selection ?? null);
+    setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
+    setParseError(null);
+  }
+
   async function handleFile(file: File) {
     try {
-      const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
-      const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
-      hasReadViewFromUrl.current = true;
-      setLoadedRace({ ...parsedRace, fileName: file.name });
-      setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
-      if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
-      setSelection(savedView.selection ?? null);
-      setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
-      setParseError(null);
+      showRace(parseTrackFile(file.name, await file.arrayBuffer()), raceNameFromFile(file.name));
     } catch (error) {
       setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
     }
@@ -187,7 +193,7 @@ export function RaceViewer() {
       {loadedRace && analysis && (
         <section className="flex flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-xl font-semibold">{raceName(loadedRace.fileName)}</h2>
+            <h2 className="text-xl font-semibold">{loadedRace.name}</h2>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
               {formatDuration(analysis.totalSec)}
               {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
@@ -226,7 +232,7 @@ export function RaceViewer() {
           {/* Collapsing the table hands its column to the map. */}
           <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
             <SegmentTable
-              key={loadedRace.fileName}
+              key={raceKey(loadedRace)}
               tabs={tabs}
               units={units}
               comparison={comparison}
@@ -237,7 +243,7 @@ export function RaceViewer() {
             />
             <div className={isTableCollapsed ? "" : "lg:sticky lg:top-4"}>
               <RouteMap
-                key={loadedRace.fileName}
+                key={raceKey(loadedRace)}
                 measuredTrack={analysis.measuredTrack}
                 highlightedSegment={highlightedSegment}
                 hoveredDistanceM={hoveredDistanceM}
@@ -271,7 +277,7 @@ export function RaceViewer() {
               onZoomChange={setZoomRange}
               hiddenPanels={hiddenPanels}
               comparison={comparison}
-              raceName={raceName(loadedRace.fileName)}
+              raceName={loadedRace.name}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
             />
