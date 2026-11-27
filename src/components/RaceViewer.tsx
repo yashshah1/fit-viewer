@@ -18,7 +18,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
   loading: () => <div className="h-[420px] w-full animate-pulse rounded-lg bg-zinc-100 lg:h-[560px] dark:bg-zinc-900" />,
 });
 
-const SMOOTHING_WINDOW_M = 500;
+const SMOOTHING_WINDOW_M = 100;
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = { fileName: string; track: TrackPoint[] };
