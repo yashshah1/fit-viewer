@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# race files are personal data; keep them local
+/fixtures/*
+!/fixtures/.gitkeep

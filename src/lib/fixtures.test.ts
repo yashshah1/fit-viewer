@@ -1,0 +1,34 @@
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
+import { parseTrackFile } from "@/lib/parse/parseTrackFile";
+
+function parseFixture(fileName: string) {
+  const bytes = readFileSync(`fixtures/${fileName}`);
+  const arrayBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return parseTrackFile(fileName, arrayBuffer);
+}
+
+// Race files are personal and not committed, so each check runs only where its file exists.
+// Expected values come from this app's own output, checked against each race's
+// elapsed time; they guard against regressions rather than prove correctness.
+const HALF_MARATHONS = [
+  { fileName: "RVM 2025.fit", totalSec: 6083, fastest5kSec: 1395.5, diffSec: 30.8 },
+  { fileName: "RVM Half 2026.fit", totalSec: 5342, fastest5kSec: 1222.9, diffSec: -97.5 },
+  { fileName: "Victoria Half 1:28:56 PB.fit", totalSec: 5332, fastest5kSec: 1187.7, diffSec: -137.3 },
+];
+
+describe("sample half marathons", () => {
+  for (const { fileName, totalSec, fastest5kSec, diffSec } of HALF_MARATHONS) {
+    it.skipIf(!existsSync(`fixtures/${fileName}`))(`${fileName} matches its known splits`, () => {
+      const track = parseFixture(fileName);
+      const analysis = analyzeRace(track, detectRaceType(track), "watch");
+
+      expect(detectRaceType(track)).toBe("half");
+      expect(track.every((point) => point.lat != null && point.lon != null)).toBe(true);
+      expect(analysis.totalSec).toBeCloseTo(totalSec, 0);
+      expect(analysis.segments.find((s) => s.id === "fastest5k")!.durationSec).toBeCloseTo(fastest5kSec, 0);
+      expect(analysis.halves.diffSec).toBeCloseTo(diffSec, 0);
+    });
+  }
+});

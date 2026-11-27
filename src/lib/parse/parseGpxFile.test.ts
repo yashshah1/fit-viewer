@@ -37,6 +37,11 @@ describe("parseGpxFile", () => {
     expect(track).toHaveLength(2);
   });
 
+  it("explains that a route export without timestamps can't be analyzed", () => {
+    const route = gpx(`<trkpt lat="42.00" lon="-71.00"></trkpt><trkpt lat="42.01" lon="-71.00"></trkpt>`);
+    expect(() => parseGpxFile(route)).toThrow(/route export/);
+  });
+
   it("rejects files that are not GPX", () => {
     expect(() => parseGpxFile("<kml></kml>")).toThrow(TrackParseError);
     expect(() => parseGpxFile("not xml at all <")).toThrow(TrackParseError);

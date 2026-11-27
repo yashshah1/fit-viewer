@@ -10,9 +10,16 @@ export function parseGpxFile(gpxText: string): TrackPoint[] {
     throw new TrackParseError("This is not a .gpx file.");
   }
 
+  const trackPoints = Array.from(doc.getElementsByTagName("trkpt"));
+  if (trackPoints.length > 0 && doc.getElementsByTagName("time").length === 0) {
+    throw new TrackParseError(
+      "This GPX has a course but no timestamps, so it looks like a route export. Export the recorded activity instead.",
+    );
+  }
+
   const samples: TimedSample[] = [];
   let previous: { lat: number; lon: number; distanceM: number } | undefined;
-  for (const trackPoint of Array.from(doc.getElementsByTagName("trkpt"))) {
+  for (const trackPoint of trackPoints) {
     const lat = Number(trackPoint.getAttribute("lat"));
     const lon = Number(trackPoint.getAttribute("lon"));
     const timeText = trackPoint.getElementsByTagName("time")[0]?.textContent;
