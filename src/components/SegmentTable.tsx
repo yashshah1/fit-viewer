@@ -29,7 +29,11 @@ type Column = {
 };
 
 const statColumns = (units: Units): Column[] => [
-  { header: `Pace /${units}`, value: (s) => formatDuration(paceInUnits(s.paceSecPerKm, units)) },
+  {
+    header: `Pace /${units}`,
+    // A stop covers a few metres of drift, so its pace is meaningless.
+    value: (s) => (s.group === "stops" ? null : formatDuration(paceInUnits(s.paceSecPerKm, units))),
+  },
   {
     header: `GAP /${units}`,
     title: "Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)",

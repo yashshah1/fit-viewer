@@ -6,7 +6,8 @@ export type SegmentGroup =
   | "laps"
   | "selection"
   | "climbs"
-  | "descents";
+  | "descents"
+  | "stops";
 
 export type Span = { startDistanceM: number; endDistanceM: number; startSec: number; endSec: number };
 

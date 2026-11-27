@@ -120,11 +120,14 @@ export function RaceViewer() {
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
     const climbs = [...analysis.climbs, ...analysis.descents];
     const climbTabs: SegmentTab[] = climbs.length > 0 ? [{ id: "climbs", label: "Climbs", segments: climbs }] : [];
+    const stopTabs: SegmentTab[] =
+      analysis.stops.length > 0 ? [{ id: "stops", label: "Stops", segments: analysis.stops }] : [];
     const allTabs = [
       ...highlights,
       { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
       ...laps,
       ...climbTabs,
+      ...stopTabs,
     ];
     // The selection stays pinned above the rows whichever tab is open.
     return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;
@@ -167,7 +170,8 @@ export function RaceViewer() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-semibold">{raceName(loadedRace.fileName)}</h2>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
-              {formatDuration(analysis.totalSec)} · {formatDistance(analysis.totalDistanceM, units)} {units}
+              {formatDuration(analysis.totalSec)}
+              {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
               {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
             </p>
           </div>

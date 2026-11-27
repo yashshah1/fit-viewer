@@ -20,18 +20,25 @@ type Props = {
 const COURSE_STYLE = { color: "#3f3f46", weight: 3, opacity: 0.9 };
 const HIGHLIGHT_STYLE = { color: "#ea580c", weight: 6, opacity: 0.95 };
 const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillColor: "#257de0", fillOpacity: 1 };
+const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.color, fillOpacity: 1 };
+/** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
+const MIN_HIGHLIGHT_LINE_M = 100;
 
 export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDistanceM, focusRange }: Props) {
   const coursePath = useMemo(
     () => pathBetween(measuredTrack, measuredTrack[0].distanceM, measuredTrack[measuredTrack.length - 1].distanceM),
     [measuredTrack],
   );
+  const isSpot =
+    highlightedSegment != null &&
+    highlightedSegment.endDistanceM - highlightedSegment.startDistanceM < MIN_HIGHLIGHT_LINE_M;
   const highlightPath = useMemo(
     () =>
       highlightedSegment &&
       pathBetween(measuredTrack, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM),
     [measuredTrack, highlightedSegment],
   );
+  const spotPosition = isSpot ? positionAtDistance(measuredTrack, highlightedSegment.startDistanceM) : null;
 
   const focusPath = useMemo(
     () => (focusRange ? pathBetween(measuredTrack, focusRange.startDistanceM, focusRange.endDistanceM) : null),
@@ -60,7 +67,8 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
         className="grayscale"
       />
       <Polyline positions={coursePath} pathOptions={COURSE_STYLE} />
-      {highlightPath && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
+      {highlightPath && !isSpot && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
+      {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
       {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
     </MapContainer>
   );

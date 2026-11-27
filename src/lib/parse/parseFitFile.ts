@@ -28,6 +28,7 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
           lat: hasPosition ? positionLat * SEMICIRCLES_TO_DEGREES : undefined,
           lon: hasPosition ? positionLong * SEMICIRCLES_TO_DEGREES : undefined,
           altitudeM: record.enhancedAltitude ?? record.altitude,
+          speedMps: record.enhancedSpeed ?? record.speed,
           heartRateBpm: record.heartRate,
           powerW: record.power,
           // Garmin records running cadence per leg; double it to get steps per minute.

@@ -78,3 +78,20 @@ it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("finds the Squamish climbs and de
   expect(descent.endDistanceM / 1000).toBeCloseTo(23.96, 1);
   expect(Math.abs(netChangeM(descent) - 840)).toBeLessThan(10);
 });
+
+it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("finds the Squamish aid-station stops and moving time", () => {
+  const { track } = parseFixture(SQUAMISH);
+  const analysis = analyzeRace(track, "trail", "watch");
+
+  expect(analysis.stops.map((stop) => stop.label)).toEqual([
+    "Stop at km 8.7",
+    "Stop at km 19.6",
+    "Stop at km 24.5",
+    "Stop at km 35.0",
+    "Stop at km 42.8",
+    "Stop at km 49.3",
+  ]);
+  // 22:54 of the 8:06 spent standing, counting short pauses too.
+  expect(Math.abs(analysis.totalSec - analysis.movingSec - 1374)).toBeLessThan(15);
+  expect(Math.abs(analysis.movingSec - 27792)).toBeLessThan(15);
+});

@@ -4,6 +4,8 @@ export type TrackPoint = {
   lat?: number;
   lon?: number;
   altitudeM?: number;
+  /** The watch's own speed, which reads zero while standing even as GPS drift adds distance. */
+  speedMps?: number;
   heartRateBpm?: number;
   powerW?: number;
   /** Steps per minute, counting both feet. */

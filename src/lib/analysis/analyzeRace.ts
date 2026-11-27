@@ -8,6 +8,7 @@ import { lapSegments } from "./lapSegments";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 import { withStats } from "./segmentStats";
+import { movingSec, stopSegments } from "./stops";
 import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
@@ -51,13 +52,16 @@ export type RaceAnalysis = {
   laps: Segment[];
   /** Kept so stats can be computed later for stretches the user selects. */
   profile: GradeProfile | null;
-  /** Trail races only; empty for road races. */
+  /** Climbs, descents and stops are only found on trail races; empty otherwise. */
   climbs: Segment[];
   descents: Segment[];
+  stops: Segment[];
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
   totalDistanceM: number;
   totalSec: number;
+  /** Total time minus time standing still. */
+  movingSec: number;
   ascentM: number;
   descentM: number;
 };
@@ -89,6 +93,7 @@ export function analyzeRace(
     measuredTrack,
     totalDistanceM: finish.distanceM - start.distanceM,
     totalSec: finish.elapsedSec - start.elapsedSec,
+    movingSec: movingSec(measuredTrack),
     ...elevationChange(runningTrack),
   };
   const profile = gradeProfile(measuredTrack);
@@ -104,6 +109,8 @@ export function analyzeRace(
       laps: lapRows,
       climbs: withStats(climbs, measuredTrack, profile),
       descents: withStats(descents, measuredTrack, profile),
+      // GAP of standing still means nothing, so stops get no grade profile.
+      stops: withStats(stopSegments(measuredTrack, units), measuredTrack, null),
       segments: [],
       halves: null,
     };
@@ -120,7 +127,7 @@ export function analyzeRace(
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
   const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
-  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], segments, halves };
+  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], stops: [], segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {
