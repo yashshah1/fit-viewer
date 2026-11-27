@@ -2,6 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo } from "react";
+import { latLngBounds, point, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
@@ -76,13 +77,23 @@ function ResizeWithContainer() {
   return null;
 }
 
+/**
+ * Frames the path at a whole zoom level: tiles drawn at in-between levels leave hairline
+ * gaps in Chrome, so only a pinch in progress is allowed to sit between levels.
+ */
 function FrameOnChange({ path }: { path: LatLon[] }) {
   const map = useMap();
   useEffect(() => {
-    if (path.length >= 2) map.fitBounds(path, { padding: [24, 24] });
+    if (path.length < 2) return;
+    const bounds = latLngBounds(path);
+    const fittingZoom = map.getBoundsZoom(bounds, false, point(48, 48));
+    map.setView(bounds.getCenter(), Math.floor(fittingZoom), { animate: false });
   }, [map, path]);
   return null;
 }
+
+/** After the fingers stop, the map settles on the nearest whole zoom level. */
+const PINCH_SETTLE_MS = 250;
 
 /** Pinch zoom in desktop Safari, a non-standard event that TypeScript's DOM types don't include. */
 type SafariGestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
@@ -96,12 +107,21 @@ function PinchToZoom() {
   useEffect(() => {
     const container = map.getContainer();
     let gestureStartZoom = map.getZoom();
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    let lastPinchPoint = map.getSize().divideBy(2);
+
+    function zoomDuringPinch(pinchPoint: Point, zoom: number) {
+      lastPinchPoint = pinchPoint;
+      map.setZoomAround(pinchPoint, zoom, { animate: false });
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => map.setZoomAround(lastPinchPoint, Math.round(map.getZoom())), PINCH_SETTLE_MS);
+    }
 
     // Chrome, Firefox and Edge report a trackpad pinch as a wheel event with ctrlKey set.
     function handleWheel(event: WheelEvent) {
       if (!event.ctrlKey) return;
       event.preventDefault();
-      map.setZoomAround(map.mouseEventToContainerPoint(event), map.getZoom() - event.deltaY * 0.01, { animate: false });
+      zoomDuringPinch(map.mouseEventToContainerPoint(event), map.getZoom() - event.deltaY * 0.01);
     }
     function handleGestureStart(event: Event) {
       event.preventDefault();
@@ -110,14 +130,15 @@ function PinchToZoom() {
     function handleGestureChange(event: Event) {
       event.preventDefault();
       const gesture = event as SafariGestureEvent;
-      const point = map.mouseEventToContainerPoint(gesture as unknown as MouseEvent);
-      map.setZoomAround(point, gestureStartZoom + Math.log2(gesture.scale), { animate: false });
+      const pinchPoint = map.mouseEventToContainerPoint(gesture as unknown as MouseEvent);
+      zoomDuringPinch(pinchPoint, gestureStartZoom + Math.log2(gesture.scale));
     }
 
     container.addEventListener("wheel", handleWheel, { passive: false });
     container.addEventListener("gesturestart", handleGestureStart);
     container.addEventListener("gesturechange", handleGestureChange);
     return () => {
+      clearTimeout(settleTimer);
       container.removeEventListener("wheel", handleWheel);
       container.removeEventListener("gesturestart", handleGestureStart);
       container.removeEventListener("gesturechange", handleGestureChange);
