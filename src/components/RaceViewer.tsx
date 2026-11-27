@@ -1,13 +1,16 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, type Units } from "@/lib/units";
+import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
+import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { ParsedRace } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { buildComparison } from "@/lib/compare/comparison";
@@ -20,7 +23,7 @@ import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
-import { StartChooser } from "./StartChooser";
+import { ConnectWithStrava, StartChooser } from "./StartChooser";
 import { TrailSummary } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useStoredState } from "./useStoredState";
@@ -36,7 +39,41 @@ const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
 
+/** `needsReconnect`: Strava refused the session, so the fix is to connect again. */
+type LoadError = { message: string; needsReconnect?: boolean };
+
+class StravaLoadError extends Error {
+  constructor(
+    message: string,
+    readonly needsReconnect: boolean,
+  ) {
+    super(message);
+  }
+}
+
 const raceNameFromFile = (fileName: string) => fileName.replace(/\.(fit|gpx)$/i, "");
+
+async function fetchStravaRace(activityId: number): Promise<{ parsedRace: ParsedRace; name: string }> {
+  const response = await fetch(`/api/strava/activities/${activityId}`);
+  if (!response.ok) {
+    const apiError = (await response.json().catch(() => null)) as StravaApiError | null;
+    throw new StravaLoadError(apiError?.message ?? "Could not load this activity from Strava.", apiError?.error === "reconnect");
+  }
+  const payload = (await response.json()) as StravaActivityPayload;
+  return { parsedRace: parseStravaActivity(payload), name: payload.activity.name };
+}
+
+function stravaLoadError(error: unknown): LoadError {
+  if (error instanceof StravaLoadError) return { message: error.message, needsReconnect: error.needsReconnect };
+  if (error instanceof TrackParseError) return { message: error.message };
+  return { message: "Could not load this activity from Strava." };
+}
+
+/** Ignores anything but a positive whole number, since the query string can be edited by hand. */
+function parseActivityId(param: string | null): number | null {
+  const activityId = Number(param);
+  return param && Number.isSafeInteger(activityId) && activityId > 0 ? activityId : null;
+}
 
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
 const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
@@ -48,7 +85,7 @@ const isPanelKeys = (value: unknown): value is PanelKey[] =>
 
 export function RaceViewer() {
   const [loadedRace, setLoadedRace] = useState<LoadedRace | null>(null);
-  const [parseError, setParseError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
@@ -63,13 +100,19 @@ export function RaceViewer() {
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
-  /** The URL hash describes the view of a race; only the first file loaded after opening the page restores it. */
+  const stravaActivityId = parseActivityId(useSearchParams().get("strava"));
+  /** The last activity whose fetch finished, shown or failed; the one in the URL is loading until it gets here. */
+  const [settledStravaActivityId, setSettledStravaActivityId] = useState<number | null>(null);
+  const isLoadingStrava = stravaActivityId != null && settledStravaActivityId !== stravaActivityId;
+  /** The URL hash describes the view of a race; only the first race loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
 
   useEffect(() => {
     if (!loadedRace) return;
     const hash = encodeViewState({ raceType, distanceMode, selection: selection ?? undefined, isZoomed: zoomRange != null });
-    window.history.replaceState(null, "", `${window.location.pathname}${hash ? `#${hash}` : ""}`);
+    // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
+    const query = loadedRace.stravaActivityId ? `?strava=${loadedRace.stravaActivityId}` : "";
+    window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
   }, [loadedRace, raceType, distanceMode, selection, zoomRange]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
@@ -161,9 +204,9 @@ export function RaceViewer() {
     try {
       setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
       setGhostPlan(null);
-      setParseError(null);
+      setLoadError(null);
     } catch (error) {
-      setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
+      setLoadError({ message: error instanceof TrackParseError ? error.message : "Could not read this file." });
     }
   }
 
@@ -175,7 +218,7 @@ export function RaceViewer() {
     if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
     setSelection(savedView.selection ?? null);
     setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
-    setParseError(null);
+    setLoadError(null);
     setIsChooserOpen(false);
   }
 
@@ -183,24 +226,59 @@ export function RaceViewer() {
     try {
       showRace(parseTrackFile(file.name, await file.arrayBuffer()), raceNameFromFile(file.name));
     } catch (error) {
-      setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
+      setLoadError({ message: error instanceof TrackParseError ? error.message : "Could not read this file." });
     }
   }
+
+  const showStravaRace = useEffectEvent((parsedRace: ParsedRace, name: string, activityId: number) =>
+    showRace(parsedRace, name, activityId),
+  );
+
+  useEffect(() => {
+    if (stravaActivityId == null) return;
+    // Dropping a file meanwhile removes the id from the URL, and that race must not be replaced when this resolves.
+    let isCurrent = true;
+    fetchStravaRace(stravaActivityId)
+      .then(({ parsedRace, name }) => isCurrent && showStravaRace(parsedRace, name, stravaActivityId))
+      .catch((error) => isCurrent && setLoadError(stravaLoadError(error)))
+      .finally(() => isCurrent && setSettledStravaActivityId(stravaActivityId));
+    return () => {
+      isCurrent = false;
+    };
+  }, [stravaActivityId]);
 
   return (
     <div className="flex flex-col gap-6">
       <StartChooser
         onFile={handleFile}
-        isCollapsible={loadedRace != null}
+        isCollapsible={loadedRace != null || isLoadingStrava}
         isOpen={isChooserOpen}
         onOpenChange={setIsChooserOpen}
       />
-      {parseError && <p className="text-sm text-red-600 dark:text-red-400">{parseError}</p>}
+      {isLoadingStrava && <p className="text-sm text-zinc-500">Loading from Strava…</p>}
+      {loadError && !isLoadingStrava && (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-red-600 dark:text-red-400">{loadError.message}</p>
+          {loadError.needsReconnect && <ConnectWithStrava />}
+        </div>
+      )}
 
       {loadedRace && analysis && (
         <section className="flex flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-xl font-semibold">{loadedRace.name}</h2>
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2 className="text-xl font-semibold">{loadedRace.name}</h2>
+              {loadedRace.stravaActivityId && (
+                <a
+                  href={`https://www.strava.com/activities/${loadedRace.stravaActivityId}`}
+                  target="_blank"
+                  rel="noopener"
+                  className="text-sm font-bold text-[#FC5200] underline-offset-2 hover:underline"
+                >
+                  View on Strava
+                </a>
+              )}
+            </div>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
               {formatDuration(analysis.totalSec)}
               {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
