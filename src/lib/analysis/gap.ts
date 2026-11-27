@@ -15,7 +15,12 @@ export function minettiCost(grade: number): number {
 
 const FLAT_COST = minettiCost(0);
 
-export type GradeProfile = { startM: number; costRatios: number[] };
+export type GradeProfile = {
+  startM: number;
+  costRatios: number[];
+  /** Running total of flat-equivalent metres at the start of each 10 m step (one more entry than `costRatios`). */
+  cumulativeFlatM: number[];
+};
 
 /** Cost of each 10 m step relative to flat ground, or null when the track has no altitude. */
 export function gradeProfile(track: TrackPoint[]): GradeProfile | null {
@@ -29,16 +34,25 @@ export function gradeProfile(track: TrackPoint[]): GradeProfile | null {
     const grade = (smoothed[to] - smoothed[from]) / ((to - from) * GRID_STEP_M);
     return minettiCost(grade) / FLAT_COST;
   });
-  return { startM: grid.startM, costRatios };
+  const cumulativeFlatM = [0];
+  for (const costRatio of costRatios) cumulativeFlatM.push(cumulativeFlatM[cumulativeFlatM.length - 1] + costRatio * GRID_STEP_M);
+  return { startM: grid.startM, costRatios, cumulativeFlatM };
+}
+
+/**
+ * Flat-ground metres that cost the same effort as running from the profile's start to `distanceM`.
+ * Outside the altitude grid the course counts as flat.
+ */
+export function flatEquivalentAt(profile: GradeProfile, distanceM: number): number {
+  const offsetM = distanceM - profile.startM;
+  if (offsetM <= 0) return offsetM;
+  const step = Math.min(Math.floor(offsetM / GRID_STEP_M), profile.costRatios.length);
+  const intoStepM = offsetM - step * GRID_STEP_M;
+  return profile.cumulativeFlatM[step] + intoStepM * (profile.costRatios[step] ?? 1);
 }
 
 /** Pace the span would have taken on flat ground at the same effort. */
 export function gradeAdjustedPace(profile: GradeProfile, span: Span): number {
-  let flatEquivalentM = 0;
-  profile.costRatios.forEach((costRatio, step) => {
-    const stepStartM = profile.startM + step * GRID_STEP_M;
-    const overlapM = Math.min(span.endDistanceM, stepStartM + GRID_STEP_M) - Math.max(span.startDistanceM, stepStartM);
-    if (overlapM > 0) flatEquivalentM += overlapM * costRatio;
-  });
+  const flatEquivalentM = flatEquivalentAt(profile, span.endDistanceM) - flatEquivalentAt(profile, span.startDistanceM);
   return (span.endSec - span.startSec) / (flatEquivalentM / 1000);
 }
