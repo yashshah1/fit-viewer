@@ -9,11 +9,14 @@ import { formatDuration } from "@/lib/format";
 import { formatDistance, type Units } from "@/lib/units";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { ParsedRace } from "@/lib/track";
-import { RaceChart } from "./RaceChart";
+import { ChartToolbar } from "./ChartToolbar";
+import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
+import { ShortcutHelp } from "./ShortcutHelp";
 import { TrackDropzone } from "./TrackDropzone";
+import { useGlobalShortcuts } from "./useGlobalShortcuts";
 
 // Leaflet reads `window` when imported, so the map can only render in the browser.
 const RouteMap = dynamic(() => import("./RouteMap"), {
@@ -38,11 +41,29 @@ export function RaceViewer() {
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
+  const [hiddenPanels, setHiddenPanels] = useState<PanelKey[]>([]);
+  const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
     if (!nextSelection) setZoomRange(null);
   }
+
+  function toggleZoom() {
+    setZoomRange(zoomRange ? null : selection);
+  }
+
+  function togglePanel(panel: PanelKey) {
+    setHiddenPanels((hidden) => (hidden.includes(panel) ? hidden.filter((key) => key !== panel) : [...hidden, panel]));
+  }
+
+  useGlobalShortcuts({
+    s: () => setIsChartSmoothed((isSmoothed) => !isSmoothed),
+    z: toggleZoom,
+    "?": () => setIsShortcutHelpOpen((isOpen) => !isOpen),
+    Escape: () => (isShortcutHelpOpen ? setIsShortcutHelpOpen(false) : changeSelection(null)),
+    ...Object.fromEntries(PANEL_LABELS.map(({ key }, index) => [String(index + 1), () => togglePanel(key)])),
+  });
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
@@ -143,37 +164,19 @@ export function RaceViewer() {
             </div>
           </div>
           {samples && (
-            <div className="-mb-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
-              <p>
-                {selection ? (
-                  <>
-                    Selected {formatDistance(selection.startDistanceM, units)}–{formatDistance(selection.endDistanceM, units)} {units}{" "}
-                    <button
-                      type="button"
-                      onClick={() => setZoomRange(zoomRange ? null : selection)}
-                      className="underline underline-offset-2"
-                    >
-                      {zoomRange ? "Zoom out" : "Zoom in"}
-                    </button>{" "}
-                    ·{" "}
-                    <button type="button" onClick={() => changeSelection(null)} className="underline underline-offset-2">
-                      Clear
-                    </button>
-                  </>
-                ) : (
-                  "Drag on the chart to select a stretch"
-                )}
-              </p>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={isChartSmoothed}
-                  onChange={(event) => setIsChartSmoothed(event.target.checked)}
-                  className="accent-zinc-900 dark:accent-zinc-100"
-                />
-                Smooth chart ({SMOOTHING_WINDOW_M} m average)
-              </label>
-            </div>
+            <ChartToolbar
+              units={units}
+              selection={selection}
+              isZoomed={zoomRange != null}
+              onToggleZoom={toggleZoom}
+              onClearSelection={() => changeSelection(null)}
+              hiddenPanels={hiddenPanels}
+              onTogglePanel={togglePanel}
+              isSmoothed={isChartSmoothed}
+              onSmoothedChange={setIsChartSmoothed}
+              smoothingWindowM={SMOOTHING_WINDOW_M}
+              onShowShortcuts={() => setIsShortcutHelpOpen(true)}
+            />
           )}
           {samples && (
             <RaceChart
@@ -184,12 +187,14 @@ export function RaceViewer() {
               onSelectionChange={changeSelection}
               zoomRange={zoomRange}
               onZoomChange={setZoomRange}
+              hiddenPanels={hiddenPanels}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
             />
           )}
         </section>
       )}
+      {isShortcutHelpOpen && <ShortcutHelp onClose={() => setIsShortcutHelpOpen(false)} />}
     </div>
   );
 }

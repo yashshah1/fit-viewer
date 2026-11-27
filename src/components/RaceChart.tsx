@@ -25,11 +25,23 @@ type Props = {
   onSelectionChange: (selection: DistanceRange | null) => void;
   zoomRange: DistanceRange | null;
   onZoomChange: (zoomRange: DistanceRange | null) => void;
+  hiddenPanels: PanelKey[];
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
 };
 
+export type PanelKey = "pace" | "elevation" | "heartRate" | "power";
+
+/** In display order; keys 1–4 toggle them in this order. */
+export const PANEL_LABELS: { key: PanelKey; label: string }[] = [
+  { key: "pace", label: "Pace" },
+  { key: "elevation", label: "Elevation" },
+  { key: "heartRate", label: "Heart rate" },
+  { key: "power", label: "Power" },
+];
+
 type Panel = {
+  key: PanelKey;
   title: string;
   value: (sample: ChartSample) => number | undefined;
   format: (value: number) => string;
@@ -42,6 +54,7 @@ type Panel = {
 
 const panelsFor = (units: Units): Panel[] => [
   {
+    key: "pace",
     title: `Pace /${units}`,
     value: (s) => paceInUnits(s.paceSecPerKm, units),
     format: formatDuration,
@@ -50,6 +63,7 @@ const panelsFor = (units: Units): Panel[] => [
     ticks: (min, max) => paceTicks(min, max, 3),
   },
   {
+    key: "elevation",
     title: "Elevation m",
     value: (s) => s.altitudeM,
     format: (v) => `${Math.round(v)} m`,
@@ -58,6 +72,7 @@ const panelsFor = (units: Units): Panel[] => [
     ticks: (min, max) => niceTicks(min, max, 3),
   },
   {
+    key: "heartRate",
     title: "Heart rate bpm",
     value: (s) => s.heartRateBpm,
     format: (v) => `${Math.round(v)} bpm`,
@@ -65,6 +80,7 @@ const panelsFor = (units: Units): Panel[] => [
     ticks: (min, max) => niceTicks(min, max, 3),
   },
   {
+    key: "power",
     title: "Power W",
     value: (s) => s.powerW,
     format: (v) => `${Math.round(v)} W`,
@@ -89,6 +105,7 @@ export function RaceChart({
   onSelectionChange,
   zoomRange,
   onZoomChange,
+  hiddenPanels,
   hoveredDistanceM,
   onHoverDistance,
 }: Props) {
@@ -100,7 +117,9 @@ export function RaceChart({
   const clipIdPrefix = useId();
 
   const panels = panelsFor(units).filter(
-    (panel) => samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
+    (panel) =>
+      !hiddenPanels.includes(panel.key) &&
+      samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
   );
   if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
 
@@ -150,14 +169,15 @@ export function RaceChart({
 
   function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
     const cursorM = hoveredSample?.distanceM;
-    if (event.key === "Escape") {
-      onSelectionChange(null);
-    } else if (event.key === "[" && cursorM != null) {
+    // Escape is handled page-wide so it can close dialogs before clearing the selection.
+    if (event.key === "[" && cursorM != null) {
       onSelectionChange(orderedRange(cursorM, selection?.endDistanceM ?? lastM));
     } else if (event.key === "]" && cursorM != null) {
       onSelectionChange(orderedRange(selection?.startDistanceM ?? firstM, cursorM));
     } else {
-      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      // Shift jumps a whole km or mile.
+      const step = direction * (event.shiftKey ? Math.round(METRES_PER_UNIT[units] / sampleSpacingM(samples)) : 1);
       if (step === 0) return;
       const nextIndex = Math.min(samples.length - 1, Math.max(0, (hoveredIndex < 0 ? 0 : hoveredIndex) + step));
       onHoverDistance(samples[nextIndex].distanceM);
@@ -174,7 +194,7 @@ export function RaceChart({
         height={height}
         tabIndex={0}
         role="img"
-        aria-label="Pace, elevation and heart rate over distance. Arrow keys move along the course; [ and ] set a selection at the cursor; Escape clears it."
+        aria-label="Pace, elevation and heart rate over distance. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
         onKeyDown={handleKeyDown}
         onBlur={() => onHoverDistance(null)}
         className="block outline-none"
@@ -370,9 +390,12 @@ function orderedRange(aM: number, bM: number): DistanceRange {
   return { startDistanceM: Math.min(aM, bM), endDistanceM: Math.max(aM, bM) };
 }
 
+function sampleSpacingM(samples: ChartSample[]): number {
+  return samples.length > 1 ? samples[1].distanceM - samples[0].distanceM : 1;
+}
+
 function nearestSample(samples: ChartSample[], distanceM: number): ChartSample {
-  const step = samples.length > 1 ? samples[1].distanceM - samples[0].distanceM : 1;
-  const index = Math.round((distanceM - samples[0].distanceM) / step);
+  const index = Math.round((distanceM - samples[0].distanceM) / sampleSpacingM(samples));
   return samples[Math.min(samples.length - 1, Math.max(0, index))];
 }
 
