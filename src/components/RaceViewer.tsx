@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
@@ -9,6 +9,7 @@ import { formatDuration } from "@/lib/format";
 import { formatDistance, type Units } from "@/lib/units";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { ParsedRace } from "@/lib/track";
+import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { ChartToolbar } from "./ChartToolbar";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
@@ -17,6 +18,7 @@ import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { TrackDropzone } from "./TrackDropzone";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
+import { useStoredState } from "./useStoredState";
 
 // Leaflet reads `window` when imported, so the map can only render in the browser.
 const RouteMap = dynamic(() => import("./RouteMap"), {
@@ -29,6 +31,11 @@ const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = ParsedRace & { fileName: string };
 
+const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isPanelKeys = (value: unknown): value is PanelKey[] =>
+  Array.isArray(value) && value.every((key) => PANEL_LABELS.some((panel) => panel.key === key));
+
 export function RaceViewer() {
   const [loadedRace, setLoadedRace] = useState<LoadedRace | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -36,13 +43,21 @@ export function RaceViewer() {
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
-  const [isChartSmoothed, setIsChartSmoothed] = useState(false);
-  const [units, setUnits] = useState<Units>("km");
+  const [isChartSmoothed, setIsChartSmoothed] = useStoredState("smooth", false, isBoolean);
+  const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
-  const [hiddenPanels, setHiddenPanels] = useState<PanelKey[]>([]);
+  const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
+  /** The URL hash describes the view of a race; only the first file loaded after opening the page restores it. */
+  const hasReadViewFromUrl = useRef(false);
+
+  useEffect(() => {
+    if (!loadedRace) return;
+    const hash = encodeViewState({ raceType, distanceMode, selection: selection ?? undefined, isZoomed: zoomRange != null });
+    window.history.replaceState(null, "", `${window.location.pathname}${hash ? `#${hash}` : ""}`);
+  }, [loadedRace, raceType, distanceMode, selection, zoomRange]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -106,9 +121,13 @@ export function RaceViewer() {
   async function handleFile(file: File) {
     try {
       const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
+      const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
+      hasReadViewFromUrl.current = true;
       setLoadedRace({ ...parsedRace, fileName: file.name });
-      changeSelection(null);
-      setRaceType(detectRaceType(parsedRace.track));
+      setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
+      if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
+      setSelection(savedView.selection ?? null);
+      setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
       setParseError(null);
     } catch (error) {
       setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
