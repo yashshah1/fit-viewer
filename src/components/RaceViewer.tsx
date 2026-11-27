@@ -34,6 +34,7 @@ export function RaceViewer() {
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
   const [isChartSmoothed, setIsChartSmoothed] = useState(false);
   const [units, setUnits] = useState<Units>("km");
+  const [isTableCollapsed, setIsTableCollapsed] = useState(false);
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
@@ -101,15 +102,18 @@ export function RaceViewer() {
             onUnitsChange={setUnits}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          {/* Collapsing the table hands its column to the map. */}
+          <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
             <SegmentTable
               key={loadedRace.fileName}
               tabs={tabs}
               units={units}
+              isCollapsed={isTableCollapsed}
+              onCollapsedChange={setIsTableCollapsed}
               hoveredSegmentId={hoveredSegmentId}
               onHoverSegment={setHoveredSegmentId}
             />
-            <div className="lg:sticky lg:top-4">
+            <div className={isTableCollapsed ? "" : "lg:sticky lg:top-4"}>
               <RouteMap
                 key={loadedRace.fileName}
                 measuredTrack={analysis.measuredTrack}

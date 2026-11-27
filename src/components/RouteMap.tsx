@@ -1,8 +1,8 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useMemo } from "react";
-import { CircleMarker, MapContainer, Polyline, TileLayer } from "react-leaflet";
+import { useEffect, useMemo } from "react";
+import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from "react-leaflet";
 import { pathBetween, positionAtDistance } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { TrackPoint } from "@/lib/track";
@@ -42,6 +42,7 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
       scrollWheelZoom={false}
       className="h-[420px] w-full rounded-lg lg:h-[560px]"
     >
+      <ResizeWithContainer />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -52,4 +53,15 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
       {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
     </MapContainer>
   );
+}
+
+/** Leaflet only measures its container once; without this, widening the map (collapsing the table) leaves blank tiles. */
+function ResizeWithContainer() {
+  const map = useMap();
+  useEffect(() => {
+    const observer = new ResizeObserver(() => map.invalidateSize());
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  }, [map]);
+  return null;
 }

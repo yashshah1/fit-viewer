@@ -15,6 +15,8 @@ export type SegmentTab = {
 type Props = {
   tabs: SegmentTab[];
   units: Units;
+  isCollapsed: boolean;
+  onCollapsedChange: (isCollapsed: boolean) => void;
   hoveredSegmentId: string | null;
   onHoverSegment: (segmentId: string | null) => void;
 };
@@ -43,9 +45,8 @@ const statColumns = (units: Units): Column[] => [
   },
 ];
 
-export function SegmentTable({ tabs, units, hoveredSegmentId, onHoverSegment }: Props) {
+export function SegmentTable({ tabs, units, isCollapsed, onCollapsedChange, hoveredSegmentId, onHoverSegment }: Props) {
   const [activeTabId, setActiveTabId] = useState(tabs[0]?.id);
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const tableId = useId();
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   if (!activeTab) return null;
@@ -62,7 +63,7 @@ export function SegmentTable({ tabs, units, hoveredSegmentId, onHoverSegment }: 
           aria-expanded={!isCollapsed}
           aria-controls={tableId}
           aria-label={isCollapsed ? "Show table" : "Hide table"}
-          onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+          onClick={() => onCollapsedChange(!isCollapsed)}
           className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
           <svg viewBox="0 0 16 16" className={`h-4 w-4 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden>
@@ -80,7 +81,7 @@ export function SegmentTable({ tabs, units, hoveredSegmentId, onHoverSegment }: 
                 aria-selected={tab.id === activeTab.id}
                 onClick={() => {
                   setActiveTabId(tab.id);
-                  setIsCollapsed(false);
+                  onCollapsedChange(false);
                 }}
                 className={`rounded-md px-3 py-1 ${
                   tab.id === activeTab.id
