@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Segment } from "@/lib/analysis/segment";
+import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { formatDuration } from "@/lib/format";
@@ -11,6 +12,8 @@ type Props = {
   samples: ChartSample[];
   units: Units;
   highlightedSegment: Segment | null;
+  selection: DistanceRange | null;
+  onSelectionChange: (selection: DistanceRange | null) => void;
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
 };
@@ -64,9 +67,21 @@ const PANEL_HEIGHT = 96;
 const PANEL_GAP = 30;
 
 const TRANSITION_MS = 350;
+/** Below this, a press-and-release is a click on the chart, not a drag. */
+const MIN_DRAG_PX = 4;
 
-export function RaceChart({ samples: targetSamples, units, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
+export function RaceChart({
+  samples: targetSamples,
+  units,
+  highlightedSegment,
+  selection,
+  onSelectionChange,
+  hoveredDistanceM,
+  onHoverDistance,
+}: Props) {
   const samples = useTweenedSamples(targetSamples, TRANSITION_MS);
+  const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
+  const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
   const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
   const clipIdPrefix = useId();
 
@@ -85,19 +100,50 @@ export function RaceChart({ samples: targetSamples, units, highlightedSegment, h
   const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
 
-  function handlePointerMove(event: PointerEvent<SVGRectElement>) {
+  function distanceAtPointer(event: PointerEvent<SVGRectElement>): number {
     const bounds = event.currentTarget.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
-    onHoverDistance(nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM);
+    return nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM;
+  }
+
+  function handlePointerDown(event: PointerEvent<SVGRectElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragStart.current = { distanceM: distanceAtPointer(event), clientX: event.clientX };
+  }
+
+  function handlePointerMove(event: PointerEvent<SVGRectElement>) {
+    const distanceM = distanceAtPointer(event);
+    onHoverDistance(distanceM);
+    const start = dragStart.current;
+    if (start && Math.abs(event.clientX - start.clientX) >= MIN_DRAG_PX) {
+      setDraftSelection(orderedRange(start.distanceM, distanceM));
+    }
+  }
+
+  function handlePointerUp() {
+    if (draftSelection) onSelectionChange(draftSelection);
+    dragStart.current = null;
+    setDraftSelection(null);
   }
 
   function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
+    const cursorM = hoveredSample?.distanceM;
+    if (event.key === "Escape") {
+      onSelectionChange(null);
+    } else if (event.key === "[" && cursorM != null) {
+      onSelectionChange(orderedRange(cursorM, selection?.endDistanceM ?? lastM));
+    } else if (event.key === "]" && cursorM != null) {
+      onSelectionChange(orderedRange(selection?.startDistanceM ?? firstM, cursorM));
+    } else {
+      const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (step === 0) return;
+      const nextIndex = Math.min(samples.length - 1, Math.max(0, (hoveredIndex < 0 ? 0 : hoveredIndex) + step));
+      onHoverDistance(samples[nextIndex].distanceM);
+    }
     event.preventDefault();
-    const nextIndex = Math.min(samples.length - 1, Math.max(0, (hoveredIndex < 0 ? 0 : hoveredIndex) + step));
-    onHoverDistance(samples[nextIndex].distanceM);
   }
+
+  const shadedSelection = draftSelection ?? selection;
 
   return (
     <div ref={containerRef} className="relative w-full">
@@ -106,7 +152,7 @@ export function RaceChart({ samples: targetSamples, units, highlightedSegment, h
         height={height}
         tabIndex={0}
         role="img"
-        aria-label="Pace, elevation and heart rate over distance. Use left and right arrow keys to move along the course."
+        aria-label="Pace, elevation and heart rate over distance. Arrow keys move along the course; [ and ] set a selection at the cursor; Escape clears it."
         onKeyDown={handleKeyDown}
         onBlur={() => onHoverDistance(null)}
         className="block outline-none"
@@ -138,7 +184,17 @@ export function RaceChart({ samples: targetSamples, units, highlightedSegment, h
                   </text>
                 </g>
               ))}
-              {highlightedSegment && (
+              {shadedSelection && (
+                <rect
+                  x={x(shadedSelection.startDistanceM)}
+                  y={top}
+                  width={x(shadedSelection.endDistanceM) - x(shadedSelection.startDistanceM)}
+                  height={PANEL_HEIGHT}
+                  style={{ fill: "var(--chart-series)" }}
+                  opacity={0.12}
+                />
+              )}
+              {highlightedSegment && highlightedSegment.id !== "selection" && (
                 <rect
                   x={x(highlightedSegment.startDistanceM)}
                   y={top}
@@ -202,6 +258,9 @@ export function RaceChart({ samples: targetSamples, units, highlightedSegment, h
           width={plotWidth}
           height={height - MARGIN.top - MARGIN.bottom}
           fill="transparent"
+          className="cursor-crosshair"
+          onPointerDown={handlePointerDown}
+          onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}
           onPointerLeave={() => onHoverDistance(null)}
         />
@@ -275,6 +334,10 @@ function pathFor(
     penDown = true;
   }
   return path;
+}
+
+function orderedRange(aM: number, bM: number): DistanceRange {
+  return { startDistanceM: Math.min(aM, bM), endDistanceM: Math.max(aM, bM) };
 }
 
 function nearestSample(samples: ChartSample[], distanceM: number): ChartSample {

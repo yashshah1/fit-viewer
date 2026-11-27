@@ -4,6 +4,7 @@ import { analyzeRace, detectRaceType } from "./analyzeRace";
 import { extremeWindow } from "./extremeWindow";
 import { pathBetween } from "./interpolate";
 import { lapSegments } from "./lapSegments";
+import { selectionSegment } from "./selection";
 import { splitHalves } from "./halves";
 import { trackFromPace } from "./testTracks";
 
@@ -192,5 +193,16 @@ describe("lapSegments", () => {
       ["Lap 2", 1000, 2000],
       ["Lap 3", 2000, 3000],
     ]);
+  });
+});
+
+describe("selectionSegment", () => {
+  it("times any picked stretch of the course", () => {
+    const track = trackFromPace(5000, (d) => (d < 2000 ? 300 : 240));
+
+    const selection = selectionSegment(track, { startDistanceM: 1500, endDistanceM: 2500 }, null);
+
+    expect(selection.durationSec).toBeCloseTo(150 + 120, 6);
+    expect(selection.group).toBe("selection");
   });
 });

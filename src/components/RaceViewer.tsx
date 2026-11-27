@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, type Units } from "@/lib/units";
@@ -35,6 +36,7 @@ export function RaceViewer() {
   const [isChartSmoothed, setIsChartSmoothed] = useState(false);
   const [units, setUnits] = useState<Units>("km");
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
+  const [selection, setSelection] = useState<DistanceRange | null>(null);
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
@@ -45,6 +47,10 @@ export function RaceViewer() {
     const rawSamples = chartSamples(analysis.measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
+  const selectedSegment = useMemo(
+    () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
+    [analysis, selection],
+  );
   const tabs = useMemo((): SegmentTab[] => {
     if (!analysis) return [];
     const highlights: SegmentTab[] = analysis.halves
@@ -59,19 +65,22 @@ export function RaceViewer() {
       : [];
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
-    return [
+    const allTabs = [
       ...highlights,
       { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
       ...laps,
     ];
-  }, [analysis, units]);
+    // The selection stays pinned above the rows whichever tab is open.
+    return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;
+  }, [analysis, units, selectedSegment]);
   const highlightedSegment =
-    tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
+    tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
 
   async function handleFile(file: File) {
     try {
       const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
       setLoadedRace({ ...parsedRace, fileName: file.name });
+      setSelection(null);
       setRaceType(detectRaceType(parsedRace.track));
       setParseError(null);
     } catch (error) {
@@ -97,7 +106,11 @@ export function RaceViewer() {
             raceType={raceType}
             onRaceTypeChange={setRaceType}
             distanceMode={distanceMode}
-            onDistanceModeChange={setDistanceMode}
+            onDistanceModeChange={(mode) => {
+              // Official mode rescales distances, so a selection made in the other mode would point elsewhere.
+              setDistanceMode(mode);
+              setSelection(null);
+            }}
             units={units}
             onUnitsChange={setUnits}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
@@ -123,21 +136,37 @@ export function RaceViewer() {
             </div>
           </div>
           {samples && (
-            <label className="-mb-3 flex items-center gap-2 self-end text-sm text-zinc-600 dark:text-zinc-400">
-              <input
-                type="checkbox"
-                checked={isChartSmoothed}
-                onChange={(event) => setIsChartSmoothed(event.target.checked)}
-                className="accent-zinc-900 dark:accent-zinc-100"
-              />
-              Smooth chart ({SMOOTHING_WINDOW_M} m average)
-            </label>
+            <div className="-mb-3 flex flex-wrap items-center justify-end gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+              <p>
+                {selection ? (
+                  <>
+                    Selected {formatDistance(selection.startDistanceM, units)}–{formatDistance(selection.endDistanceM, units)} {units}{" "}
+                    <button type="button" onClick={() => setSelection(null)} className="underline underline-offset-2">
+                      Clear
+                    </button>
+                  </>
+                ) : (
+                  "Drag on the chart to select a stretch"
+                )}
+              </p>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={isChartSmoothed}
+                  onChange={(event) => setIsChartSmoothed(event.target.checked)}
+                  className="accent-zinc-900 dark:accent-zinc-100"
+                />
+                Smooth chart ({SMOOTHING_WINDOW_M} m average)
+              </label>
+            </div>
           )}
           {samples && (
             <RaceChart
               samples={samples}
               units={units}
               highlightedSegment={highlightedSegment}
+              selection={selection}
+              onSelectionChange={setSelection}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
             />

@@ -2,7 +2,7 @@ import type { TimeSpan, TrackPoint } from "@/lib/track";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
-import { gradeProfile } from "./gap";
+import { gradeProfile, type GradeProfile } from "./gap";
 import { lapSegments } from "./lapSegments";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
@@ -48,6 +48,8 @@ export type RaceAnalysis = {
   /** One row per km or mile. */
   splits: Segment[];
   laps: Segment[];
+  /** Kept so stats can be computed later for stretches the user selects. */
+  profile: GradeProfile | null;
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
   totalDistanceM: number;
@@ -89,7 +91,7 @@ export function analyzeRace(
   const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
   const lapRows = withStats(lapSegments(measuredTrack, laps), measuredTrack, profile);
 
-  if (raceType === "trail") return { ...totals, splits, laps: lapRows, segments: [], halves: null };
+  if (raceType === "trail") return { ...totals, profile, splits, laps: lapRows, segments: [], halves: null };
 
   const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS].filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
@@ -102,7 +104,7 @@ export function analyzeRace(
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
   const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
-  return { ...totals, splits, laps: lapRows, segments, halves };
+  return { ...totals, profile, splits, laps: lapRows, segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {
