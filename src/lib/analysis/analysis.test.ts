@@ -79,9 +79,11 @@ describe("analyzeRace", () => {
     const full = analyzeRace(trackFromPace(42200, () => FIVE_MIN_KM), "full", "watch");
 
     expect(half.segments.map((s) => s.id)).toEqual([
+      "fastest-1k",
       "fastest-5k",
       "fastest-10k",
       "fastest-15k",
+      "slowest-1k",
       "slowest-5k",
       "slowest-10k",
       "slowest-15k",

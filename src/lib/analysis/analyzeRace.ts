@@ -11,6 +11,7 @@ export const OFFICIAL_DISTANCE_M: Record<RaceType, number> = { half: 21097.5, fu
 type WindowDistance = { name: string; lengthM: number };
 
 const WINDOW_DISTANCES: WindowDistance[] = [
+  { name: "1k", lengthM: 1000 },
   { name: "5k", lengthM: 5000 },
   { name: "10k", lengthM: 10000 },
   { name: "15k", lengthM: 15000 },
