@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
@@ -14,6 +23,8 @@ type Props = {
   highlightedSegment: Segment | null;
   selection: DistanceRange | null;
   onSelectionChange: (selection: DistanceRange | null) => void;
+  zoomRange: DistanceRange | null;
+  onZoomChange: (zoomRange: DistanceRange | null) => void;
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
 };
@@ -76,10 +87,13 @@ export function RaceChart({
   highlightedSegment,
   selection,
   onSelectionChange,
+  zoomRange,
+  onZoomChange,
   hoveredDistanceM,
   onHoverDistance,
 }: Props) {
-  const samples = useTweenedSamples(targetSamples, TRANSITION_MS);
+  const allSamples = useTweenedSamples(targetSamples, TRANSITION_MS);
+  const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
   const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
@@ -92,15 +106,15 @@ export function RaceChart({
 
   const plotWidth = width - MARGIN.left - MARGIN.right;
   const height = MARGIN.top + panels.length * (PANEL_HEIGHT + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
-  const firstM = samples[0].distanceM;
-  const lastM = samples[samples.length - 1].distanceM;
+  const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
+  const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
   const x = (distanceM: number) => MARGIN.left + ((distanceM - firstM) / (lastM - firstM)) * plotWidth;
   const panelTop = (index: number) => MARGIN.top + index * (PANEL_HEIGHT + PANEL_GAP);
 
   const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
 
-  function distanceAtPointer(event: PointerEvent<SVGRectElement>): number {
+  function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
     const bounds = event.currentTarget.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
     return nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM;
@@ -124,6 +138,14 @@ export function RaceChart({
     if (draftSelection) onSelectionChange(draftSelection);
     dragStart.current = null;
     setDraftSelection(null);
+  }
+
+  /** Double-click inside the selection zooms to it; anywhere else zooms back out. */
+  function handleDoubleClick(event: MouseEvent<SVGRectElement>) {
+    const distanceM = distanceAtPointer(event);
+    const isInsideSelection =
+      selection != null && distanceM >= selection.startDistanceM && distanceM <= selection.endDistanceM;
+    onZoomChange(isInsideSelection ? selection : null);
   }
 
   function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
@@ -263,6 +285,7 @@ export function RaceChart({
           onPointerUp={handlePointerUp}
           onPointerMove={handlePointerMove}
           onPointerLeave={() => onHoverDistance(null)}
+          onDoubleClick={handleDoubleClick}
         />
       </svg>
 
@@ -334,6 +357,13 @@ function pathFor(
     penDown = true;
   }
   return path;
+}
+
+/** Samples inside the range plus one either side, so lines run to the chart edges. */
+function samplesInRange(samples: ChartSample[], range: DistanceRange): ChartSample[] {
+  const firstInside = samples.findIndex((sample) => sample.distanceM >= range.startDistanceM);
+  const lastInside = samples.findLastIndex((sample) => sample.distanceM <= range.endDistanceM);
+  return samples.slice(Math.max(0, firstInside - 1), lastInside + 2);
 }
 
 function orderedRange(aM: number, bM: number): DistanceRange {

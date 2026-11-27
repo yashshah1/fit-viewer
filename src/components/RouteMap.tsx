@@ -3,21 +3,24 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from "react-leaflet";
-import { pathBetween, positionAtDistance } from "@/lib/analysis/interpolate";
+import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
+import type { DistanceRange } from "@/lib/analysis/selection";
 import type { TrackPoint } from "@/lib/track";
 
 type Props = {
   measuredTrack: TrackPoint[];
   highlightedSegment: Segment | null;
   hoveredDistanceM: number | null;
+  /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
+  focusRange: DistanceRange | null;
 };
 
 const COURSE_STYLE = { color: "#3f3f46", weight: 3, opacity: 0.9 };
 const HIGHLIGHT_STYLE = { color: "#ea580c", weight: 6, opacity: 0.95 };
 const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillColor: "#257de0", fillOpacity: 1 };
 
-export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDistanceM }: Props) {
+export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDistanceM, focusRange }: Props) {
   const coursePath = useMemo(
     () => pathBetween(measuredTrack, measuredTrack[0].distanceM, measuredTrack[measuredTrack.length - 1].distanceM),
     [measuredTrack],
@@ -29,6 +32,10 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
     [measuredTrack, highlightedSegment],
   );
 
+  const focusPath = useMemo(
+    () => (focusRange ? pathBetween(measuredTrack, focusRange.startDistanceM, focusRange.endDistanceM) : null),
+    [measuredTrack, focusRange],
+  );
   const cursorPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
 
   if (coursePath.length < 2) {
@@ -43,6 +50,7 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
       className="h-[420px] w-full rounded-lg lg:h-[560px]"
     >
       <ResizeWithContainer />
+      <FrameOnChange path={focusPath ?? coursePath} />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -63,5 +71,13 @@ function ResizeWithContainer() {
     observer.observe(map.getContainer());
     return () => observer.disconnect();
   }, [map]);
+  return null;
+}
+
+function FrameOnChange({ path }: { path: LatLon[] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (path.length >= 2) map.fitBounds(path, { padding: [24, 24] });
+  }, [map, path]);
   return null;
 }

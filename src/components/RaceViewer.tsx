@@ -37,6 +37,12 @@ export function RaceViewer() {
   const [units, setUnits] = useState<Units>("km");
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
+  const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
+
+  function changeSelection(nextSelection: DistanceRange | null) {
+    setSelection(nextSelection);
+    if (!nextSelection) setZoomRange(null);
+  }
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
@@ -80,7 +86,7 @@ export function RaceViewer() {
     try {
       const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
       setLoadedRace({ ...parsedRace, fileName: file.name });
-      setSelection(null);
+      changeSelection(null);
       setRaceType(detectRaceType(parsedRace.track));
       setParseError(null);
     } catch (error) {
@@ -109,7 +115,7 @@ export function RaceViewer() {
             onDistanceModeChange={(mode) => {
               // Official mode rescales distances, so a selection made in the other mode would point elsewhere.
               setDistanceMode(mode);
-              setSelection(null);
+              changeSelection(null);
             }}
             units={units}
             onUnitsChange={setUnits}
@@ -132,6 +138,7 @@ export function RaceViewer() {
                 measuredTrack={analysis.measuredTrack}
                 highlightedSegment={highlightedSegment}
                 hoveredDistanceM={hoveredDistanceM}
+                focusRange={zoomRange}
               />
             </div>
           </div>
@@ -141,7 +148,15 @@ export function RaceViewer() {
                 {selection ? (
                   <>
                     Selected {formatDistance(selection.startDistanceM, units)}–{formatDistance(selection.endDistanceM, units)} {units}{" "}
-                    <button type="button" onClick={() => setSelection(null)} className="underline underline-offset-2">
+                    <button
+                      type="button"
+                      onClick={() => setZoomRange(zoomRange ? null : selection)}
+                      className="underline underline-offset-2"
+                    >
+                      {zoomRange ? "Zoom out" : "Zoom in"}
+                    </button>{" "}
+                    ·{" "}
+                    <button type="button" onClick={() => changeSelection(null)} className="underline underline-offset-2">
                       Clear
                     </button>
                   </>
@@ -166,7 +181,9 @@ export function RaceViewer() {
               units={units}
               highlightedSegment={highlightedSegment}
               selection={selection}
-              onSelectionChange={setSelection}
+              onSelectionChange={changeSelection}
+              zoomRange={zoomRange}
+              onZoomChange={setZoomRange}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
             />
