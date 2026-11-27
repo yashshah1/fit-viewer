@@ -7,25 +7,31 @@ type Props = {
   /** Gap at the last point both races share; positive means this race was ahead. */
   finalAheadSec: number | null;
   onFile: (file: File) => void;
+  onStartGhost: () => void;
   onRemove: () => void;
 };
 
-export function ComparisonPicker({ comparisonName, finalAheadSec, onFile, onRemove }: Props) {
+export function ComparisonPicker({ comparisonName, finalAheadSec, onFile, onStartGhost, onRemove }: Props) {
   if (!comparisonName) {
     return (
-      <label className="cursor-pointer text-sm text-zinc-600 underline underline-offset-2 dark:text-zinc-400">
-        Compare with another race…
-        <input
-          type="file"
-          accept=".fit,.gpx"
-          className="sr-only"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            if (file) onFile(file);
-            event.target.value = "";
-          }}
-        />
-      </label>
+      <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-400">
+        <label className="cursor-pointer underline underline-offset-2">
+          Compare with another race…
+          <input
+            type="file"
+            accept=".fit,.gpx"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) onFile(file);
+              event.target.value = "";
+            }}
+          />
+        </label>
+        <button type="button" onClick={onStartGhost} className="underline underline-offset-2">
+          Race a ghost…
+        </button>
+      </div>
     );
   }
   return (

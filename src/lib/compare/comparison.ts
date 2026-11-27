@@ -17,14 +17,22 @@ export type Comparison = {
   /** Positive where the other race was behind the reference. */
   delta: CourseDeltaPoint[];
   samples: ChartSample[];
+  /** Replaces the chart's default explanation of how the two were lined up. */
+  note?: string;
 };
 
 /**
  * Lines a second race up against the reference. Same-course races are matched by GPS position,
  * which removes the watches' different distance errors; anything else falls back to watch distance.
  */
-export function buildComparison(reference: TrackPoint[], other: TrackPoint[], name: string): Comparison {
-  const alignment: Alignment = isSameCourse(reference, other) ? "course" : "distance";
+/** `alignment` can be forced when the caller knows better, e.g. a ghost that shares the course exactly. */
+export function buildComparison(
+  reference: TrackPoint[],
+  other: TrackPoint[],
+  name: string,
+  forcedAlignment?: Alignment,
+): Comparison {
+  const alignment: Alignment = forcedAlignment ?? (isSameCourse(reference, other) ? "course" : "distance");
   const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
   return { name, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };

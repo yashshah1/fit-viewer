@@ -11,8 +11,10 @@ import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { ParsedRace } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { buildComparison } from "@/lib/compare/comparison";
+import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker } from "./ComparisonPicker";
+import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
@@ -56,6 +58,7 @@ export function RaceViewer() {
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
+  const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   /** The URL hash describes the view of a race; only the first file loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
 
@@ -96,11 +99,25 @@ export function RaceViewer() {
     return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
   const comparison = useMemo(() => {
-    if (!analysis || !comparisonRace) return null;
-    const otherTrack = analyzeRace(comparisonRace.track, detectRaceType(comparisonRace.track), "watch").measuredTrack;
-    const built = buildComparison(analysis.measuredTrack, otherTrack, raceName(comparisonRace.fileName));
+    if (!analysis || (!comparisonRace && !ghostPlan)) return null;
+    const built = ghostPlan
+      ? {
+          // The ghost runs this race's own course, so lining up by distance is exact.
+          ...buildComparison(
+            analysis.measuredTrack,
+            ghostTrack(analysis.measuredTrack, ghostPlan, analysis.profile),
+            ghostName(ghostPlan),
+            "distance",
+          ),
+          note: "Runs this race's course at the planned pace",
+        }
+      : buildComparison(
+          analysis.measuredTrack,
+          analyzeRace(comparisonRace!.track, detectRaceType(comparisonRace!.track), "watch").measuredTrack,
+          raceName(comparisonRace!.fileName),
+        );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, comparisonRace, isChartSmoothed]);
+  }, [analysis, comparisonRace, ghostPlan, isChartSmoothed]);
   const selectedSegment = useMemo(
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
@@ -139,6 +156,7 @@ export function RaceViewer() {
   async function handleComparisonFile(file: File) {
     try {
       setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), fileName: file.name });
+      setGhostPlan(null);
       setParseError(null);
     } catch (error) {
       setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
@@ -194,8 +212,17 @@ export function RaceViewer() {
             comparisonName={comparison?.name ?? null}
             finalAheadSec={comparison?.delta.length ? comparison.delta[comparison.delta.length - 1].deltaSec : null}
             onFile={handleComparisonFile}
-            onRemove={() => setComparisonRace(null)}
+            onStartGhost={() => {
+              setComparisonRace(null);
+              // Start from the actual time rounded down to the minute: a target just ahead of this run.
+              setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
+            }}
+            onRemove={() => {
+              setComparisonRace(null);
+              setGhostPlan(null);
+            }}
           />
+          {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} />}
           {/* Collapsing the table hands its column to the map. */}
           <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
             <SegmentTable

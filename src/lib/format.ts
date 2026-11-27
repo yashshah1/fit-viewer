@@ -11,3 +11,10 @@ export function formatHoursMinutes(totalSec: number): string {
   const totalMinutes = Math.round(totalSec / 60);
   return `${Math.floor(totalMinutes / 60)}:${String(totalMinutes % 60).padStart(2, "0")}`;
 }
+
+/** Reads "1:28:56", "88:56" or "5340" as seconds; null when it isn't a time. */
+export function parseDuration(text: string): number | null {
+  const parts = text.trim().split(":");
+  if (parts.length > 3 || parts.some((part) => !/^\d+$/.test(part))) return null;
+  return parts.map(Number).reduce((totalSec, part) => totalSec * 60 + part, 0);
+}

@@ -222,9 +222,10 @@ export function RaceChart({
           <LegendKey colorVar="--chart-series" label={raceName} />
           <LegendKey colorVar="--chart-series-2" label={comparison.name} />
           <span className="text-zinc-500">
-            {comparison.alignment === "course"
-              ? "Same course: lined up by GPS position"
-              : "Different courses: lined up by watch distance"}
+            {comparison.note ??
+              (comparison.alignment === "course"
+                ? "Same course: lined up by GPS position"
+                : "Different courses: lined up by watch distance")}
           </span>
         </div>
       )}
