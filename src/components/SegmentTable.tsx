@@ -2,11 +2,13 @@
 
 import type { Halves } from "@/lib/analysis/halves";
 import type { Segment, SegmentGroup } from "@/lib/analysis/segment";
-import { formatDuration, formatKm } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
+import { formatDistance, paceInUnits, type Units } from "@/lib/units";
 
 type Props = {
   segments: Segment[];
   halves: Halves;
+  units: Units;
   hoveredSegmentId: string | null;
   onHoverSegment: (segmentId: string | null) => void;
 };
@@ -20,12 +22,12 @@ type Column = {
 
 const GROUP_ORDER: SegmentGroup[] = ["fastest", "slowest", "halves"];
 
-const STAT_COLUMNS: Column[] = [
-  { header: "Pace /km", value: (s) => formatDuration(s.paceSecPerKm) },
+const statColumns = (units: Units): Column[] => [
+  { header: `Pace /${units}`, value: (s) => formatDuration(paceInUnits(s.paceSecPerKm, units)) },
   {
-    header: "GAP /km",
+    header: `GAP /${units}`,
     title: "Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)",
-    value: (s) => (s.gapPaceSecPerKm == null ? null : formatDuration(s.gapPaceSecPerKm)),
+    value: (s) => (s.gapPaceSecPerKm == null ? null : formatDuration(paceInUnits(s.gapPaceSecPerKm, units))),
   },
   { header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
   { header: "Power", title: "Average power, W", value: (s) => rounded(s.avgPowerW) },
@@ -37,9 +39,9 @@ const STAT_COLUMNS: Column[] = [
   },
 ];
 
-export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegment }: Props) {
+export function SegmentTable({ segments, halves, units, hoveredSegmentId, onHoverSegment }: Props) {
   const isNegativeSplit = halves.diffSec < 0;
-  const columns = STAT_COLUMNS.filter((column) => segments.some((segment) => column.value(segment) != null));
+  const columns = statColumns(units).filter((column) => segments.some((segment) => column.value(segment) != null));
 
   return (
     <div className="overflow-x-auto">
@@ -53,7 +55,7 @@ export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegmen
                 {column.header}
               </th>
             ))}
-            <th className="py-2 pl-3 text-right font-medium">km</th>
+            <th className="py-2 pl-3 text-right font-medium">{units}</th>
           </tr>
         </thead>
         {GROUP_ORDER.map((group) => (
@@ -80,7 +82,7 @@ export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegmen
                     </td>
                   ))}
                   <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
-                    {formatKm(segment.startDistanceM, 1)}–{formatKm(segment.endDistanceM, 1)}
+                    {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
                   </td>
                 </tr>
               ))}

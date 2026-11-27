@@ -4,10 +4,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import type { Segment } from "@/lib/analysis/segment";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
-import { formatDuration, formatKm } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
+import { formatDistance, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
 
 type Props = {
   samples: ChartSample[];
+  units: Units;
   highlightedSegment: Segment | null;
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
@@ -24,10 +26,10 @@ type Panel = {
   ticks: (min: number, max: number) => number[];
 };
 
-const PANELS: Panel[] = [
+const panelsFor = (units: Units): Panel[] => [
   {
-    title: "Pace /km",
-    value: (s) => s.paceSecPerKm,
+    title: `Pace /${units}`,
+    value: (s) => paceInUnits(s.paceSecPerKm, units),
     format: formatDuration,
     inverted: true,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
@@ -63,12 +65,12 @@ const PANEL_GAP = 30;
 
 const TRANSITION_MS = 350;
 
-export function RaceChart({ samples: targetSamples, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
+export function RaceChart({ samples: targetSamples, units, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
   const samples = useTweenedSamples(targetSamples, TRANSITION_MS);
   const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
   const clipIdPrefix = useId();
 
-  const panels = PANELS.filter(
+  const panels = panelsFor(units).filter(
     (panel) => samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
   );
   if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
@@ -169,11 +171,19 @@ export function RaceChart({ samples: targetSamples, highlightedSegment, hoveredD
           );
         })}
 
-        {niceTicks(firstM / 1000, lastM / 1000, Math.max(2, Math.floor(plotWidth / 80))).map((km) => (
-          <text key={km} x={x(km * 1000)} y={height - 8} textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
-            {km} km
-          </text>
-        ))}
+        {niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map(
+          (tick) => (
+            <text
+              key={tick}
+              x={x(tick * METRES_PER_UNIT[units])}
+              y={height - 8}
+              textAnchor="middle"
+              className="fill-[var(--chart-text)] text-[11px] tabular-nums"
+            >
+              {tick} {units}
+            </text>
+          ),
+        )}
 
         {hoveredSample && (
           <line
@@ -201,6 +211,7 @@ export function RaceChart({ samples: targetSamples, highlightedSegment, hoveredD
         <ChartTooltip
           sample={hoveredSample}
           panels={panels}
+          units={units}
           left={x(hoveredSample.distanceM)}
           containerWidth={width}
         />
@@ -212,11 +223,13 @@ export function RaceChart({ samples: targetSamples, highlightedSegment, hoveredD
 function ChartTooltip({
   sample,
   panels,
+  units,
   left,
   containerWidth,
 }: {
   sample: ChartSample;
   panels: Panel[];
+  units: Units;
   left: number;
   containerWidth: number;
 }) {
@@ -227,7 +240,7 @@ function ChartTooltip({
       style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
     >
       <p className="mb-1 tabular-nums text-zinc-500">
-        km {formatKm(sample.distanceM)} · {formatDuration(sample.elapsedSec)}
+        {formatDistance(sample.distanceM, units)} {units} · {formatDuration(sample.elapsedSec)}
       </p>
       {panels.map((panel) => {
         const value = panel.value(sample);

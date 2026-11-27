@@ -1,4 +1,5 @@
 import type { TrackPoint } from "@/lib/track";
+import { METRES_PER_UNIT, type Units } from "@/lib/units";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
 import { gradeProfile } from "./gap";
@@ -25,8 +26,12 @@ const MAX_WINDOW_SHARE_OF_RACE = 0.75;
 
 type WindowDistance = { name: string; lengthM: number };
 
-const WINDOW_DISTANCES: WindowDistance[] = [
-  { name: "1k", lengthM: 1000 },
+const SHORT_WINDOW: Record<Units, WindowDistance> = {
+  km: { name: "1k", lengthM: 1000 },
+  mi: { name: "mile", lengthM: METRES_PER_UNIT.mi },
+};
+/** 5k, 10k and 15k are race distances even where miles are the everyday unit. */
+const RACE_WINDOWS: WindowDistance[] = [
   { name: "5k", lengthM: 5000 },
   { name: "10k", lengthM: 10000 },
   { name: "15k", lengthM: 15000 },
@@ -58,6 +63,7 @@ export function analyzeRace(
   track: TrackPoint[],
   raceType: RaceType,
   distanceMode: DistanceMode,
+  units: Units = "km",
 ): RaceAnalysis {
   const runningTrack = trimStationaryEnds(track);
   const measuredTrack =
@@ -75,7 +81,7 @@ export function analyzeRace(
 
   if (raceType === "trail") return { ...totals, segments: [], halves: null };
 
-  const windows = WINDOW_DISTANCES.filter(
+  const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS].filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
   );
   const halves = splitHalves(measuredTrack);

@@ -5,7 +5,3 @@ export function formatDuration(totalSec: number): string {
   const seconds = String(roundedSec % 60).padStart(2, "0");
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 }
-
-export function formatKm(distanceM: number, digits = 2): string {
-  return (distanceM / 1000).toFixed(digits);
-}

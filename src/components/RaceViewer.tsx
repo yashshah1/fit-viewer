@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
-import { formatDuration, formatKm } from "@/lib/format";
+import { formatDuration } from "@/lib/format";
+import { formatDistance, type Units } from "@/lib/units";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
 import { RaceChart } from "./RaceChart";
@@ -31,10 +32,11 @@ export function RaceViewer() {
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
   const [isChartSmoothed, setIsChartSmoothed] = useState(false);
+  const [units, setUnits] = useState<Units>("km");
 
   const analysis = useMemo(
-    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),
-    [loadedRace, raceType, distanceMode],
+    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units),
+    [loadedRace, raceType, distanceMode, units],
   );
   const samples = useMemo(() => {
     if (!analysis) return null;
@@ -64,7 +66,7 @@ export function RaceViewer() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-xl font-semibold">{loadedRace.fileName.replace(/\.(fit|gpx)$/i, "")}</h2>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
-              {formatDuration(analysis.totalSec)} · {formatKm(analysis.totalDistanceM)} km
+              {formatDuration(analysis.totalSec)} · {formatDistance(analysis.totalDistanceM, units)} {units}
               {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
             </p>
           </div>
@@ -73,6 +75,8 @@ export function RaceViewer() {
             onRaceTypeChange={setRaceType}
             distanceMode={distanceMode}
             onDistanceModeChange={setDistanceMode}
+            units={units}
+            onUnitsChange={setUnits}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
           <div className={`grid items-start gap-6 ${analysis.halves ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
@@ -80,6 +84,7 @@ export function RaceViewer() {
               <SegmentTable
                 segments={analysis.segments}
                 halves={analysis.halves}
+                units={units}
                 hoveredSegmentId={hoveredSegmentId}
                 onHoverSegment={setHoveredSegmentId}
               />
@@ -107,6 +112,7 @@ export function RaceViewer() {
           {samples && (
             <RaceChart
               samples={samples}
+              units={units}
               highlightedSegment={highlightedSegment}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
