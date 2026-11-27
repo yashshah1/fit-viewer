@@ -24,3 +24,22 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/* Chart tokens: dark values are chosen for the dark surface, not inverted. */
+:root {
+  --chart-surface: #ffffff;
+  --chart-series: #257de0;
+  --chart-grid: #ececec;
+  --chart-text: #666666;
+  --chart-highlight: #ea580c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-surface: #0a0a0a;
+    --chart-series: #338ced;
+    --chart-grid: #262626;
+    --chart-text: #9c9c9c;
+    --chart-highlight: #f97316;
+  }
+}

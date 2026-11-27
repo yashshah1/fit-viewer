@@ -26,7 +26,7 @@ export function pathBetween(track: TrackPoint[], startDistanceM: number, endDist
   return [...(start ? [start] : []), ...inside, ...(end ? [end] : [])];
 }
 
-function positionAtDistance(track: TrackPoint[], distanceM: number): LatLon | null {
+export function positionAtDistance(track: TrackPoint[], distanceM: number): LatLon | null {
   const afterIndex = firstIndexAtOrBeyond(track, distanceM);
   const after = track[afterIndex];
   const before = track[afterIndex - 1];

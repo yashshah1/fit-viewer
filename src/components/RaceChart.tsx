@@ -1,0 +1,286 @@
+"use client";
+
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { Segment } from "@/lib/analysis/segment";
+import type { ChartSample } from "@/lib/chart/chartSamples";
+import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
+import { formatDuration, formatKm } from "@/lib/format";
+
+type Props = {
+  samples: ChartSample[];
+  highlightedSegment: Segment | null;
+  hoveredDistanceM: number | null;
+  onHoverDistance: (distanceM: number | null) => void;
+};
+
+type Panel = {
+  title: string;
+  value: (sample: ChartSample) => number | undefined;
+  format: (value: number) => string;
+  /** Pace reads faster-is-higher, the opposite of its numeric order. */
+  inverted?: boolean;
+  filled?: boolean;
+  extent: (values: number[]) => [number, number];
+  ticks: (min: number, max: number) => number[];
+};
+
+const PANELS: Panel[] = [
+  {
+    title: "Pace /km",
+    value: (s) => s.paceSecPerKm,
+    format: formatDuration,
+    inverted: true,
+    extent: (values) => pad(robustExtent(values, 0.01), 0.08),
+    ticks: (min, max) => paceTicks(min, max, 3),
+  },
+  {
+    title: "Elevation m",
+    value: (s) => s.altitudeM,
+    format: (v) => `${Math.round(v)} m`,
+    filled: true,
+    extent: (values) => pad([Math.min(...values), Math.max(...values)], 0.1, 10),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  },
+  {
+    title: "Heart rate bpm",
+    value: (s) => s.heartRateBpm,
+    format: (v) => `${Math.round(v)} bpm`,
+    extent: (values) => pad(robustExtent(values, 0.005), 0.08),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  },
+  {
+    title: "Power W",
+    value: (s) => s.powerW,
+    format: (v) => `${Math.round(v)} W`,
+    extent: (values) => pad(robustExtent(values, 0.01), 0.08),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  },
+];
+
+const MARGIN = { left: 48, right: 12, top: 22, bottom: 26 };
+const PANEL_HEIGHT = 96;
+const PANEL_GAP = 30;
+
+export function RaceChart({ samples, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
+  const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
+  const clipIdPrefix = useId();
+
+  const panels = PANELS.filter(
+    (panel) => samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
+  );
+  if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
+
+  const plotWidth = width - MARGIN.left - MARGIN.right;
+  const height = MARGIN.top + panels.length * (PANEL_HEIGHT + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
+  const firstM = samples[0].distanceM;
+  const lastM = samples[samples.length - 1].distanceM;
+  const x = (distanceM: number) => MARGIN.left + ((distanceM - firstM) / (lastM - firstM)) * plotWidth;
+  const panelTop = (index: number) => MARGIN.top + index * (PANEL_HEIGHT + PANEL_GAP);
+
+  const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
+  const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
+
+  function handlePointerMove(event: PointerEvent<SVGRectElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    onHoverDistance(nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const nextIndex = Math.min(samples.length - 1, Math.max(0, (hoveredIndex < 0 ? 0 : hoveredIndex) + step));
+    onHoverDistance(samples[nextIndex].distanceM);
+  }
+
+  return (
+    <div ref={containerRef} className="relative w-full">
+      <svg
+        width={width}
+        height={height}
+        tabIndex={0}
+        role="img"
+        aria-label="Pace, elevation and heart rate over distance. Use left and right arrow keys to move along the course."
+        onKeyDown={handleKeyDown}
+        onBlur={() => onHoverDistance(null)}
+        className="block outline-none"
+      >
+        {panels.map((panel, panelIndex) => {
+          const top = panelTop(panelIndex);
+          const values = samples.map(panel.value).filter((v): v is number => v != null);
+          const [min, max] = panel.extent(values);
+          const y = (value: number) => {
+            const fraction = (value - min) / (max - min);
+            return top + (panel.inverted ? fraction : 1 - fraction) * PANEL_HEIGHT;
+          };
+          const linePath = pathFor(samples, panel.value, x, y);
+          const clipId = `${clipIdPrefix}-${panelIndex}`;
+
+          return (
+            <g key={panel.title}>
+              <clipPath id={clipId}>
+                <rect x={MARGIN.left} y={top} width={plotWidth} height={PANEL_HEIGHT} />
+              </clipPath>
+              <text x={MARGIN.left} y={top - 8} className="fill-[var(--chart-text)] text-xs font-medium">
+                {panel.title}
+              </text>
+              {panel.ticks(min, max).map((tick) => (
+                <g key={tick}>
+                  <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} style={{ stroke: "var(--chart-grid)" }} />
+                  <text x={MARGIN.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+                    {panel.format(tick).replace(/ \w+$/, "")}
+                  </text>
+                </g>
+              ))}
+              {highlightedSegment && (
+                <rect
+                  x={x(highlightedSegment.startDistanceM)}
+                  y={top}
+                  width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
+                  height={PANEL_HEIGHT}
+                  style={{ fill: "var(--chart-highlight)" }}
+                  opacity={0.14}
+                />
+              )}
+              <g clipPath={`url(#${clipId})`}>
+                {panel.filled && (
+                  <path
+                    d={`${linePath} L${x(lastM)},${top + PANEL_HEIGHT} L${x(firstM)},${top + PANEL_HEIGHT} Z`}
+                    style={{ fill: "var(--chart-series)" }}
+                    opacity={0.1}
+                  />
+                )}
+                <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              </g>
+              {hoveredSample && panel.value(hoveredSample) != null && (
+                <circle
+                  cx={x(hoveredSample.distanceM)}
+                  cy={Math.min(top + PANEL_HEIGHT, Math.max(top, y(panel.value(hoveredSample)!)))}
+                  r={4}
+                  style={{ fill: "var(--chart-series)", stroke: "var(--chart-surface)" }}
+                  strokeWidth={2}
+                />
+              )}
+            </g>
+          );
+        })}
+
+        {niceTicks(firstM / 1000, lastM / 1000, Math.max(2, Math.floor(plotWidth / 80))).map((km) => (
+          <text key={km} x={x(km * 1000)} y={height - 8} textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+            {km} km
+          </text>
+        ))}
+
+        {hoveredSample && (
+          <line
+            x1={x(hoveredSample.distanceM)}
+            x2={x(hoveredSample.distanceM)}
+            y1={MARGIN.top}
+            y2={height - MARGIN.bottom}
+            style={{ stroke: "var(--chart-text)" }}
+            strokeWidth={1}
+          />
+        )}
+
+        <rect
+          x={MARGIN.left}
+          y={MARGIN.top}
+          width={plotWidth}
+          height={height - MARGIN.top - MARGIN.bottom}
+          fill="transparent"
+          onPointerMove={handlePointerMove}
+          onPointerLeave={() => onHoverDistance(null)}
+        />
+      </svg>
+
+      {hoveredSample && (
+        <ChartTooltip
+          sample={hoveredSample}
+          panels={panels}
+          left={x(hoveredSample.distanceM)}
+          containerWidth={width}
+        />
+      )}
+    </div>
+  );
+}
+
+function ChartTooltip({
+  sample,
+  panels,
+  left,
+  containerWidth,
+}: {
+  sample: ChartSample;
+  panels: Panel[];
+  left: number;
+  containerWidth: number;
+}) {
+  const flipToLeft = left > containerWidth - 180;
+  return (
+    <div
+      className="pointer-events-none absolute top-2 rounded-md border border-zinc-200 bg-white/95 px-3 py-2 text-xs shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
+    >
+      <p className="mb-1 tabular-nums text-zinc-500">
+        km {formatKm(sample.distanceM)} · {formatDuration(sample.elapsedSec)}
+      </p>
+      {panels.map((panel) => {
+        const value = panel.value(sample);
+        if (value == null) return null;
+        return (
+          <p key={panel.title} className="flex items-center gap-2 tabular-nums">
+            <span className="inline-block h-0.5 w-3 bg-[var(--chart-series)]" />
+            <span className="font-semibold">{panel.format(value)}</span>
+            <span className="text-zinc-500">{panel.title.replace(/ \S+$/, "")}</span>
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+function pathFor(
+  samples: ChartSample[],
+  value: (sample: ChartSample) => number | undefined,
+  x: (distanceM: number) => number,
+  y: (value: number) => number,
+): string {
+  let path = "";
+  let penDown = false;
+  for (const sample of samples) {
+    const v = value(sample);
+    if (v == null) {
+      penDown = false;
+      continue;
+    }
+    path += `${penDown ? "L" : "M"}${x(sample.distanceM).toFixed(1)},${y(v).toFixed(1)}`;
+    penDown = true;
+  }
+  return path;
+}
+
+function nearestSample(samples: ChartSample[], distanceM: number): ChartSample {
+  const step = samples.length > 1 ? samples[1].distanceM - samples[0].distanceM : 1;
+  const index = Math.round((distanceM - samples[0].distanceM) / step);
+  return samples[Math.min(samples.length - 1, Math.max(0, index))];
+}
+
+function pad([min, max]: [number, number], fraction: number, minimumSpan = 1): [number, number] {
+  const span = Math.max(max - min, minimumSpan);
+  const middle = (min + max) / 2;
+  return [middle - (span / 2) * (1 + fraction), middle + (span / 2) * (1 + fraction)];
+}
+
+function useElementWidth<T extends HTMLElement>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (!ref.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, width };
+}

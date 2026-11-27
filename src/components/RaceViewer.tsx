@@ -3,9 +3,11 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { chartSamples } from "@/lib/chart/chartSamples";
 import { formatDuration, formatKm } from "@/lib/format";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
+import { RaceChart } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { SegmentTable } from "./SegmentTable";
 import { TrackDropzone } from "./TrackDropzone";
@@ -24,11 +26,13 @@ export function RaceViewer() {
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
+  const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),
     [loadedRace, raceType, distanceMode],
   );
+  const samples = useMemo(() => analysis && chartSamples(analysis.measuredTrack), [analysis]);
   const highlightedSegment = analysis?.segments.find((segment) => segment.id === hoveredSegmentId) ?? null;
 
   async function handleFile(file: File) {
@@ -73,8 +77,17 @@ export function RaceViewer() {
               key={loadedRace.fileName}
               measuredTrack={analysis.measuredTrack}
               highlightedSegment={highlightedSegment}
+              hoveredDistanceM={hoveredDistanceM}
             />
           </div>
+          {samples && (
+            <RaceChart
+              samples={samples}
+              highlightedSegment={highlightedSegment}
+              hoveredDistanceM={hoveredDistanceM}
+              onHoverDistance={setHoveredDistanceM}
+            />
+          )}
         </section>
       )}
     </div>
