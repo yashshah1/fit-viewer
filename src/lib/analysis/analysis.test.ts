@@ -70,8 +70,36 @@ describe("splitHalves", () => {
 
 describe("analyzeRace", () => {
   it("detects the race type from watch distance", () => {
+    expect(detectRaceType(trackFromPace(5080, () => FIVE_MIN_KM, 100))).toBe("5k");
+    expect(detectRaceType(trackFromPace(10150, () => FIVE_MIN_KM, 100))).toBe("10k");
     expect(detectRaceType(trackFromPace(21300, () => FIVE_MIN_KM, 100))).toBe("half");
     expect(detectRaceType(trackFromPace(42600, () => FIVE_MIN_KM, 100))).toBe("full");
+  });
+
+  it("detects a trail race from how much it climbs per km", () => {
+    // 10 km of repeated 250 m hills: 25 m of climbing per km.
+    const hilly = trackFromPace(10000, () => FIVE_MIN_KM, 100).map((point) => ({
+      ...point,
+      altitudeM: 125 - 125 * Math.cos((point.distanceM / 1000) * Math.PI),
+    }));
+    expect(detectRaceType(hilly)).toBe("trail");
+  });
+
+  it("only shows windows well short of the race distance", () => {
+    const tenK = analyzeRace(trackFromPace(10100, () => FIVE_MIN_KM), "10k", "watch");
+    expect(tenK.segments.filter((s) => s.group === "fastest").map((s) => s.id)).toEqual(["fastest-1k", "fastest-5k"]);
+  });
+
+  it("skips road splits for trail races but still totals the climbing", () => {
+    const trail = analyzeRace(
+      trackFromPace(10000, () => FIVE_MIN_KM, 100).map((point) => ({ ...point, altitudeM: point.distanceM / 20 })),
+      "trail",
+      "official",
+    );
+    expect(trail.segments).toEqual([]);
+    expect(trail.halves).toBeNull();
+    expect(trail.ascentM).toBeCloseTo(500, 0);
+    expect(trail.totalDistanceM).toBe(10000);
   });
 
   it("adds a fastest half only for a full marathon", () => {
@@ -100,7 +128,7 @@ describe("analyzeRace", () => {
     const official = analyzeRace(track, "half", "official");
 
     expect(official.totalDistanceM).toBeCloseTo(21097.5, 6);
-    expect(official.halves.first.endDistanceM).toBeCloseTo(21097.5 / 2, 6);
+    expect(official.halves!.first.endDistanceM).toBeCloseTo(21097.5 / 2, 6);
     expect(official.totalSec).toBeCloseTo(watch.totalSec, 6);
     expect(official.segments[0].durationSec).toBeGreaterThan(watch.segments[0].durationSec);
   });
@@ -117,7 +145,7 @@ describe("analyzeRace", () => {
     const analysis = analyzeRace(track, "half", "watch");
 
     expect(analysis.totalSec).toBeCloseTo(finish.elapsedSec, 6);
-    expect(analysis.halves.first.startSec).toBe(600);
+    expect(analysis.halves!.first.startSec).toBe(600);
   });
 });
 

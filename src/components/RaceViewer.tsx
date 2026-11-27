@@ -57,6 +57,7 @@ export function RaceViewer() {
             <h2 className="text-xl font-semibold">{loadedRace.fileName.replace(/\.(fit|gpx)$/i, "")}</h2>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
               {formatDuration(analysis.totalSec)} · {formatKm(analysis.totalDistanceM)} km
+              {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
             </p>
           </div>
           <RaceControls
@@ -66,13 +67,15 @@ export function RaceViewer() {
             onDistanceModeChange={setDistanceMode}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <SegmentTable
-              segments={analysis.segments}
-              halves={analysis.halves}
-              hoveredSegmentId={hoveredSegmentId}
-              onHoverSegment={setHoveredSegmentId}
-            />
+          <div className={`grid gap-6 ${analysis.halves ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
+            {analysis.halves && (
+              <SegmentTable
+                segments={analysis.segments}
+                halves={analysis.halves}
+                hoveredSegmentId={hoveredSegmentId}
+                onHoverSegment={setHoveredSegmentId}
+              />
+            )}
             <RouteMap
               key={loadedRace.fileName}
               measuredTrack={analysis.measuredTrack}

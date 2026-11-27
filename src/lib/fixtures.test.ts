@@ -28,7 +28,19 @@ describe("sample half marathons", () => {
       expect(track.every((point) => point.lat != null && point.lon != null)).toBe(true);
       expect(analysis.totalSec).toBeCloseTo(totalSec, 0);
       expect(analysis.segments.find((s) => s.id === "fastest-5k")!.durationSec).toBeCloseTo(fastest5kSec, 0);
-      expect(analysis.halves.diffSec).toBeCloseTo(diffSec, 0);
+      expect(analysis.halves!.diffSec).toBeCloseTo(diffSec, 0);
     });
   }
+});
+
+const SQUAMISH = "Squamish 50k 8-06.fit";
+
+it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("detects the Squamish 50k as a trail race and totals its climbing like Garmin", () => {
+  const track = parseFixture(SQUAMISH);
+  const analysis = analyzeRace(track, detectRaceType(track), "watch");
+
+  expect(detectRaceType(track)).toBe("trail");
+  // Garmin's session summary reports 2,371 m up and 2,537 m down.
+  expect(Math.abs(analysis.ascentM - 2371)).toBeLessThan(10);
+  expect(Math.abs(analysis.descentM - 2537)).toBeLessThan(10);
 });

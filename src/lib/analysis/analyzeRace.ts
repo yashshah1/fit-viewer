@@ -1,12 +1,25 @@
 import type { TrackPoint } from "@/lib/track";
+import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 
-export type RaceType = "half" | "full";
+export type RoadRaceType = "5k" | "10k" | "half" | "full";
+export type RaceType = RoadRaceType | "trail";
 export type DistanceMode = "watch" | "official";
 
-export const OFFICIAL_DISTANCE_M: Record<RaceType, number> = { half: 21097.5, full: 42195 };
+export const OFFICIAL_DISTANCE_M: Record<RoadRaceType, number> = {
+  "5k": 5000,
+  "10k": 10000,
+  half: 21097.5,
+  full: 42195,
+};
+
+// Road races in the sample files climb about 5 m per km; the Squamish 50k climbs 44.
+const TRAIL_CLIMB_M_PER_KM = 20;
+
+/** A window covering most of the race would just repeat the race result. */
+const MAX_WINDOW_SHARE_OF_RACE = 0.75;
 
 type WindowDistance = { name: string; lengthM: number };
 
@@ -22,16 +35,21 @@ export type RaceAnalysis = {
   /** The track the segments were measured on: trimmed, and scaled in official mode. */
   measuredTrack: TrackPoint[];
   segments: Segment[];
-  halves: Halves;
+  /** Null for trail races, where the two halves cover different terrain. */
+  halves: Halves | null;
   totalDistanceM: number;
   totalSec: number;
+  ascentM: number;
+  descentM: number;
 };
 
 export function detectRaceType(track: TrackPoint[]): RaceType {
-  const watchDistanceM = track[track.length - 1].distanceM;
-  const halfGap = Math.abs(watchDistanceM - OFFICIAL_DISTANCE_M.half);
-  const fullGap = Math.abs(watchDistanceM - OFFICIAL_DISTANCE_M.full);
-  return halfGap <= fullGap ? "half" : "full";
+  const distanceM = track[track.length - 1].distanceM - track[0].distanceM;
+  if (elevationChange(track).ascentM / (distanceM / 1000) > TRAIL_CLIMB_M_PER_KM) return "trail";
+
+  const roadTypes = Object.keys(OFFICIAL_DISTANCE_M) as RoadRaceType[];
+  const ratioGap = (type: RoadRaceType) => Math.abs(Math.log(distanceM / OFFICIAL_DISTANCE_M[type]));
+  return roadTypes.reduce((closest, type) => (ratioGap(type) < ratioGap(closest) ? type : closest));
 }
 
 export function analyzeRace(
@@ -41,24 +59,31 @@ export function analyzeRace(
 ): RaceAnalysis {
   const runningTrack = trimStationaryEnds(track);
   const measuredTrack =
-    distanceMode === "official"
+    raceType !== "trail" && distanceMode === "official"
       ? scaleToDistance(runningTrack, OFFICIAL_DISTANCE_M[raceType])
       : runningTrack;
+  const start = measuredTrack[0];
+  const finish = measuredTrack[measuredTrack.length - 1];
+  const totals = {
+    measuredTrack,
+    totalDistanceM: finish.distanceM - start.distanceM,
+    totalSec: finish.elapsedSec - start.elapsedSec,
+    ...elevationChange(runningTrack),
+  };
 
+  if (raceType === "trail") return { ...totals, segments: [], halves: null };
+
+  const windows = WINDOW_DISTANCES.filter(
+    ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
+  );
   const halves = splitHalves(measuredTrack);
   const fastest = windowSegments(measuredTrack, "fastest", [
-    ...WINDOW_DISTANCES,
+    ...windows,
     ...(raceType === "full" ? [HALF_WINDOW] : []),
   ]);
-  const slowest = windowSegments(measuredTrack, "slowest", WINDOW_DISTANCES);
+  const slowest = windowSegments(measuredTrack, "slowest", windows);
 
-  return {
-    measuredTrack,
-    segments: [...fastest, ...slowest, halves.first, halves.second],
-    halves,
-    totalDistanceM: halves.second.endDistanceM - halves.first.startDistanceM,
-    totalSec: halves.second.endSec - halves.first.startSec,
-  };
+  return { ...totals, segments: [...fastest, ...slowest, halves.first, halves.second], halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {
