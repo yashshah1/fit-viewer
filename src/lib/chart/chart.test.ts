@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import type { TrackPoint } from "@/lib/track";
-import { chartSamples, smoothSamples, type ChartSample } from "./chartSamples";
+import { blendSamples, chartSamples, smoothSamples, type ChartSample } from "./chartSamples";
 import { niceTicks, paceTicks, robustExtent } from "./scale";
 
 describe("chartSamples", () => {
@@ -48,6 +48,15 @@ describe("smoothSamples", () => {
   it("leaves gaps where a sensor had no reading", () => {
     const smoothed = smoothSamples([sample(300, 150), sample(300), sample(300, 160)], 2);
     expect(smoothed.map((s) => s.heartRateBpm)).toEqual([155, undefined, 155]);
+  });
+});
+
+describe("blendSamples", () => {
+  it("moves each value the given fraction of the way to its target", () => {
+    const from: ChartSample[] = [{ distanceM: 0, elapsedSec: 0, paceSecPerKm: 300, heartRateBpm: 140 }];
+    const to: ChartSample[] = [{ distanceM: 0, elapsedSec: 0, paceSecPerKm: 260, heartRateBpm: 160 }];
+
+    expect(blendSamples(from, to, 0.25)[0]).toMatchObject({ paceSecPerKm: 290, heartRateBpm: 145 });
   });
 });
 

@@ -1,8 +1,8 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Segment } from "@/lib/analysis/segment";
-import type { ChartSample } from "@/lib/chart/chartSamples";
+import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { formatDuration, formatKm } from "@/lib/format";
 
@@ -61,7 +61,10 @@ const MARGIN = { left: 48, right: 12, top: 22, bottom: 26 };
 const PANEL_HEIGHT = 96;
 const PANEL_GAP = 30;
 
-export function RaceChart({ samples, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
+const TRANSITION_MS = 350;
+
+export function RaceChart({ samples: targetSamples, highlightedSegment, hoveredDistanceM, onHoverDistance }: Props) {
+  const samples = useTweenedSamples(targetSamples, TRANSITION_MS);
   const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
   const clipIdPrefix = useId();
 
@@ -271,6 +274,40 @@ function pad([min, max]: [number, number], fraction: number, minimumSpan = 1): [
   const span = Math.max(max - min, minimumSpan);
   const middle = (min + max) / 2;
   return [middle - (span / 2) * (1 + fraction), middle + (span / 2) * (1 + fraction)];
+}
+
+/**
+ * Glides the lines between data sets on the same distance grid, such as when smoothing
+ * is toggled, instead of jumping. Data with a different number of points switches instantly.
+ */
+function useTweenedSamples(target: ChartSample[], durationMs: number): ChartSample[] {
+  const [displayed, setDisplayed] = useState(target);
+  const displayedRef = useRef(target);
+
+  useEffect(() => {
+    const from = displayedRef.current;
+    if (from === target) return;
+    const canTween = from.length === target.length && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const startMs = performance.now();
+    let frame = 0;
+
+    const tick = (nowMs: number) => {
+      const progress = canTween ? Math.min(1, (nowMs - startMs) / durationMs) : 1;
+      const next = progress === 1 ? target : blendSamples(from, target, easeInOutCubic(progress));
+      displayedRef.current = next;
+      setDisplayed(next);
+      if (progress < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [target, durationMs]);
+
+  // A new file has a different grid; never draw the previous race's lines against it.
+  return displayed.length === target.length ? displayed : target;
+}
+
+function easeInOutCubic(progress: number): number {
+  return progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 }
 
 function useElementWidth<T extends HTMLElement>() {

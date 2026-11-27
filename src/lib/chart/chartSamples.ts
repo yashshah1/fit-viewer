@@ -71,3 +71,17 @@ export function smoothSamples(samples: ChartSample[], radius: number): ChartSamp
     return smoothed;
   });
 }
+
+/** Values part-way from `from` to `to`; both must sit on the same distance grid. */
+export function blendSamples(from: ChartSample[], to: ChartSample[], fraction: number): ChartSample[] {
+  return to.map((target, index) => {
+    const start = from[index];
+    const blended: ChartSample = { ...target };
+    for (const key of SMOOTHED_KEYS) {
+      const startValue = start[key];
+      const targetValue = target[key];
+      if (startValue != null && targetValue != null) blended[key] = startValue + (targetValue - startValue) * fraction;
+    }
+    return blended;
+  });
+}
