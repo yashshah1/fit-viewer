@@ -47,9 +47,11 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
       bounds={coursePath}
       boundsOptions={{ padding: [24, 24] }}
       scrollWheelZoom={false}
+      zoomSnap={0}
       className="h-[420px] w-full rounded-lg lg:h-[560px]"
     >
       <ResizeWithContainer />
+      <PinchToZoom />
       <FrameOnChange path={focusPath ?? coursePath} />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -79,5 +81,47 @@ function FrameOnChange({ path }: { path: LatLon[] }) {
   useEffect(() => {
     if (path.length >= 2) map.fitBounds(path, { padding: [24, 24] });
   }, [map, path]);
+  return null;
+}
+
+/** Pinch zoom in desktop Safari, a non-standard event that TypeScript's DOM types don't include. */
+type SafariGestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
+
+/**
+ * A trackpad pinch over the map zooms the map instead of the page. Plain scrolling still
+ * scrolls the page so the map doesn't trap you while moving down it.
+ */
+function PinchToZoom() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    let gestureStartZoom = map.getZoom();
+
+    // Chrome, Firefox and Edge report a trackpad pinch as a wheel event with ctrlKey set.
+    function handleWheel(event: WheelEvent) {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      map.setZoomAround(map.mouseEventToContainerPoint(event), map.getZoom() - event.deltaY * 0.01, { animate: false });
+    }
+    function handleGestureStart(event: Event) {
+      event.preventDefault();
+      gestureStartZoom = map.getZoom();
+    }
+    function handleGestureChange(event: Event) {
+      event.preventDefault();
+      const gesture = event as SafariGestureEvent;
+      const point = map.mouseEventToContainerPoint(gesture as unknown as MouseEvent);
+      map.setZoomAround(point, gestureStartZoom + Math.log2(gesture.scale), { animate: false });
+    }
+
+    container.addEventListener("wheel", handleWheel, { passive: false });
+    container.addEventListener("gesturestart", handleGestureStart);
+    container.addEventListener("gesturechange", handleGestureChange);
+    return () => {
+      container.removeEventListener("wheel", handleWheel);
+      container.removeEventListener("gesturestart", handleGestureStart);
+      container.removeEventListener("gesturechange", handleGestureChange);
+    };
+  }, [map]);
   return null;
 }
