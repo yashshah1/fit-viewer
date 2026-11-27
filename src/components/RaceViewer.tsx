@@ -10,7 +10,8 @@ import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
 import { RaceChart } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
-import { SegmentTable } from "./SegmentTable";
+import { HalvesSummary } from "./HalvesSummary";
+import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { TrackDropzone } from "./TrackDropzone";
 
 // Leaflet reads `window` when imported, so the map can only render in the browser.
@@ -43,7 +44,22 @@ export function RaceViewer() {
     const rawSamples = chartSamples(analysis.measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
-  const highlightedSegment = analysis?.segments.find((segment) => segment.id === hoveredSegmentId) ?? null;
+  const tabs = useMemo((): SegmentTab[] => {
+    if (!analysis) return [];
+    const highlights: SegmentTab[] = analysis.halves
+      ? [
+          {
+            id: "highlights",
+            label: "Highlights",
+            segments: analysis.segments,
+            footer: <HalvesSummary halves={analysis.halves} />,
+          },
+        ]
+      : [];
+    return [...highlights, { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits }];
+  }, [analysis, units]);
+  const highlightedSegment =
+    tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
 
   async function handleFile(file: File) {
     try {
@@ -79,23 +95,21 @@ export function RaceViewer() {
             onUnitsChange={setUnits}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
-          <div className={`grid items-start gap-6 ${analysis.halves ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
-            {analysis.halves && (
-              <SegmentTable
-                segments={analysis.segments}
-                halves={analysis.halves}
-                units={units}
-                hoveredSegmentId={hoveredSegmentId}
-                onHoverSegment={setHoveredSegmentId}
-              />
-            )}
-            <div className="lg:sticky lg:top-4">
-            <RouteMap
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <SegmentTable
               key={loadedRace.fileName}
-              measuredTrack={analysis.measuredTrack}
-              highlightedSegment={highlightedSegment}
-              hoveredDistanceM={hoveredDistanceM}
+              tabs={tabs}
+              units={units}
+              hoveredSegmentId={hoveredSegmentId}
+              onHoverSegment={setHoveredSegmentId}
             />
+            <div className="lg:sticky lg:top-4">
+              <RouteMap
+                key={loadedRace.fileName}
+                measuredTrack={analysis.measuredTrack}
+                highlightedSegment={highlightedSegment}
+                hoveredDistanceM={hoveredDistanceM}
+              />
             </div>
           </div>
           {samples && (

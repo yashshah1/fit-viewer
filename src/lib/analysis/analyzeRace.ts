@@ -6,6 +6,7 @@ import { gradeProfile } from "./gap";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 import { withStats } from "./segmentStats";
+import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
 export type RaceType = RoadRaceType | "trail";
@@ -41,7 +42,10 @@ const HALF_WINDOW: WindowDistance = { name: "half", lengthM: OFFICIAL_DISTANCE_M
 export type RaceAnalysis = {
   /** The track the segments were measured on: trimmed, and scaled in official mode. */
   measuredTrack: TrackPoint[];
+  /** Fastest/slowest windows and halves; empty for trail races. */
   segments: Segment[];
+  /** One row per km or mile. */
+  splits: Segment[];
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
   totalDistanceM: number;
@@ -78,8 +82,10 @@ export function analyzeRace(
     totalSec: finish.elapsedSec - start.elapsedSec,
     ...elevationChange(runningTrack),
   };
+  const profile = gradeProfile(measuredTrack);
+  const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
 
-  if (raceType === "trail") return { ...totals, segments: [], halves: null };
+  if (raceType === "trail") return { ...totals, splits, segments: [], halves: null };
 
   const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS].filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
@@ -91,12 +97,8 @@ export function analyzeRace(
   ]);
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
-  const segments = withStats(
-    [...fastest, ...slowest, halves.first, halves.second],
-    measuredTrack,
-    gradeProfile(measuredTrack),
-  );
-  return { ...totals, segments, halves };
+  const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
+  return { ...totals, splits, segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {
