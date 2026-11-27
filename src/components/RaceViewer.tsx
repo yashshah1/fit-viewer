@@ -19,6 +19,7 @@ import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { TrackDropzone } from "./TrackDropzone";
+import { TrailSummary } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useStoredState } from "./useStoredState";
 
@@ -175,6 +176,9 @@ export function RaceViewer() {
               {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
             </p>
           </div>
+          {raceType === "trail" && (
+            <TrailSummary measuredTrack={analysis.measuredTrack} gaitSpans={loadedRace.gaitSpans} />
+          )}
           <RaceControls
             raceType={raceType}
             onRaceTypeChange={setRaceType}

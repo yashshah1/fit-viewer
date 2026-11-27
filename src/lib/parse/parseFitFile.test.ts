@@ -1,4 +1,4 @@
-import { Encoder, Profile, type FileIdMesg, type RecordMesg } from "@garmin/fitsdk";
+import { Encoder, Profile, type FileIdMesg, type RecordMesg, type SplitMesg } from "@garmin/fitsdk";
 import { describe, expect, it } from "vitest";
 import { TrackParseError } from "./buildTrack";
 import { parseFitFile } from "./parseFitFile";
@@ -15,7 +15,7 @@ type SyntheticRecord = {
   cadencePerLeg?: number;
 };
 
-function encodeActivity(records: SyntheticRecord[]): ArrayBuffer {
+function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = []): ArrayBuffer {
   const encoder = new Encoder();
   const fileId: FileIdMesg = {
     manufacturer: "development",
@@ -35,6 +35,7 @@ function encodeActivity(records: SyntheticRecord[]): ArrayBuffer {
     };
     encoder.onMesg(Profile.MesgNum.RECORD, recordMesg);
   }
+  for (const split of splits) encoder.onMesg(Profile.MesgNum.SPLIT, split);
   const bytes = encoder.close();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
@@ -91,6 +92,30 @@ describe("parseFitFile", () => {
     );
 
     expect(track.map((point) => point.distanceM)).toEqual([0, 10, 10, 13]);
+  });
+
+  it("reads the watch's run/walk/stand detection and skips other split types", () => {
+    const at = (offsetSec: number) => new Date(START.getTime() + offsetSec * 1000);
+    const { gaitSpans } = parseFitFile(
+      encodeActivity(
+        [
+          { offsetSec: 0, distanceM: 0 },
+          { offsetSec: 300, distanceM: 1000 },
+        ],
+        [
+          { splitType: "intervalActive", startTime: at(0), totalElapsedTime: 300 },
+          { splitType: "rwdRun", startTime: at(0), totalElapsedTime: 200 },
+          { splitType: "rwdWalk", startTime: at(200), totalElapsedTime: 90 },
+          { splitType: "rwdStand", startTime: at(290), totalElapsedTime: 10 },
+        ],
+      ),
+    );
+
+    expect(gaitSpans).toEqual([
+      { gait: "run", startSec: 0, endSec: 200 },
+      { gait: "hike", startSec: 200, endSec: 290 },
+      { gait: "stand", startSec: 290, endSec: 300 },
+    ]);
   });
 
   it("rejects files that are not .fit", () => {

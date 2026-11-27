@@ -1,8 +1,11 @@
 import { Decoder, Stream } from "@garmin/fitsdk";
-import type { ParsedRace, TimeSpan } from "@/lib/track";
+import type { Gait, GaitSpan, ParsedRace, TimeSpan } from "@/lib/track";
 import { buildTrack, TrackParseError } from "./buildTrack";
 
 const SEMICIRCLES_TO_DEGREES = 180 / 2 ** 31;
+
+/** Garmin's run/walk detection writes one split per stretch of running, walking or standing. */
+const GAIT_BY_SPLIT_TYPE: Partial<Record<string, Gait>> = { rwdRun: "run", rwdWalk: "hike", rwdStand: "stand" };
 
 export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
   const decoder = new Decoder(Stream.fromArrayBuffer(fileBytes));
@@ -38,10 +41,19 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
     },
   );
   const { track, startMs } = buildTrack(samples);
-  const laps: TimeSpan[] = (messages.lapMesgs ?? []).flatMap(({ startTime, totalElapsedTime }) => {
-    if (!(startTime instanceof Date) || totalElapsedTime == null) return [];
+  const toTimeSpan = (startTime: unknown, totalElapsedTime: number | undefined): TimeSpan | null => {
+    if (!(startTime instanceof Date) || totalElapsedTime == null) return null;
     const startSec = (startTime.getTime() - startMs) / 1000;
-    return [{ startSec, endSec: startSec + totalElapsedTime }];
+    return { startSec, endSec: startSec + totalElapsedTime };
+  };
+  const laps = (messages.lapMesgs ?? []).flatMap(({ startTime, totalElapsedTime }) => {
+    const span = toTimeSpan(startTime, totalElapsedTime);
+    return span ? [span] : [];
   });
-  return { track, laps };
+  const gaitSpans: GaitSpan[] = (messages.splitMesgs ?? []).flatMap(({ splitType, startTime, totalElapsedTime }) => {
+    const gait = GAIT_BY_SPLIT_TYPE[String(splitType)];
+    const span = toTimeSpan(startTime, totalElapsedTime);
+    return gait && span ? [{ ...span, gait }] : [];
+  });
+  return { track, laps, gaitSpans };
 }

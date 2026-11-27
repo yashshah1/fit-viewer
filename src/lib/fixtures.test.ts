@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
+import { gaitTotals } from "@/lib/analysis/gait";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 
 function parseFixture(fileName: string) {
@@ -94,4 +95,14 @@ it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("finds the Squamish aid-station s
   // 22:54 of the 8:06 spent standing, counting short pauses too.
   expect(Math.abs(analysis.totalSec - analysis.movingSec - 1374)).toBeLessThan(15);
   expect(Math.abs(analysis.movingSec - 27792)).toBeLessThan(15);
+});
+
+it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("totals the watch's run/walk/stand detection like Garmin Connect", () => {
+  const { track, gaitSpans } = parseFixture(SQUAMISH);
+
+  // Garmin Connect: run 4:58:03, walk 2:51:31, stand 16:45.
+  const totals = gaitTotals(track, gaitSpans)!;
+  expect(totals.run).toBeCloseTo(17883, 0);
+  expect(totals.hike).toBeCloseTo(10291, 0);
+  expect(totals.stand).toBeCloseTo(1005, 0);
 });

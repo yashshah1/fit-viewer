@@ -40,7 +40,7 @@ export function parseGpxFile(gpxText: string): ParsedRace {
     });
     previous = { lat, lon, distanceM };
   }
-  return { track: buildTrack(samples).track, laps: [] };
+  return { track: buildTrack(samples).track, laps: [], gaitSpans: [] };
 }
 
 /**
