@@ -176,9 +176,7 @@ export function RaceViewer() {
               {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
             </p>
           </div>
-          {raceType === "trail" && (
-            <TrailSummary measuredTrack={analysis.measuredTrack} gaitSpans={loadedRace.gaitSpans} />
-          )}
+          {raceType === "trail" && <TrailSummary analysis={analysis} race={loadedRace} />}
           <RaceControls
             raceType={raceType}
             onRaceTypeChange={setRaceType}

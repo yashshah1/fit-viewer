@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
 import { gaitTotals } from "@/lib/analysis/gait";
+import { zoneTimesByTerrain } from "@/lib/analysis/hrZones";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 
 function parseFixture(fileName: string) {
@@ -105,4 +106,17 @@ it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("totals the watch's run/walk/stan
   expect(totals.run).toBeCloseTo(17883, 0);
   expect(totals.hike).toBeCloseTo(10291, 0);
   expect(totals.stand).toBeCloseTo(1005, 0);
+});
+
+it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("reproduces Garmin's time in heart-rate zones across all terrain", () => {
+  const { track, hrZoneBoundariesBpm } = parseFixture(SQUAMISH);
+  const { measuredTrack, climbs, descents } = analyzeRace(track, "trail", "watch");
+
+  const times = zoneTimesByTerrain(measuredTrack, hrZoneBoundariesBpm, climbs, descents)!;
+  const allTerrain = times.other.map((seconds, zone) => seconds + times.climbs[zone] + times.descents[zone]);
+
+  expect(hrZoneBoundariesBpm).toEqual([118, 146, 162, 172, 182, 200]);
+  // Garmin's session time in zone, from below Z1 to above max.
+  const garminSec = [88.9, 2445.0, 13104.2, 12230.9, 1254.9, 44.0, 0];
+  allTerrain.forEach((seconds, zone) => expect(Math.abs(seconds - garminSec[zone])).toBeLessThan(5));
 });

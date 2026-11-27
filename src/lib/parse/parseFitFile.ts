@@ -55,5 +55,7 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
     const span = toTimeSpan(startTime, totalElapsedTime);
     return gait && span ? [{ ...span, gait }] : [];
   });
-  return { track, laps, gaitSpans };
+  // The session and each lap repeat the same zone settings.
+  const zones = (messages.timeInZoneMesgs ?? []).find((mesg) => mesg.hrZoneHighBoundary?.length);
+  return { track, laps, gaitSpans, hrZoneBoundariesBpm: zones?.hrZoneHighBoundary ?? [] };
 }

@@ -24,4 +24,9 @@ export type ParsedRace = {
   laps: TimeSpan[];
   /** The watch's own run/walk/stand detection; empty for GPX and watches without it. */
   gaitSpans: GaitSpan[];
+  /**
+   * Top of each heart-rate zone from the watch's settings, starting with the time below Z1;
+   * a reading equal to a boundary is in the zone above. Empty for GPX.
+   */
+  hrZoneBoundariesBpm: number[];
 };
