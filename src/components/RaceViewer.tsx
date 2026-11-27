@@ -202,6 +202,7 @@ export function RaceViewer() {
               key={loadedRace.fileName}
               tabs={tabs}
               units={units}
+              comparison={comparison}
               isCollapsed={isTableCollapsed}
               onCollapsedChange={setIsTableCollapsed}
               hoveredSegmentId={hoveredSegmentId}

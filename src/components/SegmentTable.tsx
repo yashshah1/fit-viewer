@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
+import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
 
@@ -15,6 +16,7 @@ export type SegmentTab = {
 type Props = {
   tabs: SegmentTab[];
   units: Units;
+  comparison: Comparison | null;
   isCollapsed: boolean;
   onCollapsedChange: (isCollapsed: boolean) => void;
   hoveredSegmentId: string | null;
@@ -54,14 +56,14 @@ const statColumns = (units: Units): Column[] => [
   },
 ];
 
-export function SegmentTable({ tabs, units, isCollapsed, onCollapsedChange, hoveredSegmentId, onHoverSegment }: Props) {
+export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsedChange, hoveredSegmentId, onHoverSegment }: Props) {
   const [activeTabId, setActiveTabId] = useState(tabs[0]?.id);
   const tableId = useId();
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   if (!activeTab) return null;
 
   const { segments } = activeTab;
-  const columns = statColumns(units).filter((column) => segments.some((segment) => column.value(segment) != null));
+  const columns = [...comparisonColumns(comparison), ...statColumns(units)].filter((column) => segments.some((segment) => column.value(segment) != null));
   const groups = [...new Set(segments.map((segment) => segment.group))];
 
   return (
@@ -155,6 +157,28 @@ export function SegmentTable({ tabs, units, isCollapsed, onCollapsedChange, hove
       </div>
     </div>
   );
+}
+
+/** The comparison race's time over the same stretch of course, as a signed difference. */
+function comparisonColumns(comparison: Comparison | null): Column[] {
+  if (!comparison) return [];
+  return [
+    {
+      header: "vs",
+      title: `Time difference vs ${comparison.name} over the same stretch; negative means this race was faster`,
+      value: (segment) => {
+        // A stop's time depends on when the runner stood still, not on the course.
+        if (segment.group === "stops") return null;
+        const otherSec = comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM);
+        return otherSec == null ? null : signedDuration(segment.durationSec - otherSec);
+      },
+    },
+  ];
+}
+
+function signedDuration(seconds: number): string {
+  if (Math.abs(seconds) < 0.5) return "0:00";
+  return `${seconds < 0 ? "−" : "+"}${formatDuration(Math.abs(seconds))}`;
 }
 
 function rounded(value: number | undefined): string | null {
