@@ -10,6 +10,8 @@ export type ChartSample = {
   powerW?: number;
 };
 
+export const CHART_STEP_M = 50;
+
 type SensorKey = "altitudeM" | "heartRateBpm" | "powerW";
 const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW"];
 
@@ -18,7 +20,7 @@ const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW"];
  * distance axis. Pace is measured over a wider window than the grid step,
  * since second-by-second GPS pace swings too much to read.
  */
-export function chartSamples(track: TrackPoint[], stepM = 50, paceWindowM = 200): ChartSample[] {
+export function chartSamples(track: TrackPoint[], stepM = CHART_STEP_M, paceWindowM = 200): ChartSample[] {
   const startM = track[0].distanceM;
   const finishM = track[track.length - 1].distanceM;
   const samples: ChartSample[] = [];
@@ -49,4 +51,23 @@ export function chartSamples(track: TrackPoint[], stepM = 50, paceWindowM = 200)
 function mean(values: (number | undefined)[]): number | undefined {
   const present = values.filter((value): value is number => value != null);
   return present.length === 0 ? undefined : present.reduce((sum, value) => sum + value, 0) / present.length;
+}
+
+const SMOOTHED_KEYS = ["paceSecPerKm", ...SENSOR_KEYS] as const;
+
+/**
+ * Replaces each value with the mean of the `radius` samples on either side of it.
+ * Samples are evenly spaced in distance, so averaging pace this way still gives
+ * true time-over-distance pace for the window.
+ */
+export function smoothSamples(samples: ChartSample[], radius: number): ChartSample[] {
+  return samples.map((sample, index) => {
+    const neighbours = samples.slice(Math.max(0, index - radius), index + radius + 1);
+    const smoothed: ChartSample = { ...sample };
+    for (const key of SMOOTHED_KEYS) {
+      if (sample[key] == null) continue;
+      smoothed[key] = mean(neighbours.map((neighbour) => neighbour[key]))!;
+    }
+    return smoothed;
+  });
 }

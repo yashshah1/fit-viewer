@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import type { TrackPoint } from "@/lib/track";
-import { chartSamples } from "./chartSamples";
+import { chartSamples, smoothSamples, type ChartSample } from "./chartSamples";
 import { niceTicks, paceTicks, robustExtent } from "./scale";
 
 describe("chartSamples", () => {
@@ -29,6 +29,25 @@ describe("chartSamples", () => {
     expect(samples[0].heartRateBpm).toBe(145);
     expect(samples[1].altitudeM).toBe(14);
     expect(samples[0].powerW).toBeUndefined();
+  });
+});
+
+describe("smoothSamples", () => {
+  const sample = (paceSecPerKm: number, heartRateBpm?: number): ChartSample => ({
+    distanceM: 0,
+    elapsedSec: 0,
+    paceSecPerKm,
+    heartRateBpm,
+  });
+
+  it("averages each value with its neighbours, using fewer at the edges", () => {
+    const smoothed = smoothSamples([sample(300), sample(240), sample(300), sample(240)], 1);
+    expect(smoothed.map((s) => s.paceSecPerKm)).toEqual([270, 280, 260, 270]);
+  });
+
+  it("leaves gaps where a sensor had no reading", () => {
+    const smoothed = smoothSamples([sample(300, 150), sample(300), sample(300, 160)], 2);
+    expect(smoothed.map((s) => s.heartRateBpm)).toEqual([155, undefined, 155]);
   });
 });
 

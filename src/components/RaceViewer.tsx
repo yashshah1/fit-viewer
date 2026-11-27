@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
-import { chartSamples } from "@/lib/chart/chartSamples";
+import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration, formatKm } from "@/lib/format";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
@@ -18,6 +18,9 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
   loading: () => <div className="h-[420px] w-full animate-pulse rounded-lg bg-zinc-100 lg:h-[560px] dark:bg-zinc-900" />,
 });
 
+const SMOOTHING_WINDOW_M = 500;
+const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
+
 type LoadedRace = { fileName: string; track: TrackPoint[] };
 
 export function RaceViewer() {
@@ -27,12 +30,17 @@ export function RaceViewer() {
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
+  const [isChartSmoothed, setIsChartSmoothed] = useState(false);
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),
     [loadedRace, raceType, distanceMode],
   );
-  const samples = useMemo(() => analysis && chartSamples(analysis.measuredTrack), [analysis]);
+  const samples = useMemo(() => {
+    if (!analysis) return null;
+    const rawSamples = chartSamples(analysis.measuredTrack);
+    return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
+  }, [analysis, isChartSmoothed]);
   const highlightedSegment = analysis?.segments.find((segment) => segment.id === hoveredSegmentId) ?? null;
 
   async function handleFile(file: File) {
@@ -83,6 +91,17 @@ export function RaceViewer() {
               hoveredDistanceM={hoveredDistanceM}
             />
           </div>
+          {samples && (
+            <label className="-mb-3 flex items-center gap-2 self-end text-sm text-zinc-600 dark:text-zinc-400">
+              <input
+                type="checkbox"
+                checked={isChartSmoothed}
+                onChange={(event) => setIsChartSmoothed(event.target.checked)}
+                className="accent-zinc-900 dark:accent-zinc-100"
+              />
+              Smooth chart ({SMOOTHING_WINDOW_M} m average)
+            </label>
+          )}
           {samples && (
             <RaceChart
               samples={samples}
