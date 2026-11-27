@@ -1,4 +1,5 @@
 import { timeAtDistance } from "@/lib/analysis/interpolate";
+import { mean } from "@/lib/mean";
 import type { TrackPoint } from "@/lib/track";
 
 export type ChartSample = {
@@ -46,11 +47,6 @@ export function chartSamples(track: TrackPoint[], stepM = CHART_STEP_M, paceWind
     samples.push(sample);
   }
   return samples;
-}
-
-function mean(values: (number | undefined)[]): number | undefined {
-  const present = values.filter((value): value is number => value != null);
-  return present.length === 0 ? undefined : present.reduce((sum, value) => sum + value, 0) / present.length;
 }
 
 const SMOOTHED_KEYS = ["paceSecPerKm", ...SENSOR_KEYS] as const;

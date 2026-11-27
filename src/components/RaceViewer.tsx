@@ -75,7 +75,7 @@ export function RaceViewer() {
             onDistanceModeChange={setDistanceMode}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
-          <div className={`grid gap-6 ${analysis.halves ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : ""}`}>
+          <div className={`grid items-start gap-6 ${analysis.halves ? "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : ""}`}>
             {analysis.halves && (
               <SegmentTable
                 segments={analysis.segments}
@@ -84,12 +84,14 @@ export function RaceViewer() {
                 onHoverSegment={setHoveredSegmentId}
               />
             )}
+            <div className="lg:sticky lg:top-4">
             <RouteMap
               key={loadedRace.fileName}
               measuredTrack={analysis.measuredTrack}
               highlightedSegment={highlightedSegment}
               hoveredDistanceM={hoveredDistanceM}
             />
+            </div>
           </div>
           {samples && (
             <label className="-mb-3 flex items-center gap-2 self-end text-sm text-zinc-600 dark:text-zinc-400">
