@@ -13,7 +13,7 @@ function gpx(trackPoints: string): string {
 describe("parseGpxFile", () => {
   it("sums distance between GPS points", () => {
     // 0.01 degrees of latitude is about 1112 m anywhere on Earth.
-    const track = parseGpxFile(
+    const { track } = parseGpxFile(
       gpx(`
         <trkpt lat="42.00" lon="-71.00"><time>2026-04-20T13:00:00Z</time></trkpt>
         <trkpt lat="42.01" lon="-71.00"><time>2026-04-20T13:05:00Z</time></trkpt>
@@ -27,7 +27,7 @@ describe("parseGpxFile", () => {
   });
 
   it("reads elevation and sensor extensions regardless of namespace prefix", () => {
-    const track = parseGpxFile(`<?xml version="1.0"?>
+    const { track } = parseGpxFile(`<?xml version="1.0"?>
 <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"
      xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
   <trk><trkseg>
@@ -43,7 +43,7 @@ describe("parseGpxFile", () => {
   });
 
   it("skips points without a timestamp", () => {
-    const track = parseGpxFile(
+    const { track } = parseGpxFile(
       gpx(`
         <trkpt lat="42.00" lon="-71.00"><time>2026-04-20T13:00:00Z</time></trkpt>
         <trkpt lat="42.005" lon="-71.00"></trkpt>

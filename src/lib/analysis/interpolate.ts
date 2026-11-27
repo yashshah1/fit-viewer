@@ -14,6 +14,22 @@ export function timeAtDistance(track: TrackPoint[], distanceM: number): number {
   return before.elapsedSec + fraction * (after.elapsedSec - before.elapsedSec);
 }
 
+/** Distance covered at a clock time, for converting watch laps (recorded by time) into stretches of course. */
+export function distanceAtTime(track: TrackPoint[], elapsedSec: number): number {
+  let low = 0;
+  let high = track.length - 1;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (track[mid].elapsedSec < elapsedSec) low = mid + 1;
+    else high = mid;
+  }
+  const after = track[low];
+  const before = track[low - 1];
+  if (!before || after.elapsedSec <= elapsedSec) return after.distanceM;
+  const fraction = (elapsedSec - before.elapsedSec) / (after.elapsedSec - before.elapsedSec);
+  return before.distanceM + fraction * (after.distanceM - before.distanceM);
+}
+
 export type LatLon = [lat: number, lon: number];
 
 /** GPS positions covering a stretch of the race, with ends interpolated so a highlight starts and stops at the exact distances. */

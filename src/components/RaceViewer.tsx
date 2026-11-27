@@ -7,7 +7,7 @@ import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamp
 import { formatDuration } from "@/lib/format";
 import { formatDistance, type Units } from "@/lib/units";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
-import type { TrackPoint } from "@/lib/track";
+import type { ParsedRace } from "@/lib/track";
 import { RaceChart } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
@@ -23,7 +23,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 const SMOOTHING_WINDOW_M = 100;
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
-type LoadedRace = { fileName: string; track: TrackPoint[] };
+type LoadedRace = ParsedRace & { fileName: string };
 
 export function RaceViewer() {
   const [loadedRace, setLoadedRace] = useState<LoadedRace | null>(null);
@@ -36,7 +36,7 @@ export function RaceViewer() {
   const [units, setUnits] = useState<Units>("km");
 
   const analysis = useMemo(
-    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units),
+    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
     [loadedRace, raceType, distanceMode, units],
   );
   const samples = useMemo(() => {
@@ -56,16 +56,22 @@ export function RaceViewer() {
           },
         ]
       : [];
-    return [...highlights, { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits }];
+    // A single lap is just the whole race.
+    const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
+    return [
+      ...highlights,
+      { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
+      ...laps,
+    ];
   }, [analysis, units]);
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
 
   async function handleFile(file: File) {
     try {
-      const track = parseTrackFile(file.name, await file.arrayBuffer());
-      setLoadedRace({ fileName: file.name, track });
-      setRaceType(detectRaceType(track));
+      const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
+      setLoadedRace({ ...parsedRace, fileName: file.name });
+      setRaceType(detectRaceType(parsedRace.track));
       setParseError(null);
     } catch (error) {
       setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");

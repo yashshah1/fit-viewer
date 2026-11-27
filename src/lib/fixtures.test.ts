@@ -21,7 +21,7 @@ const HALF_MARATHONS = [
 describe("sample half marathons", () => {
   for (const { fileName, totalSec, fastest5kSec, diffSec } of HALF_MARATHONS) {
     it.skipIf(!existsSync(`fixtures/${fileName}`))(`${fileName} matches its known splits`, () => {
-      const track = parseFixture(fileName);
+      const { track } = parseFixture(fileName);
       const analysis = analyzeRace(track, detectRaceType(track), "watch");
 
       expect(detectRaceType(track)).toBe("half");
@@ -33,10 +33,21 @@ describe("sample half marathons", () => {
   }
 });
 
+const VICTORIA = "Victoria Half 1:28:56 PB.fit";
+
+it.skipIf(!existsSync(`fixtures/${VICTORIA}`))("turns the Victoria watch laps into 1 km rows", () => {
+  const { track, laps } = parseFixture(VICTORIA);
+  const lapRows = analyzeRace(track, "half", "watch", "km", laps).laps;
+
+  expect(laps).toHaveLength(22);
+  expect(lapRows.length).toBeGreaterThanOrEqual(21);
+  expect(lapRows[1].endDistanceM - lapRows[1].startDistanceM).toBeCloseTo(1000, -1);
+});
+
 const SQUAMISH = "Squamish 50k 8-06.fit";
 
 it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("detects the Squamish 50k as a trail race and totals its climbing like Garmin", () => {
-  const track = parseFixture(SQUAMISH);
+  const { track } = parseFixture(SQUAMISH);
   const analysis = analyzeRace(track, detectRaceType(track), "watch");
 
   expect(detectRaceType(track)).toBe("trail");

@@ -1,10 +1,10 @@
-import type { TrackPoint } from "@/lib/track";
+import type { ParsedRace } from "@/lib/track";
 import { buildTrack, TrackParseError, type TimedSample } from "./buildTrack";
 
 const EARTH_RADIUS_M = 6371008.8;
 
 /** GPX exports carry positions and times but no distance, so distance is summed from the GPS points. */
-export function parseGpxFile(gpxText: string): TrackPoint[] {
+export function parseGpxFile(gpxText: string): ParsedRace {
   const doc = new DOMParser().parseFromString(gpxText, "application/xml");
   if (doc.getElementsByTagName("parsererror").length > 0 || doc.documentElement.localName !== "gpx") {
     throw new TrackParseError("This is not a .gpx file.");
@@ -40,7 +40,7 @@ export function parseGpxFile(gpxText: string): TrackPoint[] {
     });
     previous = { lat, lon, distanceM };
   }
-  return buildTrack(samples);
+  return { track: buildTrack(samples).track, laps: [] };
 }
 
 /**

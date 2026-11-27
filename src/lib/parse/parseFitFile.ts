@@ -1,10 +1,10 @@
 import { Decoder, Stream } from "@garmin/fitsdk";
-import type { TrackPoint } from "@/lib/track";
+import type { ParsedRace, TimeSpan } from "@/lib/track";
 import { buildTrack, TrackParseError } from "./buildTrack";
 
 const SEMICIRCLES_TO_DEGREES = 180 / 2 ** 31;
 
-export function parseFitFile(fileBytes: ArrayBuffer): TrackPoint[] {
+export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
   const decoder = new Decoder(Stream.fromArrayBuffer(fileBytes));
   if (!decoder.isFIT()) {
     throw new TrackParseError("This is not a .fit file.");
@@ -36,5 +36,11 @@ export function parseFitFile(fileBytes: ArrayBuffer): TrackPoint[] {
       ];
     },
   );
-  return buildTrack(samples);
+  const { track, startMs } = buildTrack(samples);
+  const laps: TimeSpan[] = (messages.lapMesgs ?? []).flatMap(({ startTime, totalElapsedTime }) => {
+    if (!(startTime instanceof Date) || totalElapsedTime == null) return [];
+    const startSec = (startTime.getTime() - startMs) / 1000;
+    return [{ startSec, endSec: startSec + totalElapsedTime }];
+  });
+  return { track, laps };
 }

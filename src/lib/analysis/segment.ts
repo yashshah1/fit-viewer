@@ -1,4 +1,4 @@
-export type SegmentGroup = "fastest" | "slowest" | "halves" | "splits";
+export type SegmentGroup = "fastest" | "slowest" | "halves" | "splits" | "laps";
 
 export type Span = { startDistanceM: number; endDistanceM: number; startSec: number; endSec: number };
 

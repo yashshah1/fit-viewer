@@ -41,7 +41,7 @@ function encodeActivity(records: SyntheticRecord[]): ArrayBuffer {
 
 describe("parseFitFile", () => {
   it("converts records to elapsed seconds, metres and degrees", () => {
-    const track = parseFitFile(
+    const { track } = parseFitFile(
       encodeActivity([
         { offsetSec: 0, distanceM: 0, lat: 42.36, lon: -71.06 },
         { offsetSec: 5, distanceM: 16.5, lat: 42.3601, lon: -71.0601 },
@@ -56,7 +56,7 @@ describe("parseFitFile", () => {
   });
 
   it("reads heart rate and doubles per-leg cadence into steps per minute", () => {
-    const track = parseFitFile(
+    const { track } = parseFitFile(
       encodeActivity([
         { offsetSec: 0, distanceM: 0, heartRateBpm: 140, cadencePerLeg: 90 },
         { offsetSec: 1, distanceM: 3 },
@@ -68,7 +68,7 @@ describe("parseFitFile", () => {
   });
 
   it("drops records without distance and keeps records without GPS", () => {
-    const track = parseFitFile(
+    const { track } = parseFitFile(
       encodeActivity([
         { offsetSec: 0, distanceM: 0, lat: 42.36, lon: -71.06 },
         { offsetSec: 1 },
@@ -81,7 +81,7 @@ describe("parseFitFile", () => {
   });
 
   it("never lets distance go backwards", () => {
-    const track = parseFitFile(
+    const { track } = parseFitFile(
       encodeActivity([
         { offsetSec: 0, distanceM: 0 },
         { offsetSec: 1, distanceM: 10 },

@@ -3,6 +3,7 @@ import type { TrackPoint } from "@/lib/track";
 import { analyzeRace, detectRaceType } from "./analyzeRace";
 import { extremeWindow } from "./extremeWindow";
 import { pathBetween } from "./interpolate";
+import { lapSegments } from "./lapSegments";
 import { splitHalves } from "./halves";
 import { trackFromPace } from "./testTracks";
 
@@ -172,6 +173,24 @@ describe("pathBetween", () => {
       [0, 1],
       [0, 2],
       [0, 3],
+    ]);
+  });
+});
+
+describe("lapSegments", () => {
+  it("maps lap times to course distance and clips them to the analysed track", () => {
+    const track = trackFromPace(3000, () => 300);
+
+    const laps = lapSegments(track, [
+      { startSec: -60, endSec: 300 },
+      { startSec: 300, endSec: 600 },
+      { startSec: 600, endSec: 2000 },
+    ]);
+
+    expect(laps.map((lap) => [lap.label, lap.startDistanceM, Math.round(lap.endDistanceM)])).toEqual([
+      ["Lap 1", 0, 1000],
+      ["Lap 2", 1000, 2000],
+      ["Lap 3", 2000, 3000],
     ]);
   });
 });
