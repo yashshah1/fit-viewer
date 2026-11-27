@@ -9,6 +9,8 @@ export type Segment = Span & {
   group: SegmentGroup;
   durationSec: number;
   paceSecPerKm: number;
+  /** Missing when the file has no altitude. */
+  gapPaceSecPerKm?: number;
 };
 
 export function makeSegment(id: string, label: string, group: SegmentGroup, span: Span): Segment {

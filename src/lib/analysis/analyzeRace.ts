@@ -1,6 +1,7 @@
 import type { TrackPoint } from "@/lib/track";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
+import { gradeAdjustedPace, gradeProfile } from "./gap";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 
@@ -83,7 +84,11 @@ export function analyzeRace(
   ]);
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
-  return { ...totals, segments: [...fastest, ...slowest, halves.first, halves.second], halves };
+  const profile = gradeProfile(measuredTrack);
+  const segments = [...fastest, ...slowest, halves.first, halves.second].map((segment) =>
+    profile ? { ...segment, gapPaceSecPerKm: gradeAdjustedPace(profile, segment) } : segment,
+  );
+  return { ...totals, segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {

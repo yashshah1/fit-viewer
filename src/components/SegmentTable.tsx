@@ -2,7 +2,7 @@
 
 import type { Halves } from "@/lib/analysis/halves";
 import type { Segment, SegmentGroup } from "@/lib/analysis/segment";
-import { formatDuration, formatKm, formatPace } from "@/lib/format";
+import { formatDuration, formatKm } from "@/lib/format";
 
 type Props = {
   segments: Segment[];
@@ -15,6 +15,7 @@ const GROUP_ORDER: SegmentGroup[] = ["fastest", "slowest", "halves"];
 
 export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegment }: Props) {
   const isNegativeSplit = halves.diffSec < 0;
+  const hasGap = segments.some((segment) => segment.gapPaceSecPerKm != null);
 
   return (
     <div>
@@ -23,7 +24,12 @@ export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegmen
           <tr>
             <th className="py-2 font-medium">Split</th>
             <th className="py-2 text-right font-medium">Time</th>
-            <th className="py-2 text-right font-medium">Pace</th>
+            <th className="py-2 text-right font-medium">Pace /km</th>
+            {hasGap && (
+              <th className="py-2 text-right font-medium" title="Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)">
+                GAP /km
+              </th>
+            )}
             <th className="py-2 text-right font-medium">km</th>
           </tr>
         </thead>
@@ -45,7 +51,12 @@ export function SegmentTable({ segments, halves, hoveredSegmentId, onHoverSegmen
                 >
                   <td className="py-2 pl-1 font-medium">{segment.label}</td>
                   <td className="py-2 text-right font-semibold">{formatDuration(segment.durationSec)}</td>
-                  <td className="py-2 text-right text-zinc-600 dark:text-zinc-400">{formatPace(segment.paceSecPerKm)}</td>
+                  <td className="py-2 text-right text-zinc-600 dark:text-zinc-400">{formatDuration(segment.paceSecPerKm)}</td>
+                  {hasGap && (
+                    <td className="py-2 text-right text-zinc-600 dark:text-zinc-400">
+                      {segment.gapPaceSecPerKm == null ? "–" : formatDuration(segment.gapPaceSecPerKm)}
+                    </td>
+                  )}
                   <td className="py-2 pr-1 text-right text-zinc-600 dark:text-zinc-400">
                     {formatKm(segment.startDistanceM, 1)}–{formatKm(segment.endDistanceM, 1)}
                   </td>
