@@ -1,6 +1,7 @@
 import { Encoder, Profile, type FileIdMesg, type RecordMesg } from "@garmin/fitsdk";
 import { describe, expect, it } from "vitest";
-import { FitParseError, parseFitFile } from "./parseFitFile";
+import { TrackParseError } from "./buildTrack";
+import { parseFitFile } from "./parseFitFile";
 
 const START = new Date("2026-04-20T13:00:00Z");
 const DEGREES_TO_SEMICIRCLES = 2 ** 31 / 180;
@@ -78,6 +79,6 @@ describe("parseFitFile", () => {
 
   it("rejects files that are not .fit", () => {
     const notFit = new TextEncoder().encode("hello, this is not a fit file").buffer as ArrayBuffer;
-    expect(() => parseFitFile(notFit)).toThrow(FitParseError);
+    expect(() => parseFitFile(notFit)).toThrow(TrackParseError);
   });
 });

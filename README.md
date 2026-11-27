@@ -1,6 +1,6 @@
 # fit-viewer
 
-Drop a Garmin `.fit` export of a half or full marathon into the page to see:
+Drop a Garmin `.fit` or `.gpx` export of a half or full marathon into the page to see:
 
 - fastest 5k and 10k
 - fastest half-marathon stretch (full marathon only)
@@ -8,7 +8,7 @@ Drop a Garmin `.fit` export of a half or full marathon into the page to see:
 
 Each split can be measured on the watch's recorded distance or scaled to the official race distance. Hovering a split highlights that part of the course on an OpenStreetMap map.
 
-Files are decoded in the browser with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk); nothing is uploaded or stored.
+Files are decoded in the browser: `.fit` with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk), `.gpx` with the browser's XML parser. GPX files carry no distance field, so distance is summed from GPS points and reads a little higher than the watch's own figure. Nothing is uploaded or stored.
 
 ## Development
 

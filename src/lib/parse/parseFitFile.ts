@@ -1,0 +1,34 @@
+import { Decoder, Stream } from "@garmin/fitsdk";
+import type { TrackPoint } from "@/lib/track";
+import { buildTrack, TrackParseError } from "./buildTrack";
+
+const SEMICIRCLES_TO_DEGREES = 180 / 2 ** 31;
+
+export function parseFitFile(fileBytes: ArrayBuffer): TrackPoint[] {
+  const decoder = new Decoder(Stream.fromArrayBuffer(fileBytes));
+  if (!decoder.isFIT()) {
+    throw new TrackParseError("This is not a .fit file.");
+  }
+
+  const { messages, errors } = decoder.read();
+  if (errors.length > 0) {
+    throw new TrackParseError(`Could not read .fit file: ${errors[0].message}`);
+  }
+
+  // The decoder's default options turn timestamps into Dates, so other values are skipped.
+  const samples = (messages.recordMesgs ?? []).flatMap(
+    ({ timestamp, distance, positionLat, positionLong }) => {
+      if (!(timestamp instanceof Date) || distance == null) return [];
+      const hasPosition = positionLat != null && positionLong != null;
+      return [
+        {
+          timeMs: timestamp.getTime(),
+          distanceM: distance,
+          lat: hasPosition ? positionLat * SEMICIRCLES_TO_DEGREES : undefined,
+          lon: hasPosition ? positionLong * SEMICIRCLES_TO_DEGREES : undefined,
+        },
+      ];
+    },
+  );
+  return buildTrack(samples);
+}

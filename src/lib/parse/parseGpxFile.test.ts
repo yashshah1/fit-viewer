@@ -1,0 +1,44 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from "vitest";
+import { TrackParseError } from "./buildTrack";
+import { parseGpxFile } from "./parseGpxFile";
+
+function gpx(trackPoints: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><trkseg>${trackPoints}</trkseg></trk>
+</gpx>`;
+}
+
+describe("parseGpxFile", () => {
+  it("sums distance between GPS points", () => {
+    // 0.01 degrees of latitude is about 1112 m anywhere on Earth.
+    const track = parseGpxFile(
+      gpx(`
+        <trkpt lat="42.00" lon="-71.00"><time>2026-04-20T13:00:00Z</time></trkpt>
+        <trkpt lat="42.01" lon="-71.00"><time>2026-04-20T13:05:00Z</time></trkpt>
+        <trkpt lat="42.02" lon="-71.00"><time>2026-04-20T13:10:00Z</time></trkpt>`),
+    );
+
+    expect(track.map((point) => point.elapsedSec)).toEqual([0, 300, 600]);
+    expect(track[1].distanceM).toBeCloseTo(1112, 0);
+    expect(track[2].distanceM).toBeCloseTo(2224, 0);
+    expect(track[2].lat).toBe(42.02);
+  });
+
+  it("skips points without a timestamp", () => {
+    const track = parseGpxFile(
+      gpx(`
+        <trkpt lat="42.00" lon="-71.00"><time>2026-04-20T13:00:00Z</time></trkpt>
+        <trkpt lat="42.005" lon="-71.00"></trkpt>
+        <trkpt lat="42.01" lon="-71.00"><time>2026-04-20T13:05:00Z</time></trkpt>`),
+    );
+
+    expect(track).toHaveLength(2);
+  });
+
+  it("rejects files that are not GPX", () => {
+    expect(() => parseGpxFile("<kml></kml>")).toThrow(TrackParseError);
+    expect(() => parseGpxFile("not xml at all <")).toThrow(TrackParseError);
+  });
+});
