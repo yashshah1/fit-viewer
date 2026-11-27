@@ -20,7 +20,7 @@ import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
-import { TrackDropzone } from "./TrackDropzone";
+import { StartChooser } from "./StartChooser";
 import { TrailSummary } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useStoredState } from "./useStoredState";
@@ -62,6 +62,7 @@ export function RaceViewer() {
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
+  const [isChooserOpen, setIsChooserOpen] = useState(false);
   /** The URL hash describes the view of a race; only the first file loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
 
@@ -175,6 +176,7 @@ export function RaceViewer() {
     setSelection(savedView.selection ?? null);
     setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
     setParseError(null);
+    setIsChooserOpen(false);
   }
 
   async function handleFile(file: File) {
@@ -187,7 +189,12 @@ export function RaceViewer() {
 
   return (
     <div className="flex flex-col gap-6">
-      <TrackDropzone onFile={handleFile} />
+      <StartChooser
+        onFile={handleFile}
+        isCollapsible={loadedRace != null}
+        isOpen={isChooserOpen}
+        onOpenChange={setIsChooserOpen}
+      />
       {parseError && <p className="text-sm text-red-600 dark:text-red-400">{parseError}</p>}
 
       {loadedRace && analysis && (
