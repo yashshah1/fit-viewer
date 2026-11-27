@@ -17,7 +17,8 @@ export function parseFitFile(fileBytes: ArrayBuffer): TrackPoint[] {
 
   // The decoder's default options turn timestamps into Dates, so other values are skipped.
   const samples = (messages.recordMesgs ?? []).flatMap(
-    ({ timestamp, distance, positionLat, positionLong }) => {
+    (record) => {
+      const { timestamp, distance, positionLat, positionLong, cadence, fractionalCadence } = record;
       if (!(timestamp instanceof Date) || distance == null) return [];
       const hasPosition = positionLat != null && positionLong != null;
       return [
@@ -26,6 +27,11 @@ export function parseFitFile(fileBytes: ArrayBuffer): TrackPoint[] {
           distanceM: distance,
           lat: hasPosition ? positionLat * SEMICIRCLES_TO_DEGREES : undefined,
           lon: hasPosition ? positionLong * SEMICIRCLES_TO_DEGREES : undefined,
+          altitudeM: record.enhancedAltitude ?? record.altitude,
+          heartRateBpm: record.heartRate,
+          powerW: record.power,
+          // Garmin records running cadence per leg; double it to get steps per minute.
+          cadenceSpm: cadence == null ? undefined : (cadence + (fractionalCadence ?? 0)) * 2,
         },
       ];
     },

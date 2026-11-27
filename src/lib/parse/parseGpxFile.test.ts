@@ -26,6 +26,22 @@ describe("parseGpxFile", () => {
     expect(track[2].lat).toBe(42.02);
   });
 
+  it("reads elevation and sensor extensions regardless of namespace prefix", () => {
+    const track = parseGpxFile(`<?xml version="1.0"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"
+     xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">
+  <trk><trkseg>
+    <trkpt lat="42.00" lon="-71.00"><ele>12.5</ele><time>2026-04-20T13:00:00Z</time>
+      <extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>151</gpxtpx:hr><gpxtpx:cad>88</gpxtpx:cad></gpxtpx:TrackPointExtension></extensions>
+    </trkpt>
+    <trkpt lat="42.01" lon="-71.00"><time>2026-04-20T13:05:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>`);
+
+    expect(track[0]).toMatchObject({ altitudeM: 12.5, heartRateBpm: 151, cadenceSpm: 176 });
+    expect(track[1].heartRateBpm).toBeUndefined();
+  });
+
   it("skips points without a timestamp", () => {
     const track = parseGpxFile(
       gpx(`

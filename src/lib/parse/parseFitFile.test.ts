@@ -11,6 +11,8 @@ type SyntheticRecord = {
   distanceM?: number;
   lat?: number;
   lon?: number;
+  heartRateBpm?: number;
+  cadencePerLeg?: number;
 };
 
 function encodeActivity(records: SyntheticRecord[]): ArrayBuffer {
@@ -28,6 +30,8 @@ function encodeActivity(records: SyntheticRecord[]): ArrayBuffer {
       distance: record.distanceM,
       positionLat: record.lat == null ? undefined : Math.round(record.lat * DEGREES_TO_SEMICIRCLES),
       positionLong: record.lon == null ? undefined : Math.round(record.lon * DEGREES_TO_SEMICIRCLES),
+      heartRate: record.heartRateBpm,
+      cadence: record.cadencePerLeg,
     };
     encoder.onMesg(Profile.MesgNum.RECORD, recordMesg);
   }
@@ -49,6 +53,18 @@ describe("parseFitFile", () => {
     expect(track[1].distanceM).toBeCloseTo(16.5, 2);
     expect(track[1].lat).toBeCloseTo(42.3601, 6);
     expect(track[1].lon).toBeCloseTo(-71.0601, 6);
+  });
+
+  it("reads heart rate and doubles per-leg cadence into steps per minute", () => {
+    const track = parseFitFile(
+      encodeActivity([
+        { offsetSec: 0, distanceM: 0, heartRateBpm: 140, cadencePerLeg: 90 },
+        { offsetSec: 1, distanceM: 3 },
+      ]),
+    );
+
+    expect(track[0]).toMatchObject({ heartRateBpm: 140, cadenceSpm: 180 });
+    expect(track[1].heartRateBpm).toBeUndefined();
   });
 
   it("drops records without distance and keeps records without GPS", () => {

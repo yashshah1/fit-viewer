@@ -3,4 +3,9 @@ export type TrackPoint = {
   distanceM: number;
   lat?: number;
   lon?: number;
+  altitudeM?: number;
+  heartRateBpm?: number;
+  powerW?: number;
+  /** Steps per minute, counting both feet. */
+  cadenceSpm?: number;
 };

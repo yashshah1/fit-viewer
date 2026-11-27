@@ -27,10 +27,30 @@ export function parseGpxFile(gpxText: string): TrackPoint[] {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Number.isNaN(timeMs)) continue;
 
     const distanceM = previous ? previous.distanceM + haversineM(previous, { lat, lon }) : 0;
-    samples.push({ timeMs, distanceM, lat, lon });
+    const cadencePerLeg = numberFromChild(trackPoint, "cad");
+    samples.push({
+      timeMs,
+      distanceM,
+      lat,
+      lon,
+      altitudeM: numberFromChild(trackPoint, "ele"),
+      heartRateBpm: numberFromChild(trackPoint, "hr"),
+      powerW: numberFromChild(trackPoint, "power"),
+      cadenceSpm: cadencePerLeg == null ? undefined : cadencePerLeg * 2,
+    });
     previous = { lat, lon, distanceM };
   }
   return buildTrack(samples);
+}
+
+/**
+ * Sensor values live in vendor extensions whose namespace prefix varies by exporter
+ * (gpxtpx:hr, ns3:hr, ...), so match on the unprefixed name.
+ */
+function numberFromChild(trackPoint: Element, localName: string): number | undefined {
+  const child = Array.from(trackPoint.getElementsByTagName("*")).find((el) => el.localName === localName);
+  const value = child?.textContent == null ? NaN : Number(child.textContent);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 type LatLon = { lat: number; lon: number };
