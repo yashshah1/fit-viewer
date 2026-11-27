@@ -22,7 +22,7 @@ export function ConnectWithStrava() {
   return (
     // A full navigation, since the login route redirects to Strava's consent page.
     <a href="/api/strava/login" className="inline-block">
-      <Image src="/strava/connect-with-strava.svg" alt="Connect with Strava" width={237} height={48} className="h-12 w-auto" />
+      <Image src="/strava/connect-with-strava.svg" alt="Connect with Strava" width={237} height={48} loading="eager" className="h-12 w-auto" />
     </a>
   );
 }
