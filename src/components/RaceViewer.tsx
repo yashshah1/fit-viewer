@@ -3,7 +3,6 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
-import type { SegmentId } from "@/lib/analysis/segment";
 import { formatDuration, formatKm } from "@/lib/format";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
@@ -24,7 +23,7 @@ export function RaceViewer() {
   const [parseError, setParseError] = useState<string | null>(null);
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
-  const [hoveredSegmentId, setHoveredSegmentId] = useState<SegmentId | null>(null);
+  const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
 
   const analysis = useMemo(
     () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),

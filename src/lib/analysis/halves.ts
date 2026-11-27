@@ -10,13 +10,13 @@ export function splitHalves(track: TrackPoint[]): Halves {
   const midDistanceM = (start.distanceM + finish.distanceM) / 2;
   const midSec = timeAtDistance(track, midDistanceM);
 
-  const first = makeSegment("firstHalf", "First half", {
+  const first = makeSegment("firstHalf", "First half", "halves", {
     startDistanceM: start.distanceM,
     endDistanceM: midDistanceM,
     startSec: start.elapsedSec,
     endSec: midSec,
   });
-  const second = makeSegment("secondHalf", "Second half", {
+  const second = makeSegment("secondHalf", "Second half", "halves", {
     startDistanceM: midDistanceM,
     endDistanceM: finish.distanceM,
     startSec: midSec,

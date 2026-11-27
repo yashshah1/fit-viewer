@@ -1,12 +1,21 @@
 import type { TrackPoint } from "@/lib/track";
-import { fastestWindow } from "./fastestWindow";
+import { extremeWindow, type Extreme } from "./extremeWindow";
 import { splitHalves, type Halves } from "./halves";
-import type { Segment } from "./segment";
+import { makeSegment, type Segment } from "./segment";
 
 export type RaceType = "half" | "full";
 export type DistanceMode = "watch" | "official";
 
 export const OFFICIAL_DISTANCE_M: Record<RaceType, number> = { half: 21097.5, full: 42195 };
+
+type WindowDistance = { name: string; lengthM: number };
+
+const WINDOW_DISTANCES: WindowDistance[] = [
+  { name: "5k", lengthM: 5000 },
+  { name: "10k", lengthM: 10000 },
+  { name: "15k", lengthM: 15000 },
+];
+const HALF_WINDOW: WindowDistance = { name: "half", lengthM: OFFICIAL_DISTANCE_M.half };
 
 export type RaceAnalysis = {
   /** The track the segments were measured on: trimmed, and scaled in official mode. */
@@ -36,21 +45,27 @@ export function analyzeRace(
       : runningTrack;
 
   const halves = splitHalves(measuredTrack);
-  const fastest = [
-    fastestWindow(measuredTrack, 5000, "fastest5k", "Fastest 5k"),
-    fastestWindow(measuredTrack, 10000, "fastest10k", "Fastest 10k"),
-    raceType === "full"
-      ? fastestWindow(measuredTrack, OFFICIAL_DISTANCE_M.half, "fastestHalf", "Fastest half")
-      : null,
-  ].filter((segment): segment is Segment => segment !== null);
+  const fastest = windowSegments(measuredTrack, "fastest", [
+    ...WINDOW_DISTANCES,
+    ...(raceType === "full" ? [HALF_WINDOW] : []),
+  ]);
+  const slowest = windowSegments(measuredTrack, "slowest", WINDOW_DISTANCES);
 
   return {
     measuredTrack,
-    segments: [...fastest, halves.first, halves.second],
+    segments: [...fastest, ...slowest, halves.first, halves.second],
     halves,
     totalDistanceM: halves.second.endDistanceM - halves.first.startDistanceM,
     totalSec: halves.second.endSec - halves.first.startSec,
   };
+}
+
+function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {
+  return distances.flatMap(({ name, lengthM }) => {
+    const span = extremeWindow(track, lengthM, extreme);
+    const label = `${extreme === "fastest" ? "Fastest" : "Slowest"} ${name}`;
+    return span ? [makeSegment(`${extreme}-${name}`, label, extreme, span)] : [];
+  });
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "@/lib/track";
 import { analyzeRace, detectRaceType } from "./analyzeRace";
-import { fastestWindow } from "./fastestWindow";
+import { extremeWindow } from "./extremeWindow";
 import { pathBetween } from "./interpolate";
 import { splitHalves } from "./halves";
 import { trackFromPace } from "./testTracks";
@@ -9,15 +9,14 @@ import { trackFromPace } from "./testTracks";
 const FIVE_MIN_KM = 300;
 const FOUR_THIRTY_KM = 270;
 
-describe("fastestWindow", () => {
+describe("extremeWindow", () => {
   it("finds a faster 5k stretch in the middle of a steady race", () => {
     const track = trackFromPace(21000, (d) => (d >= 8000 && d < 13000 ? FOUR_THIRTY_KM : FIVE_MIN_KM));
 
-    const fastest5k = fastestWindow(track, 5000, "fastest5k", "Fastest 5k")!;
+    const fastest5k = extremeWindow(track, 5000, "fastest")!;
 
-    expect(fastest5k.durationSec).toBeCloseTo(1350, 6);
+    expect(fastest5k.endSec - fastest5k.startSec).toBeCloseTo(1350, 6);
     expect(fastest5k.startDistanceM).toBeCloseTo(8000, 6);
-    expect(fastest5k.paceSecPerKm).toBeCloseTo(FOUR_THIRTY_KM, 6);
   });
 
   it("finds windows that start between samples", () => {
@@ -28,14 +27,32 @@ describe("fastestWindow", () => {
       { distanceM: 3000, elapsedSec: 800 },
     ];
 
-    const fastest = fastestWindow(track, 1500, "fastest5k", "test")!;
+    const fastest = extremeWindow(track, 1500, "fastest")!;
 
     expect(fastest.startDistanceM).toBe(500);
-    expect(fastest.durationSec).toBe(300);
+    expect(fastest.endSec - fastest.startSec).toBe(300);
   });
 
   it("returns null when the race is shorter than the window", () => {
-    expect(fastestWindow(trackFromPace(4000, () => FIVE_MIN_KM), 5000, "fastest5k", "x")).toBeNull();
+    expect(extremeWindow(trackFromPace(4000, () => FIVE_MIN_KM), 5000, "fastest")).toBeNull();
+  });
+
+  it("finds the slowest stretch, including time stopped", () => {
+    const steady = trackFromPace(21000, () => FIVE_MIN_KM, 100);
+    // A 2-minute stop at km 15, then the rest of the race shifted later.
+    const track: TrackPoint[] = steady.flatMap((point) =>
+      point.distanceM < 15000
+        ? [point]
+        : point.distanceM === 15000
+          ? [point, { ...point, elapsedSec: point.elapsedSec + 120 }]
+          : [{ ...point, elapsedSec: point.elapsedSec + 120 }],
+    );
+
+    const slowest5k = extremeWindow(track, 5000, "slowest")!;
+
+    expect(slowest5k.endSec - slowest5k.startSec).toBeCloseTo(1500 + 120, 6);
+    expect(slowest5k.startDistanceM).toBeLessThanOrEqual(15000);
+    expect(slowest5k.endDistanceM).toBeGreaterThan(15000);
   });
 });
 
@@ -61,8 +78,17 @@ describe("analyzeRace", () => {
     const half = analyzeRace(trackFromPace(21100, () => FIVE_MIN_KM), "half", "watch");
     const full = analyzeRace(trackFromPace(42200, () => FIVE_MIN_KM), "full", "watch");
 
-    expect(half.segments.map((s) => s.id)).toEqual(["fastest5k", "fastest10k", "firstHalf", "secondHalf"]);
-    expect(full.segments.map((s) => s.id)).toContain("fastestHalf");
+    expect(half.segments.map((s) => s.id)).toEqual([
+      "fastest-5k",
+      "fastest-10k",
+      "fastest-15k",
+      "slowest-5k",
+      "slowest-10k",
+      "slowest-15k",
+      "firstHalf",
+      "secondHalf",
+    ]);
+    expect(full.segments.map((s) => s.id)).toContain("fastest-half");
   });
 
   it("scales distances to the official race distance without changing times", () => {

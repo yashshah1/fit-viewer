@@ -27,7 +27,7 @@ describe("sample half marathons", () => {
       expect(detectRaceType(track)).toBe("half");
       expect(track.every((point) => point.lat != null && point.lon != null)).toBe(true);
       expect(analysis.totalSec).toBeCloseTo(totalSec, 0);
-      expect(analysis.segments.find((s) => s.id === "fastest5k")!.durationSec).toBeCloseTo(fastest5kSec, 0);
+      expect(analysis.segments.find((s) => s.id === "fastest-5k")!.durationSec).toBeCloseTo(fastest5kSec, 0);
       expect(analysis.halves.diffSec).toBeCloseTo(diffSec, 0);
     });
   }
