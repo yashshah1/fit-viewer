@@ -1,5 +1,6 @@
 import type { TimeSpan, TrackPoint } from "@/lib/track";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
+import { climbsAndDescents } from "./climbs";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
 import { gradeProfile, type GradeProfile } from "./gap";
@@ -50,6 +51,9 @@ export type RaceAnalysis = {
   laps: Segment[];
   /** Kept so stats can be computed later for stretches the user selects. */
   profile: GradeProfile | null;
+  /** Trail races only; empty for road races. */
+  climbs: Segment[];
+  descents: Segment[];
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
   totalDistanceM: number;
@@ -91,7 +95,19 @@ export function analyzeRace(
   const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
   const lapRows = withStats(lapSegments(measuredTrack, laps), measuredTrack, profile);
 
-  if (raceType === "trail") return { ...totals, profile, splits, laps: lapRows, segments: [], halves: null };
+  if (raceType === "trail") {
+    const { climbs, descents } = climbsAndDescents(measuredTrack);
+    return {
+      ...totals,
+      profile,
+      splits,
+      laps: lapRows,
+      climbs: withStats(climbs, measuredTrack, profile),
+      descents: withStats(descents, measuredTrack, profile),
+      segments: [],
+      halves: null,
+    };
+  }
 
   const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS].filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
@@ -104,7 +120,7 @@ export function analyzeRace(
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
   const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
-  return { ...totals, profile, splits, laps: lapRows, segments, halves };
+  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {

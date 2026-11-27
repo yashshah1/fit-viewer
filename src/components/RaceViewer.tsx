@@ -118,10 +118,13 @@ export function RaceViewer() {
       : [];
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
+    const climbs = [...analysis.climbs, ...analysis.descents];
+    const climbTabs: SegmentTab[] = climbs.length > 0 ? [{ id: "climbs", label: "Climbs", segments: climbs }] : [];
     const allTabs = [
       ...highlights,
       { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
       ...laps,
+      ...climbTabs,
     ];
     // The selection stays pinned above the rows whichever tab is open.
     return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;

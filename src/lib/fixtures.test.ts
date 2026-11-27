@@ -55,3 +55,26 @@ it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("detects the Squamish 50k as a tr
   expect(Math.abs(analysis.ascentM - 2371)).toBeLessThan(10);
   expect(Math.abs(analysis.descentM - 2537)).toBeLessThan(10);
 });
+
+it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("finds the Squamish climbs and descents", () => {
+  const { track } = parseFixture(SQUAMISH);
+  const { climbs, descents } = analyzeRace(track, "trail", "watch");
+  const netChangeM = (segment: (typeof climbs)[number]) => Math.abs(segment.ascentM! - segment.descentM!);
+  const biggest = (segments: typeof climbs) => segments.reduce((a, b) => (netChangeM(b) > netChangeM(a) ? b : a));
+
+  expect(climbs).toHaveLength(6);
+  expect(descents).toHaveLength(5);
+  // Reference values from the research prototype: km 10.33–15.59, +628 m net at 12% in 1:05:17.
+  const climb = biggest(climbs);
+  expect(climb.label).toBe("Climb 2");
+  expect(climb.startDistanceM / 1000).toBeCloseTo(10.33, 1);
+  expect(climb.endDistanceM / 1000).toBeCloseTo(15.59, 1);
+  expect(Math.abs(netChangeM(climb) - 628)).toBeLessThan(10);
+  expect(Math.abs(climb.durationSec - 3917)).toBeLessThan(30);
+  expect(Math.abs((netChangeM(climb) / climb.durationSec) * 3600 - 577)).toBeLessThan(10);
+
+  const descent = biggest(descents);
+  expect(descent.startDistanceM / 1000).toBeCloseTo(15.77, 1);
+  expect(descent.endDistanceM / 1000).toBeCloseTo(23.96, 1);
+  expect(Math.abs(netChangeM(descent) - 840)).toBeLessThan(10);
+});

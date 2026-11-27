@@ -43,6 +43,11 @@ const statColumns = (units: Units): Column[] => [
     title: "Metres climbed and descended",
     value: (s) => (s.ascentM == null ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
   },
+  {
+    header: "m/h",
+    title: "Vertical metres per hour: net climb (VAM) on climbs, net descent on descents",
+    value: (s) => (s.group === "climbs" || s.group === "descents" ? rounded(netVerticalMPerHour(s)) : null),
+  },
 ];
 
 export function SegmentTable({ tabs, units, isCollapsed, onCollapsedChange, hoveredSegmentId, onHoverSegment }: Props) {
@@ -150,4 +155,9 @@ export function SegmentTable({ tabs, units, isCollapsed, onCollapsedChange, hove
 
 function rounded(value: number | undefined): string | null {
   return value == null ? null : String(Math.round(value));
+}
+
+function netVerticalMPerHour(segment: Segment): number | undefined {
+  if (segment.ascentM == null || segment.descentM == null) return undefined;
+  return (Math.abs(segment.ascentM - segment.descentM) / segment.durationSec) * 3600;
 }
