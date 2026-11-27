@@ -1,0 +1,68 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import type { SegmentId } from "@/lib/analysis/segment";
+import { formatDuration, formatKm } from "@/lib/format";
+import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
+import type { TrackPoint } from "@/lib/track";
+import { RaceControls } from "./RaceControls";
+import { SegmentTable } from "./SegmentTable";
+import { TrackDropzone } from "./TrackDropzone";
+
+type LoadedRace = { fileName: string; track: TrackPoint[] };
+
+export function RaceViewer() {
+  const [loadedRace, setLoadedRace] = useState<LoadedRace | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [raceType, setRaceType] = useState<RaceType>("half");
+  const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
+  const [hoveredSegmentId, setHoveredSegmentId] = useState<SegmentId | null>(null);
+
+  const analysis = useMemo(
+    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode),
+    [loadedRace, raceType, distanceMode],
+  );
+
+  async function handleFile(file: File) {
+    try {
+      const track = parseTrackFile(file.name, await file.arrayBuffer());
+      setLoadedRace({ fileName: file.name, track });
+      setRaceType(detectRaceType(track));
+      setParseError(null);
+    } catch (error) {
+      setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <TrackDropzone onFile={handleFile} />
+      {parseError && <p className="text-sm text-red-600 dark:text-red-400">{parseError}</p>}
+
+      {loadedRace && analysis && (
+        <section className="flex flex-col gap-5">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xl font-semibold">{loadedRace.fileName.replace(/\.(fit|gpx)$/i, "")}</h2>
+            <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
+              {formatDuration(analysis.totalSec)} · {formatKm(analysis.totalDistanceM)} km
+            </p>
+          </div>
+          <RaceControls
+            raceType={raceType}
+            onRaceTypeChange={setRaceType}
+            distanceMode={distanceMode}
+            onDistanceModeChange={setDistanceMode}
+            watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
+          />
+          <SegmentTable
+            segments={analysis.segments}
+            halves={analysis.halves}
+            hoveredSegmentId={hoveredSegmentId}
+            onHoverSegment={setHoveredSegmentId}
+          />
+        </section>
+      )}
+    </div>
+  );
+}
