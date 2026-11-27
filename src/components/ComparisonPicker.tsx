@@ -1,0 +1,48 @@
+"use client";
+
+import { formatDuration } from "@/lib/format";
+
+type Props = {
+  comparisonName: string | null;
+  /** Gap at the last point both races share; positive means this race was ahead. */
+  finalAheadSec: number | null;
+  onFile: (file: File) => void;
+  onRemove: () => void;
+};
+
+export function ComparisonPicker({ comparisonName, finalAheadSec, onFile, onRemove }: Props) {
+  if (!comparisonName) {
+    return (
+      <label className="cursor-pointer text-sm text-zinc-600 underline underline-offset-2 dark:text-zinc-400">
+        Compare with another race…
+        <input
+          type="file"
+          accept=".fit,.gpx"
+          className="sr-only"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) onFile(file);
+            event.target.value = "";
+          }}
+        />
+      </label>
+    );
+  }
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="inline-block h-0.5 w-4 bg-[var(--chart-series-2)]" />
+      <span>
+        vs <span className="font-medium">{comparisonName}</span>
+        {finalAheadSec != null && (
+          <span className="tabular-nums text-zinc-600 dark:text-zinc-400">
+            {" "}
+            · finished {formatDuration(Math.abs(finalAheadSec))} {finalAheadSec >= 0 ? "ahead" : "behind"}
+          </span>
+        )}
+      </span>
+      <button type="button" onClick={onRemove} aria-label="Stop comparing" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+        ✕
+      </button>
+    </p>
+  );
+}

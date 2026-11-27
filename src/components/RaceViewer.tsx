@@ -10,7 +10,9 @@ import { formatDistance, type Units } from "@/lib/units";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { ParsedRace } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
+import { buildComparison } from "@/lib/compare/comparison";
 import { ChartToolbar } from "./ChartToolbar";
+import { ComparisonPicker } from "./ComparisonPicker";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
@@ -31,6 +33,8 @@ const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = ParsedRace & { fileName: string };
 
+const raceName = (fileName: string) => fileName.replace(/\.(fit|gpx)$/i, "");
+
 const isUnits = (value: unknown): value is Units => value === "km" || value === "mi";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
@@ -50,6 +54,7 @@ export function RaceViewer() {
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
+  const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
   /** The URL hash describes the view of a race; only the first file loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
 
@@ -89,6 +94,12 @@ export function RaceViewer() {
     const rawSamples = chartSamples(analysis.measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
+  const comparison = useMemo(() => {
+    if (!analysis || !comparisonRace) return null;
+    const otherTrack = analyzeRace(comparisonRace.track, detectRaceType(comparisonRace.track), "watch").measuredTrack;
+    const built = buildComparison(analysis.measuredTrack, otherTrack, raceName(comparisonRace.fileName));
+    return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
+  }, [analysis, comparisonRace, isChartSmoothed]);
   const selectedSegment = useMemo(
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
@@ -118,6 +129,15 @@ export function RaceViewer() {
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
 
+  async function handleComparisonFile(file: File) {
+    try {
+      setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), fileName: file.name });
+      setParseError(null);
+    } catch (error) {
+      setParseError(error instanceof TrackParseError ? error.message : "Could not read this file.");
+    }
+  }
+
   async function handleFile(file: File) {
     try {
       const parsedRace = parseTrackFile(file.name, await file.arrayBuffer());
@@ -142,7 +162,7 @@ export function RaceViewer() {
       {loadedRace && analysis && (
         <section className="flex flex-col gap-5">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-xl font-semibold">{loadedRace.fileName.replace(/\.(fit|gpx)$/i, "")}</h2>
+            <h2 className="text-xl font-semibold">{raceName(loadedRace.fileName)}</h2>
             <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
               {formatDuration(analysis.totalSec)} · {formatDistance(analysis.totalDistanceM, units)} {units}
               {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
@@ -160,6 +180,12 @@ export function RaceViewer() {
             units={units}
             onUnitsChange={setUnits}
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
+          />
+          <ComparisonPicker
+            comparisonName={comparison?.name ?? null}
+            finalAheadSec={comparison?.delta.length ? comparison.delta[comparison.delta.length - 1].deltaSec : null}
+            onFile={handleComparisonFile}
+            onRemove={() => setComparisonRace(null)}
           />
           {/* Collapsing the table hands its column to the map. */}
           <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
@@ -207,6 +233,8 @@ export function RaceViewer() {
               zoomRange={zoomRange}
               onZoomChange={setZoomRange}
               hiddenPanels={hiddenPanels}
+              comparison={comparison}
+              raceName={raceName(loadedRace.fileName)}
               hoveredDistanceM={hoveredDistanceM}
               onHoverDistance={setHoveredDistanceM}
             />

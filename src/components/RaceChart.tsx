@@ -1,6 +1,8 @@
 "use client";
 
+import "./chart.css";
 import {
+  Fragment,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,6 +15,7 @@ import {
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
+import type { Comparison } from "@/lib/compare/comparison";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
@@ -26,6 +29,9 @@ type Props = {
   zoomRange: DistanceRange | null;
   onZoomChange: (zoomRange: DistanceRange | null) => void;
   hiddenPanels: PanelKey[];
+  /** A second race drawn against this one; its samples are already on this race's distance axis. */
+  comparison: Comparison | null;
+  raceName: string;
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
 };
@@ -41,7 +47,7 @@ export const PANEL_LABELS: { key: PanelKey; label: string }[] = [
 ];
 
 type Panel = {
-  key: PanelKey;
+  key: PanelKey | "delta";
   title: string;
   value: (sample: ChartSample) => number | undefined;
   format: (value: number) => string;
@@ -50,6 +56,8 @@ type Panel = {
   filled?: boolean;
   extent: (values: number[]) => [number, number];
   ticks: (min: number, max: number) => number[];
+  /** Overlay the comparison race on this panel. */
+  comparable?: boolean;
 };
 
 const panelsFor = (units: Units): Panel[] => [
@@ -59,6 +67,7 @@ const panelsFor = (units: Units): Panel[] => [
     value: (s) => paceInUnits(s.paceSecPerKm, units),
     format: formatDuration,
     inverted: true,
+    comparable: true,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
     ticks: (min, max) => paceTicks(min, max, 3),
   },
@@ -76,6 +85,7 @@ const panelsFor = (units: Units): Panel[] => [
     title: "Heart rate bpm",
     value: (s) => s.heartRateBpm,
     format: (v) => `${Math.round(v)} bpm`,
+    comparable: true,
     extent: (values) => pad(robustExtent(values, 0.005), 0.08),
     ticks: (min, max) => niceTicks(min, max, 3),
   },
@@ -88,6 +98,19 @@ const panelsFor = (units: Units): Panel[] => [
     ticks: (min, max) => niceTicks(min, max, 3),
   },
 ];
+
+/** Seconds ahead of the comparison race, read by course position; positive means this race was ahead. */
+function deltaPanel(comparison: Comparison): Panel {
+  const aheadSecByPosition = new Map(comparison.delta.map((point) => [Math.round(point.positionM), point.deltaSec]));
+  return {
+    key: "delta",
+    title: `Ahead of ${comparison.name} (s)`,
+    value: (s) => aheadSecByPosition.get(Math.round(s.distanceM)),
+    format: (v) => `${v >= 0 ? "+" : "−"}${formatDuration(Math.abs(v))}`,
+    extent: (values) => pad([Math.min(0, ...values), Math.max(0, ...values)], 0.1, 10),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  };
+}
 
 const MARGIN = { left: 48, right: 12, top: 22, bottom: 26 };
 const PANEL_HEIGHT = 96;
@@ -106,6 +129,8 @@ export function RaceChart({
   zoomRange,
   onZoomChange,
   hiddenPanels,
+  comparison,
+  raceName,
   hoveredDistanceM,
   onHoverDistance,
 }: Props) {
@@ -116,9 +141,10 @@ export function RaceChart({
   const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
   const clipIdPrefix = useId();
 
-  const panels = panelsFor(units).filter(
+  const comparisonSamples = comparison && zoomRange ? samplesInRange(comparison.samples, zoomRange) : comparison?.samples;
+  const panels = [...(comparison ? [deltaPanel(comparison)] : []), ...panelsFor(units)].filter(
     (panel) =>
-      !hiddenPanels.includes(panel.key) &&
+      !(panel.key !== "delta" && hiddenPanels.includes(panel.key)) &&
       samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
   );
   if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
@@ -131,6 +157,8 @@ export function RaceChart({
   const panelTop = (index: number) => MARGIN.top + index * (PANEL_HEIGHT + PANEL_GAP);
 
   const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
+  const hoveredComparisonSample =
+    hoveredSample && comparisonSamples?.length ? nearestSample(comparisonSamples, hoveredSample.distanceM) : null;
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
 
   function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
@@ -189,6 +217,17 @@ export function RaceChart({
 
   return (
     <div ref={containerRef} className="relative w-full">
+      {comparison && (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+          <LegendKey colorVar="--chart-series" label={raceName} />
+          <LegendKey colorVar="--chart-series-2" label={comparison.name} />
+          <span className="text-zinc-500">
+            {comparison.alignment === "course"
+              ? "Same course: lined up by GPS position"
+              : "Different courses: lined up by watch distance"}
+          </span>
+        </div>
+      )}
       <svg
         width={width}
         height={height}
@@ -201,13 +240,15 @@ export function RaceChart({
       >
         {panels.map((panel, panelIndex) => {
           const top = panelTop(panelIndex);
-          const values = samples.map(panel.value).filter((v): v is number => v != null);
+          const overlaySamples = panel.comparable && comparisonSamples ? comparisonSamples : [];
+          const values = [...samples, ...overlaySamples].map(panel.value).filter((v): v is number => v != null);
           const [min, max] = panel.extent(values);
           const y = (value: number) => {
             const fraction = (value - min) / (max - min);
             return top + (panel.inverted ? fraction : 1 - fraction) * PANEL_HEIGHT;
           };
           const linePath = pathFor(samples, panel.value, x, y);
+          const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, x, y) : null;
           const clipId = `${clipIdPrefix}-${panelIndex}`;
 
           return (
@@ -242,8 +283,8 @@ export function RaceChart({
                   y={top}
                   width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
                   height={PANEL_HEIGHT}
-                  style={{ fill: "var(--chart-highlight)" }}
-                  opacity={0.14}
+                  style={{ fill: "var(--chart-text)" }}
+                  opacity={0.12}
                 />
               )}
               <g clipPath={`url(#${clipId})`}>
@@ -253,6 +294,12 @@ export function RaceChart({
                     style={{ fill: "var(--chart-series)" }}
                     opacity={0.1}
                   />
+                )}
+                {panel.key === "delta" && (
+                  <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(0)} y2={y(0)} style={{ stroke: "var(--chart-text)" }} />
+                )}
+                {overlayPath && (
+                  <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 )}
                 <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               </g>
@@ -312,6 +359,7 @@ export function RaceChart({
       {hoveredSample && (
         <ChartTooltip
           sample={hoveredSample}
+          comparisonSample={hoveredComparisonSample}
           panels={panels}
           units={units}
           left={x(hoveredSample.distanceM)}
@@ -322,14 +370,35 @@ export function RaceChart({
   );
 }
 
+function TooltipRow({ colorVar, value, label }: { colorVar: string; value: string; label: string }) {
+  return (
+    <p className="flex items-center gap-2 tabular-nums">
+      <span className="inline-block h-0.5 w-3" style={{ background: `var(${colorVar})` }} />
+      <span className="font-semibold">{value}</span>
+      <span className="text-zinc-500">{label}</span>
+    </p>
+  );
+}
+
+function LegendKey({ colorVar, label }: { colorVar: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="inline-block h-0.5 w-4" style={{ background: `var(${colorVar})` }} />
+      {label}
+    </span>
+  );
+}
+
 function ChartTooltip({
   sample,
+  comparisonSample,
   panels,
   units,
   left,
   containerWidth,
 }: {
   sample: ChartSample;
+  comparisonSample: ChartSample | null;
   panels: Panel[];
   units: Units;
   left: number;
@@ -346,13 +415,15 @@ function ChartTooltip({
       </p>
       {panels.map((panel) => {
         const value = panel.value(sample);
-        if (value == null) return null;
+        const comparisonValue = panel.comparable && comparisonSample ? panel.value(comparisonSample) : undefined;
+        const label = panel.title.replace(/ \S+$/, "");
         return (
-          <p key={panel.title} className="flex items-center gap-2 tabular-nums">
-            <span className="inline-block h-0.5 w-3 bg-[var(--chart-series)]" />
-            <span className="font-semibold">{panel.format(value)}</span>
-            <span className="text-zinc-500">{panel.title.replace(/ \S+$/, "")}</span>
-          </p>
+          <Fragment key={panel.title}>
+            {value != null && <TooltipRow colorVar="--chart-series" value={panel.format(value)} label={label} />}
+            {comparisonValue != null && (
+              <TooltipRow colorVar="--chart-series-2" value={panel.format(comparisonValue)} label={label} />
+            )}
+          </Fragment>
         );
       })}
     </div>
