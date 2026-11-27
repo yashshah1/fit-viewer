@@ -1,0 +1,57 @@
+import { timeAtDistance } from "@/lib/analysis/interpolate";
+import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
+import type { TrackPoint } from "@/lib/track";
+import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
+import { isSameCourse } from "./projectOntoCourse";
+
+const DELTA_STEP_M = 50;
+
+/** How the other race was lined up against the reference. */
+export type Alignment = "course" | "distance";
+
+export type Comparison = {
+  name: string;
+  alignment: Alignment;
+  /** The other race with `distanceM` on the reference's distance axis. */
+  aligned: TrackPoint[];
+  /** Positive where the other race was behind the reference. */
+  delta: CourseDeltaPoint[];
+  samples: ChartSample[];
+};
+
+/**
+ * Lines a second race up against the reference. Same-course races are matched by GPS position,
+ * which removes the watches' different distance errors; anything else falls back to watch distance.
+ */
+export function buildComparison(reference: TrackPoint[], other: TrackPoint[], name: string): Comparison {
+  const alignment: Alignment = isSameCourse(reference, other) ? "course" : "distance";
+  const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
+  const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
+  return { name, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
+}
+
+/** The other race's time over a stretch of the reference axis, or null where it has no data. */
+export function comparisonTimeForSpan(comparison: Comparison, startDistanceM: number, endDistanceM: number): number | null {
+  const { aligned } = comparison;
+  if (aligned.length < 2 || startDistanceM < aligned[0].distanceM || endDistanceM > aligned[aligned.length - 1].distanceM) {
+    return null;
+  }
+  return timeAtDistance(aligned, endDistanceM) - timeAtDistance(aligned, startDistanceM);
+}
+
+function alignByDistance(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {
+  const offsetM = reference[0].distanceM - other[0].distanceM;
+  return other.map((point) => ({ ...point, distanceM: point.distanceM + offsetM }));
+}
+
+function distanceDelta(reference: TrackPoint[], aligned: TrackPoint[]): CourseDeltaPoint[] {
+  const startM = reference[0].distanceM;
+  const endM = Math.min(reference[reference.length - 1].distanceM, aligned[aligned.length - 1].distanceM);
+  const points: CourseDeltaPoint[] = [];
+  for (let positionM = startM; positionM <= endM; positionM += DELTA_STEP_M) {
+    const otherSec = timeAtDistance(aligned, positionM) - aligned[0].elapsedSec;
+    const referenceSec = timeAtDistance(reference, positionM) - reference[0].elapsedSec;
+    points.push({ positionM, deltaSec: otherSec - referenceSec });
+  }
+  return points;
+}
