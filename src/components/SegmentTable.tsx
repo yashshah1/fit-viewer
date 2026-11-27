@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
@@ -45,6 +45,8 @@ const statColumns = (units: Units): Column[] => [
 
 export function SegmentTable({ tabs, units, hoveredSegmentId, onHoverSegment }: Props) {
   const [activeTabId, setActiveTabId] = useState(tabs[0]?.id);
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const tableId = useId();
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   if (!activeTab) return null;
 
@@ -54,73 +56,93 @@ export function SegmentTable({ tabs, units, hoveredSegmentId, onHoverSegment }: 
 
   return (
     <div>
-      {tabs.length > 1 && (
-        <div role="tablist" className="mb-2 flex gap-1 text-sm">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={tab.id === activeTab.id}
-              onClick={() => setActiveTabId(tab.id)}
-              className={`rounded-md px-3 py-1 ${
-                tab.id === activeTab.id
-                  ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left tabular-nums">
-          <thead className="text-xs uppercase tracking-wide text-zinc-500">
-            <tr>
-              <th className="py-2 font-medium">Split</th>
-              <th className="py-2 pl-3 text-right font-medium">Time</th>
-              {columns.map((column) => (
-                <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
-                  {column.header}
-                </th>
-              ))}
-              <th className="py-2 pl-3 text-right font-medium">{units}</th>
-            </tr>
-          </thead>
-          {groups.map((group) => (
-            <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
-              {segments
-                .filter((segment) => segment.group === group)
-                .map((segment) => (
-                  <tr
-                    key={segment.id}
-                    tabIndex={0}
-                    onMouseEnter={() => onHoverSegment(segment.id)}
-                    onMouseLeave={() => onHoverSegment(null)}
-                    onFocus={() => onHoverSegment(segment.id)}
-                    onBlur={() => onHoverSegment(null)}
-                    className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
-                      hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-orange-950/40" : ""
-                    }`}
-                  >
-                    <td className="whitespace-nowrap py-2 pl-1 font-medium">{segment.label}</td>
-                    <td className="py-2 pl-3 text-right font-semibold">{formatDuration(segment.durationSec)}</td>
-                    {columns.map((column) => (
-                      <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
-                        {column.value(segment) ?? "–"}
-                      </td>
-                    ))}
-                    <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
-                      {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          ))}
-        </table>
+      <div className="mb-2 flex items-center gap-1 text-sm">
+        <button
+          type="button"
+          aria-expanded={!isCollapsed}
+          aria-controls={tableId}
+          aria-label={isCollapsed ? "Show table" : "Hide table"}
+          onClick={() => setIsCollapsed((collapsed) => !collapsed)}
+          className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+        >
+          <svg viewBox="0 0 16 16" className={`h-4 w-4 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden>
+            <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        {tabs.length === 1 && <span className="px-2 font-medium">{activeTab.label}</span>}
+        {tabs.length > 1 && (
+          <div role="tablist" className="flex gap-1">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={tab.id === activeTab.id}
+                onClick={() => {
+                  setActiveTabId(tab.id);
+                  setIsCollapsed(false);
+                }}
+                className={`rounded-md px-3 py-1 ${
+                  tab.id === activeTab.id
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      {activeTab.footer}
+      <div id={tableId} hidden={isCollapsed}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left tabular-nums">
+            <thead className="text-xs uppercase tracking-wide text-zinc-500">
+              <tr>
+                <th className="py-2 font-medium">Split</th>
+                <th className="py-2 pl-3 text-right font-medium">Time</th>
+                {columns.map((column) => (
+                  <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
+                    {column.header}
+                  </th>
+                ))}
+                <th className="py-2 pl-3 text-right font-medium">{units}</th>
+              </tr>
+            </thead>
+            {groups.map((group) => (
+              <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
+                {segments
+                  .filter((segment) => segment.group === group)
+                  .map((segment) => (
+                    <tr
+                      key={segment.id}
+                      tabIndex={0}
+                      onMouseEnter={() => onHoverSegment(segment.id)}
+                      onMouseLeave={() => onHoverSegment(null)}
+                      onFocus={() => onHoverSegment(segment.id)}
+                      onBlur={() => onHoverSegment(null)}
+                      className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
+                        hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-orange-950/40" : ""
+                      }`}
+                    >
+                      <td className="whitespace-nowrap py-2 pl-1 font-medium">{segment.label}</td>
+                      <td className="py-2 pl-3 text-right font-semibold">{formatDuration(segment.durationSec)}</td>
+                      {columns.map((column) => (
+                        <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
+                          {column.value(segment) ?? "–"}
+                        </td>
+                      ))}
+                      <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
+                        {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            ))}
+          </table>
+        </div>
+        {activeTab.footer}
+      </div>
     </div>
   );
 }
