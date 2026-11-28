@@ -1,4 +1,5 @@
 import { haversineM, type Position } from "@/lib/geo";
+import type { EpochRange } from "./fetchActivities";
 import type { ActivitySummary } from "./types";
 
 const YEARS_BACK = 5;
@@ -10,7 +11,6 @@ const MAX_DISTANCE_RATIO = 1.05;
 /** Start corrals and GPS warm-up put the same race's starts a few hundred metres apart. */
 const MAX_START_GAP_M = 1000;
 
-export type EpochRange = { after: number; before: number };
 export type RaceIdentity = { distanceM: number; start: Position | null };
 
 /**

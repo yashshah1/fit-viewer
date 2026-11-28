@@ -1,16 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { filterActivities } from "@/lib/strava/filterActivities";
-import type { ActivitySummary, StravaApiError } from "@/lib/strava/types";
+import { ActivityListError, activityPages, MAX_PAGES, PAGE_SIZE } from "@/lib/strava/fetchActivities";
+import type { ActivitySummary } from "@/lib/strava/types";
 import { isUnits, type Units } from "@/lib/units";
 import { NO_FILTER_INPUTS, StravaSearchFilters, toActivityFilters } from "./StravaSearchFilters";
 import { StravaSearchTable } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
 
-const PAGE_SIZE = 200;
-const MAX_PAGES = 10;
 /** Typing a year into a date input changes it once per digit; wait so each keystroke isn't a Strava request. */
 const RANGE_SETTLE_MS = 400;
 
@@ -24,15 +23,6 @@ type LoadedActivities = {
   errorMessage: string | null;
 };
 
-class StravaRequestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly body: StravaApiError | null,
-  ) {
-    super(body?.message ?? `Loading activities failed (error ${status}). Try again in a moment.`);
-  }
-}
-
 const subscribeToNothing = () => () => {};
 
 /**
@@ -40,13 +30,21 @@ const subscribeToNothing = () => () => {};
  * prerendered page static and stops the server's guess from mismatching the browser's values.
  */
 export function StravaSearch() {
+  const router = useRouter();
   const isInBrowser = useSyncExternalStore(subscribeToNothing, () => true, () => false);
   if (!isInBrowser) return <p className="text-sm text-zinc-500">Loading…</p>;
-  return <StravaSearchInBrowser />;
+  return <StravaActivityBrowser onReconnectNeeded={() => router.replace("/")} />;
 }
 
-function StravaSearchInBrowser() {
-  const router = useRouter();
+type BrowserProps = {
+  onReconnectNeeded: () => void;
+  /** Picking a row calls this instead of opening the activity, as the compare dialog does. */
+  onPick?: (activity: ActivitySummary) => void;
+};
+
+/** Date range, filters and results; renders only in the browser (see `StravaSearch`). */
+export function StravaActivityBrowser({ onReconnectNeeded, onPick }: BrowserProps) {
+  const reconnect = useEffectEvent(onReconnectNeeded);
   const [units] = useStoredState<Units>("units", "km", isUnits);
   const [dateRange, setDateRange] = useState(lastTwelveMonths);
   const [loaded, setLoaded] = useState<LoadedActivities>({ dateRange: null, activities: [], isComplete: false, errorMessage: null });
@@ -66,8 +64,8 @@ function StravaSearchInBrowser() {
         setLoaded({ dateRange, activities, isComplete: true, errorMessage: null });
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (error instanceof StravaRequestError && error.status === 401 && error.body?.error === "reconnect") {
-          router.replace("/");
+        if (error instanceof ActivityListError && error.needsReconnect) {
+          reconnect();
           return;
         }
         setLoaded({ dateRange, activities, isComplete: true, errorMessage: errorMessage(error) });
@@ -77,7 +75,7 @@ function StravaSearchInBrowser() {
       clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [dateRange, router]);
+  }, [dateRange]);
 
   const isRangeValid = epochRange(dateRange) != null;
   const isCurrent = loaded.dateRange === dateRange;
@@ -114,7 +112,7 @@ function StravaSearchInBrowser() {
           hint="Try fewer name words, more activity types, a wider distance or time range, or turn off Races only."
         />
       )}
-      {matchingActivities.length > 0 && <StravaSearchTable activities={matchingActivities} units={units} />}
+      {matchingActivities.length > 0 && <StravaSearchTable activities={matchingActivities} units={units} onPick={onPick} />}
     </div>
   );
 }
@@ -150,27 +148,8 @@ function EmptyState({ title, hint }: { title: string; hint: string }) {
   );
 }
 
-async function* activityPages(range: { after: number; before: number }, signal: AbortSignal) {
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const response = await fetch(`/api/strava/activities?after=${range.after}&before=${range.before}&page=${page}`, { signal });
-    if (!response.ok) throw new StravaRequestError(response.status, await readApiError(response));
-    const activities: ActivitySummary[] = await response.json();
-    yield activities;
-    if (activities.length < PAGE_SIZE) return;
-  }
-}
-
-async function readApiError(response: Response): Promise<StravaApiError | null> {
-  try {
-    const body: unknown = await response.json();
-    return body && typeof body === "object" && "message" in body ? (body as StravaApiError) : null;
-  } catch {
-    return null;
-  }
-}
-
 function errorMessage(error: unknown): string {
-  if (error instanceof StravaRequestError) return error.message;
+  if (error instanceof ActivityListError) return error.message;
   return "Couldn't reach the server. Check your connection and try again.";
 }
 

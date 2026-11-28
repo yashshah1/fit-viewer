@@ -6,6 +6,8 @@ import { formatDistance, paceInUnits, type Units } from "@/lib/units";
 type Props = {
   activities: ActivitySummary[];
   units: Units;
+  /** When set, rows are buttons that pick the activity; otherwise they link to its analysis. */
+  onPick?: (activity: ActivitySummary) => void;
 };
 
 /** "TrailRun" reads as "Trail Run". */
@@ -13,7 +15,7 @@ export function sportTypeLabel(sportType: string): string {
   return sportType.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
-export function StravaSearchTable({ activities, units }: Props) {
+export function StravaSearchTable({ activities, units, onPick }: Props) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm tabular-nums">
@@ -30,7 +32,7 @@ export function StravaSearchTable({ activities, units }: Props) {
         </thead>
         <tbody>
           {activities.map((activity) => (
-            <ActivityRow key={activity.id} activity={activity} units={units} />
+            <ActivityRow key={activity.id} activity={activity} units={units} onPick={onPick} />
           ))}
         </tbody>
       </table>
@@ -38,21 +40,24 @@ export function StravaSearchTable({ activities, units }: Props) {
   );
 }
 
-function ActivityRow({ activity, units }: { activity: ActivitySummary; units: Units }) {
+function ActivityRow({ activity, units, onPick }: { activity: ActivitySummary; units: Units; onPick?: Props["onPick"] }) {
+  const stretchedClassName = "text-left font-medium outline-none after:absolute after:inset-0";
   const mutedCell = "whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400";
   return (
-    // The name link stretches over the whole row, so any part of it opens or middle-clicks the activity.
-    <tr className="relative border-t border-zinc-200 hover:bg-zinc-50 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-orange-500 dark:border-zinc-800 dark:hover:bg-zinc-900">
+    // The name link or button stretches over the whole row, so clicking anywhere on it opens or picks the activity.
+    <tr className="relative border-t border-zinc-200 hover:bg-zinc-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-orange-500 dark:border-zinc-800 dark:hover:bg-zinc-900">
       <td className="whitespace-nowrap py-2 pl-1 text-zinc-600 dark:text-zinc-400">{formatActivityDate(activity.startDateLocal)}</td>
       <td className="py-2 pl-3">
         <span className="flex min-w-48 items-center gap-2">
-          <Link
-            href={`/?strava=${activity.id}`}
-            prefetch={false}
-            className="font-medium outline-none after:absolute after:inset-0"
-          >
-            {activity.name}
-          </Link>
+          {onPick ? (
+            <button type="button" onClick={() => onPick(activity)} className={stretchedClassName}>
+              {activity.name}
+            </button>
+          ) : (
+            <Link href={`/?strava=${activity.id}`} prefetch={false} className={stretchedClassName}>
+              {activity.name}
+            </Link>
+          )}
           {activity.isRace && (
             <span className="rounded bg-orange-100 px-1.5 py-0.5 text-xs font-medium text-orange-800 dark:bg-orange-950 dark:text-orange-300">
               Race
