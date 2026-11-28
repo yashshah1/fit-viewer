@@ -7,16 +7,23 @@ type Props = {
   /** Gap at the last point both races share; positive means this race was ahead. */
   finalAheadSec: number | null;
   onFile: (file: File) => void;
+  /** Absent while Strava isn't connected. */
+  onCompareStrava?: () => void;
   onStartGhost: () => void;
   onRemove: () => void;
 };
 
-export function ComparisonPicker({ comparisonName, finalAheadSec, onFile, onStartGhost, onRemove }: Props) {
+export function ComparisonPicker({ comparisonName, finalAheadSec, onFile, onCompareStrava, onStartGhost, onRemove }: Props) {
   if (!comparisonName) {
     return (
       <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-400">
+        {onCompareStrava && (
+          <button type="button" onClick={onCompareStrava} className="underline underline-offset-2">
+            Compare with a Strava activity…
+          </button>
+        )}
         <label className="cursor-pointer underline underline-offset-2">
-          Compare with another race…
+          {onCompareStrava ? "Compare with a file…" : "Compare with another race…"}
           <input
             type="file"
             accept=".fit,.gpx"

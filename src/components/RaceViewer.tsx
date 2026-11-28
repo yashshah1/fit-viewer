@@ -11,7 +11,8 @@ import { formatDistance, isUnits, type Units } from "@/lib/units";
 import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
-import type { ParsedRace } from "@/lib/track";
+import type { Position } from "@/lib/geo";
+import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { buildComparison } from "@/lib/compare/comparison";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
@@ -24,6 +25,8 @@ import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
+import { StravaCompareDialog } from "./StravaCompareDialog";
+import { useStravaAthlete } from "./useStravaAthlete";
 import { TrailSummary } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useStoredState } from "./useStoredState";
@@ -75,6 +78,11 @@ function parseActivityId(param: string | null): number | null {
   return param && Number.isSafeInteger(activityId) && activityId > 0 ? activityId : null;
 }
 
+function raceStart(track: TrackPoint[]): Position | null {
+  const first = track.find((point) => point.lat != null && point.lon != null);
+  return first ? { lat: first.lat!, lon: first.lon! } : null;
+}
+
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
 const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
 
@@ -99,7 +107,13 @@ export function RaceViewer() {
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
-  const stravaActivityId = parseActivityId(useSearchParams().get("strava"));
+  const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
+  const [loadingComparisonId, setLoadingComparisonId] = useState<number | null>(null);
+  const { athlete, disconnect } = useStravaAthlete();
+  const searchParams = useSearchParams();
+  const stravaActivityId = parseActivityId(searchParams.get("strava"));
+  /** Read once: rewriting the URL for the main race drops `compare` until the comparison has loaded. */
+  const comparisonIdToRestore = useRef(parseActivityId(searchParams.get("compare")));
   /** The last activity whose fetch finished, shown or failed; the one in the URL is loading until it gets here. */
   const [settledStravaActivityId, setSettledStravaActivityId] = useState<number | null>(null);
   const isLoadingStrava = stravaActivityId != null && settledStravaActivityId !== stravaActivityId;
@@ -110,9 +124,12 @@ export function RaceViewer() {
     if (!loadedRace) return;
     const hash = encodeViewState({ raceType, distanceMode, selection: selection ?? undefined, isZoomed: zoomRange != null });
     // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
-    const query = loadedRace.stravaActivityId ? `?strava=${loadedRace.stravaActivityId}` : "";
+    const params = new URLSearchParams();
+    if (loadedRace.stravaActivityId) params.set("strava", String(loadedRace.stravaActivityId));
+    if (loadedRace.stravaActivityId && comparisonRace?.stravaActivityId) params.set("compare", String(comparisonRace.stravaActivityId));
+    const query = params.size > 0 ? `?${params}` : "";
     window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
-  }, [loadedRace, raceType, distanceMode, selection, zoomRange]);
+  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -209,6 +226,32 @@ export function RaceViewer() {
     }
   }
 
+  async function loadStravaComparison(activityId: number) {
+    setIsCompareDialogOpen(false);
+    setLoadingComparisonId(activityId);
+    try {
+      const { parsedRace, name } = await fetchStravaRace(activityId);
+      // The same race in other years shares a name, so the year tells them apart in the legend.
+      const year = new Date(parsedRace.startMs).getFullYear();
+      setComparisonRace({ ...parsedRace, name: `${name} (${year})`, stravaActivityId: activityId });
+      setGhostPlan(null);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(stravaLoadError(error));
+    } finally {
+      setLoadingComparisonId(null);
+    }
+  }
+
+  const restoreComparison = useEffectEvent((activityId: number) => loadStravaComparison(activityId));
+
+  useEffect(() => {
+    const activityId = comparisonIdToRestore.current;
+    if (!loadedRace?.stravaActivityId || activityId == null) return;
+    comparisonIdToRestore.current = null;
+    restoreComparison(activityId);
+  }, [loadedRace]);
+
   function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
     hasReadViewFromUrl.current = true;
@@ -249,6 +292,8 @@ export function RaceViewer() {
   return (
     <div className="flex flex-col gap-6">
       <StartChooser
+        athlete={athlete}
+        onDisconnect={disconnect}
         onFile={handleFile}
         isCollapsible={loadedRace != null || isLoadingStrava}
         isOpen={isChooserOpen}
@@ -302,6 +347,7 @@ export function RaceViewer() {
             comparisonName={comparison?.name ?? null}
             finalAheadSec={comparison?.delta.length ? comparison.delta[comparison.delta.length - 1].deltaSec : null}
             onFile={handleComparisonFile}
+            onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
             onStartGhost={() => {
               setComparisonRace(null);
               // Start from the actual time rounded down to the minute: a target just ahead of this run.
@@ -312,6 +358,23 @@ export function RaceViewer() {
               setGhostPlan(null);
             }}
           />
+          {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
+          {isCompareDialogOpen && (
+            <StravaCompareDialog
+              race={{
+                startMs: loadedRace.startMs,
+                distanceM: loadedRace.track[loadedRace.track.length - 1].distanceM,
+                start: raceStart(loadedRace.track),
+                stravaActivityId: loadedRace.stravaActivityId,
+              }}
+              onPick={(activity) => loadStravaComparison(activity.id)}
+              onReconnectNeeded={() => {
+                setIsCompareDialogOpen(false);
+                setLoadError({ message: "Your Strava connection has expired. Connect again.", needsReconnect: true });
+              }}
+              onClose={() => setIsCompareDialogOpen(false)}
+            />
+          )}
           {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} />}
           {/* Collapsing the table hands its column to the map. */}
           <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>

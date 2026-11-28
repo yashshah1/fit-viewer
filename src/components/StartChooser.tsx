@@ -3,13 +3,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import type { MeResponse } from "@/lib/strava/types";
+import type { ReactNode } from "react";
 import { TrackDropzone } from "./TrackDropzone";
-
-type Athlete = MeResponse["athlete"];
+import type { StravaAthlete } from "./useStravaAthlete";
 
 type Props = {
+  /** `undefined` while the connection is being checked. */
+  athlete: StravaAthlete | undefined;
+  onDisconnect: () => void;
   onFile: (file: File) => void;
   /** A race is on screen, so the chooser folds into a single row the user can open. */
   isCollapsible: boolean;
@@ -27,28 +28,8 @@ export function ConnectWithStrava() {
   );
 }
 
-export function StartChooser({ onFile, isCollapsible, isOpen, onOpenChange }: Props) {
-  /** `undefined` until `/api/strava/me` answers, so neither state flashes before it's known. */
-  const [athlete, setAthlete] = useState<Athlete | undefined>(undefined);
+export function StartChooser({ athlete, onDisconnect, onFile, isCollapsible, isOpen, onOpenChange }: Props) {
   const stravaError = useSearchParams().get("strava_error");
-
-  useEffect(() => {
-    let isCurrent = true;
-    fetch("/api/strava/me")
-      .then((response) => (response.ok ? (response.json() as Promise<MeResponse>) : { athlete: null }))
-      .catch(() => ({ athlete: null }))
-      .then((me) => {
-        if (isCurrent) setAthlete(me.athlete);
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
-
-  async function disconnect() {
-    await fetch("/api/strava/logout", { method: "POST" });
-    setAthlete(null);
-  }
 
   const isExpanded = !isCollapsible || isOpen;
 
@@ -72,12 +53,12 @@ export function StartChooser({ onFile, isCollapsible, isOpen, onOpenChange }: Pr
           Strava: {stravaError}
         </p>
       )}
-      {isExpanded && <Choices athlete={athlete} onFile={onFile} onDisconnect={disconnect} />}
+      {isExpanded && <Choices athlete={athlete} onFile={onFile} onDisconnect={onDisconnect} />}
     </div>
   );
 }
 
-type ChoicesProps = { athlete: Athlete | undefined; onFile: (file: File) => void; onDisconnect: () => void };
+type ChoicesProps = { athlete: StravaAthlete | undefined; onFile: (file: File) => void; onDisconnect: () => void };
 
 /** Holds the height of the two choices while the Strava connection is unknown, so the page doesn't jump. */
 export function ChoicesPlaceholder() {
