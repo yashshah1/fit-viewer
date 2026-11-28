@@ -1,7 +1,6 @@
 import type { ParsedRace } from "@/lib/track";
+import { haversineM } from "@/lib/geo";
 import { buildTrack, TrackParseError, type TimedSample } from "./buildTrack";
-
-const EARTH_RADIUS_M = 6371008.8;
 
 /** GPX exports carry positions and times but no distance, so distance is summed from the GPS points. */
 export function parseGpxFile(gpxText: string): ParsedRace {
@@ -40,7 +39,8 @@ export function parseGpxFile(gpxText: string): ParsedRace {
     });
     previous = { lat, lon, distanceM };
   }
-  return { track: buildTrack(samples).track, laps: [], gaitSpans: [], hrZoneBoundariesBpm: [] };
+  const { track, startMs } = buildTrack(samples);
+  return { track, startMs, laps: [], gaitSpans: [], hrZoneBoundariesBpm: [] };
 }
 
 /**
@@ -51,16 +51,4 @@ function numberFromChild(trackPoint: Element, localName: string): number | undef
   const child = Array.from(trackPoint.getElementsByTagName("*")).find((el) => el.localName === localName);
   const value = child?.textContent == null ? NaN : Number(child.textContent);
   return Number.isFinite(value) ? value : undefined;
-}
-
-type LatLon = { lat: number; lon: number };
-
-function haversineM(from: LatLon, to: LatLon): number {
-  const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-  const dLat = toRadians(to.lat - from.lat);
-  const dLon = toRadians(to.lon - from.lon);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(from.lat)) * Math.cos(toRadians(to.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
 }

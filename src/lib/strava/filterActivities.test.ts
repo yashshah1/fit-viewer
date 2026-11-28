@@ -13,6 +13,7 @@ function activity(id: number, overrides: Partial<ActivitySummary>): ActivitySumm
     elapsedSec: 3000,
     elevationGainM: 50,
     isRace: false,
+    start: null,
     ...overrides,
   };
 }

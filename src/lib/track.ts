@@ -20,6 +20,8 @@ export type GaitSpan = TimeSpan & { gait: Gait };
 
 export type ParsedRace = {
   track: TrackPoint[];
+  /** Clock time of the first sample, in epoch milliseconds. */
+  startMs: number;
   /** Laps as the watch recorded them, manual or automatic; empty for GPX. */
   laps: TimeSpan[];
   /** The watch's own run/walk/stand detection; empty for GPX and watches without it. */

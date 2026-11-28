@@ -1,3 +1,5 @@
+import type { Position } from "@/lib/geo";
+
 /**
  * Shapes shared by the Strava route handlers (server) and the pages that call them (browser).
  *
@@ -32,6 +34,8 @@ export type ActivitySummary = {
   elevationGainM: number;
   /** The athlete tagged it as a race (`workout_type` 1 for runs). */
   isRace: boolean;
+  /** Null for activities without GPS, such as treadmill runs. */
+  start: Position | null;
 };
 
 /** Every field is optional; an unset field doesn't filter. Distances and durations are inclusive. */

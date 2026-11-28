@@ -14,6 +14,8 @@ type StravaSummaryActivity = {
   elapsed_time: number;
   total_elevation_gain: number;
   workout_type?: number | null;
+  /** Empty when the activity has no GPS. */
+  start_latlng?: [number, number] | [] | null;
 };
 
 export function GET(request: NextRequest) {
@@ -44,5 +46,6 @@ function toActivitySummary(activity: StravaSummaryActivity): ActivitySummary {
     elapsedSec: activity.elapsed_time,
     elevationGainM: activity.total_elevation_gain,
     isRace: activity.workout_type === 1,
+    start: activity.start_latlng?.length === 2 ? { lat: activity.start_latlng[0], lon: activity.start_latlng[1] } : null,
   };
 }
