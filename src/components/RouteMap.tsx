@@ -56,7 +56,7 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
       boundsOptions={{ padding: [24, 24] }}
       scrollWheelZoom={false}
       zoomSnap={0}
-      className="h-[420px] w-full rounded-lg lg:h-[560px]"
+      className="h-full min-h-[180px] w-full rounded-lg"
     >
       <ResizeWithContainer />
       <PinchToZoom />

@@ -28,10 +28,13 @@ import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
+import { Cockpit } from "./Cockpit";
+import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
+import { StartScreen } from "./StartScreen";
 import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
-import { TrailSummary } from "./TrailSummary";
+import { GaitSummary, TerrainHrZones } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useStoredState } from "./useStoredState";
 
@@ -221,7 +224,10 @@ export function RaceViewer() {
       : [];
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
-    const climbTabs: SegmentTab[] = analysis.climbs.length + analysis.descents.length > 0 ? [{ id: "terrain", label: "Terrain", segments: analysis.terrain }] : [];
+    const climbTabs: SegmentTab[] =
+      analysis.climbs.length + analysis.descents.length > 0
+        ? [{ id: "terrain", label: "Terrain", segments: analysis.terrain, footer: loadedRace && <TerrainHrZones analysis={analysis} race={loadedRace} /> }]
+        : [];
     const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const allTabs = [
       ...highlights,
@@ -232,7 +238,7 @@ export function RaceViewer() {
     ];
     // The selection stays pinned above the rows whichever tab is open.
     return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;
-  }, [analysis, units, selectedSegment, comparison]);
+  }, [analysis, loadedRace, units, selectedSegment, comparison]);
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
 
@@ -323,16 +329,8 @@ export function RaceViewer() {
     };
   }, [stravaActivityId]);
 
-  return (
-    <div className="flex flex-col gap-6">
-      <StartChooser
-        athlete={athlete}
-        onDisconnect={disconnect}
-        onFile={handleFile}
-        isCollapsible={loadedRace != null || isLoadingStrava}
-        isOpen={isChooserOpen}
-        onOpenChange={setIsChooserOpen}
-      />
+  const loadStatus = (
+    <>
       {isLoadingStrava && <p className="text-sm text-zinc-500">Loading from Strava…</p>}
       {loadError && !isLoadingStrava && (
         <div className="flex flex-col items-start gap-2">
@@ -340,137 +338,170 @@ export function RaceViewer() {
           {loadError.needsReconnect && <ConnectWithStrava />}
         </div>
       )}
+    </>
+  );
 
-      {loadedRace && analysis && (
-        <section className="flex flex-col gap-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div className="flex flex-wrap items-baseline gap-x-3">
-              <h2 className="text-xl font-semibold">{loadedRace.name}</h2>
-              {loadedRace.stravaActivityId && (
-                <a
-                  href={`https://www.strava.com/activities/${loadedRace.stravaActivityId}`}
-                  target="_blank"
-                  rel="noopener"
-                  className="text-sm font-bold text-[#FC5200] underline-offset-2 hover:underline"
-                >
-                  View on Strava
-                </a>
-              )}
-            </div>
-            <p className="tabular-nums text-zinc-600 dark:text-zinc-400">
-              {formatDuration(analysis.totalSec)}
-              {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
-              {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
-            </p>
-          </div>
-          {raceType === "trail" && <TrailSummary analysis={analysis} race={loadedRace} />}
-          <RaceControls
-            raceType={raceType}
-            onRaceTypeChange={setRaceType}
-            distanceMode={distanceMode}
-            onDistanceModeChange={(mode) => {
-              // Official mode rescales distances, so a selection made in the other mode would point elsewhere.
-              setDistanceMode(mode);
-              changeSelection(null);
-            }}
+  if (!loadedRace || !analysis) {
+    return (
+      <StartScreen>
+        <div className="flex flex-col gap-6">
+          <StartChooser athlete={athlete} onDisconnect={disconnect} onFile={handleFile} isCollapsible={false} isOpen onOpenChange={() => {}} />
+          {loadStatus}
+        </div>
+      </StartScreen>
+    );
+  }
+
+  const header = (
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="text-sm font-bold tracking-tight text-zinc-500">Race splits</span>
+        <h1 className="text-lg font-semibold">{loadedRace.name}</h1>
+        {loadedRace.stravaActivityId && (
+          <a
+            href={`https://www.strava.com/activities/${loadedRace.stravaActivityId}`}
+            target="_blank"
+            rel="noopener"
+            className="text-sm font-bold text-[#FC5200] underline-offset-2 hover:underline"
+          >
+            View on Strava
+          </a>
+        )}
+        <p className="text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
+          {formatDuration(analysis.totalSec)}
+          {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
+          {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
+        </p>
+        <button type="button" onClick={() => setIsChooserOpen(true)} className="ml-auto text-sm text-zinc-600 underline underline-offset-2 dark:text-zinc-400">
+          Load another race
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <RaceControls
+          raceType={raceType}
+          onRaceTypeChange={setRaceType}
+          distanceMode={distanceMode}
+          onDistanceModeChange={(mode) => {
+            // Official mode rescales distances, so a selection made in the other mode would point elsewhere.
+            setDistanceMode(mode);
+            changeSelection(null);
+          }}
+          units={units}
+          onUnitsChange={setUnits}
+          watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
+        />
+        {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
+      </div>
+      <ComparisonPicker
+        totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
+        onFile={handleComparisonFile}
+        onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
+        onStartGhost={() => {
+          setComparisonRace(null);
+          setComparisonError(null);
+          // Start from the actual time rounded down to the minute: a target just ahead of this run.
+          setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
+        }}
+        onRemove={() => {
+          setComparisonRace(null);
+          setGhostPlan(null);
+        }}
+      />
+      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} />}
+      {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
+      {comparisonError && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+          {comparisonError}
+        </p>
+      )}
+      {loadStatus}
+    </>
+  );
+
+  return (
+    <>
+      <Cockpit
+        header={header}
+        isTableCollapsed={isTableCollapsed}
+        table={
+          <SegmentTable
+            key={raceKey(loadedRace)}
+            tabs={tabs}
             units={units}
-            onUnitsChange={setUnits}
-            watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
+            comparison={comparison}
+            isCollapsed={isTableCollapsed}
+            onCollapsedChange={setIsTableCollapsed}
+            hoveredSegmentId={hoveredSegmentId}
+            onHoverSegment={setHoveredSegmentId}
           />
-          <ComparisonPicker
-            totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
-            onFile={handleComparisonFile}
-            onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
-            onStartGhost={() => {
-              setComparisonRace(null);
-              setComparisonError(null);
-              // Start from the actual time rounded down to the minute: a target just ahead of this run.
-              setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
-            }}
-            onRemove={() => {
-              setComparisonRace(null);
-              setGhostPlan(null);
-            }}
+        }
+        map={
+          <RouteMap
+            key={raceKey(loadedRace)}
+            measuredTrack={analysis.measuredTrack}
+            highlightedSegment={highlightedSegment}
+            hoveredDistanceM={hoveredDistanceM}
+            focusRange={zoomRange}
           />
-          {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
-          {comparisonError && (
-            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-              {comparisonError}
-            </p>
-          )}
-          {isCompareDialogOpen && (
-            <StravaCompareDialog
-              race={{
-                startMs: loadedRace.startMs,
-                distanceM: loadedRace.track[loadedRace.track.length - 1].distanceM,
-                start: raceStart(loadedRace.track),
-                stravaActivityId: loadedRace.stravaActivityId,
-              }}
-              onPick={(activity) => loadStravaComparison(activity.id)}
-              onReconnectNeeded={() => {
-                setIsCompareDialogOpen(false);
-                setLoadError({ message: "Your Strava connection has expired. Connect again.", needsReconnect: true });
-              }}
-              onClose={() => setIsCompareDialogOpen(false)}
-            />
-          )}
-          {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} />}
-          {/* Collapsing the table hands its column to the map. */}
-          <div className={`grid items-start gap-6 ${isTableCollapsed ? "" : "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"}`}>
-            <SegmentTable
-              key={raceKey(loadedRace)}
-              tabs={tabs}
-              units={units}
-              comparison={comparison}
-              isCollapsed={isTableCollapsed}
-              onCollapsedChange={setIsTableCollapsed}
-              hoveredSegmentId={hoveredSegmentId}
-              onHoverSegment={setHoveredSegmentId}
-            />
-            <div className={isTableCollapsed ? "" : "lg:sticky lg:top-4"}>
-              <RouteMap
-                key={raceKey(loadedRace)}
-                measuredTrack={analysis.measuredTrack}
-                highlightedSegment={highlightedSegment}
-                hoveredDistanceM={hoveredDistanceM}
-                focusRange={zoomRange}
+        }
+        chart={
+          samples && (
+            <>
+              <ChartToolbar
+                units={units}
+                selection={selection}
+                isZoomed={zoomRange != null}
+                onToggleZoom={toggleZoom}
+                onClearSelection={() => changeSelection(null)}
+                hiddenPanels={hiddenPanels}
+                onTogglePanel={togglePanel}
+                isSmoothed={isChartSmoothed}
+                onSmoothedChange={setIsChartSmoothed}
+                smoothingWindowM={SMOOTHING_WINDOW_M}
+                onShowShortcuts={() => setIsShortcutHelpOpen(true)}
               />
-            </div>
-          </div>
-          {samples && (
-            <ChartToolbar
-              units={units}
-              selection={selection}
-              isZoomed={zoomRange != null}
-              onToggleZoom={toggleZoom}
-              onClearSelection={() => changeSelection(null)}
-              hiddenPanels={hiddenPanels}
-              onTogglePanel={togglePanel}
-              isSmoothed={isChartSmoothed}
-              onSmoothedChange={setIsChartSmoothed}
-              smoothingWindowM={SMOOTHING_WINDOW_M}
-              onShowShortcuts={() => setIsShortcutHelpOpen(true)}
-            />
-          )}
-          {samples && (
-            <RaceChart
-              samples={samples}
-              units={units}
-              highlightedSegment={highlightedSegment}
-              selection={selection}
-              onSelectionChange={changeSelection}
-              zoomRange={zoomRange}
-              onZoomChange={setZoomRange}
-              hiddenPanels={hiddenPanels}
-              comparison={comparison}
-              raceName={loadedRace.name}
-              hoveredDistanceM={hoveredDistanceM}
-              onHoverDistance={setHoveredDistanceM}
-            />
-          )}
-        </section>
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                <RaceChart
+                  samples={samples}
+                  units={units}
+                  highlightedSegment={highlightedSegment}
+                  selection={selection}
+                  onSelectionChange={changeSelection}
+                  zoomRange={zoomRange}
+                  onZoomChange={setZoomRange}
+                  hiddenPanels={hiddenPanels}
+                  comparison={comparison}
+                  raceName={loadedRace.name}
+                  hoveredDistanceM={hoveredDistanceM}
+                  onHoverDistance={setHoveredDistanceM}
+                />
+              </div>
+            </>
+          )
+        }
+      />
+      {isChooserOpen && (
+        <Dialog title="Load another race" onClose={() => setIsChooserOpen(false)}>
+          <StartChooser athlete={athlete} onDisconnect={disconnect} onFile={handleFile} isCollapsible={false} isOpen onOpenChange={setIsChooserOpen} />
+        </Dialog>
+      )}
+      {isCompareDialogOpen && (
+        <StravaCompareDialog
+          race={{
+            startMs: loadedRace.startMs,
+            distanceM: loadedRace.track[loadedRace.track.length - 1].distanceM,
+            start: raceStart(loadedRace.track),
+            stravaActivityId: loadedRace.stravaActivityId,
+          }}
+          onPick={(activity) => loadStravaComparison(activity.id)}
+          onReconnectNeeded={() => {
+            setIsCompareDialogOpen(false);
+            setLoadError({ message: "Your Strava connection has expired. Connect again.", needsReconnect: true });
+          }}
+          onClose={() => setIsCompareDialogOpen(false)}
+        />
       )}
       {isShortcutHelpOpen && <ShortcutHelp onClose={() => setIsShortcutHelpOpen(false)} />}
-    </div>
+    </>
   );
 }

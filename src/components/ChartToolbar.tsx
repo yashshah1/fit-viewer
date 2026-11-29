@@ -21,7 +21,7 @@ type Props = {
 export function ChartToolbar(props: Props) {
   const { units, selection, hiddenPanels } = props;
   return (
-    <div className="-mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
       <div className="flex flex-wrap gap-1" aria-label="Chart panels">
         {PANEL_LABELS.map(({ key, label }, index) => (
           <button

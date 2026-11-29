@@ -11,22 +11,27 @@ type Props = {
   race: ParsedRace;
 };
 
-export function TrailSummary({ analysis, race }: Props) {
-  const { measuredTrack, climbs, descents } = analysis;
-  const { gaitSpans, hrZoneBoundariesBpm } = race;
+/** How much of the race was run, hiked and stood, for the header. */
+export function GaitSummary({ analysis, race }: Props) {
+  const { measuredTrack } = analysis;
+  const { gaitSpans } = race;
   const totals = useMemo(() => gaitTotals(measuredTrack, gaitSpans), [measuredTrack, gaitSpans]);
+  return totals ? <GaitLine totals={totals} isFromWatch={gaitSpans.length > 0} /> : null;
+}
+
+/** Time in each heart-rate zone on climbs, descents and the rest, shown under the Terrain rows. */
+export function TerrainHrZones({ analysis, race }: Props) {
+  const { measuredTrack, climbs, descents } = analysis;
+  const { hrZoneBoundariesBpm } = race;
   const zoneTimes = useMemo(
     () => zoneTimesByTerrain(measuredTrack, hrZoneBoundariesBpm, climbs, descents),
     [measuredTrack, hrZoneBoundariesBpm, climbs, descents],
   );
-  if (!totals && !zoneTimes) return null;
-
-  return (
-    <div className="flex flex-col gap-3">
-      {totals && <GaitLine totals={totals} isFromWatch={gaitSpans.length > 0} />}
-      {zoneTimes && <HrZoneTable times={zoneTimes} boundariesBpm={hrZoneBoundariesBpm} />}
+  return zoneTimes ? (
+    <div className="mt-4">
+      <HrZoneTable times={zoneTimes} boundariesBpm={hrZoneBoundariesBpm} />
     </div>
-  );
+  ) : null;
 }
 
 function GaitLine({ totals, isFromWatch }: { totals: GaitTotals; isFromWatch: boolean }) {

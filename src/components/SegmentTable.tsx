@@ -104,9 +104,9 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
   );
 
   return (
-    // min-w-0 lets the table scroll inside its grid cell instead of widening the page.
-    <div className="min-w-0">
-      <div className="mb-2 flex items-center gap-1 text-sm">
+    // min-w-0 and min-h-0 let the table scroll inside its pane instead of stretching it.
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="mb-2 flex shrink-0 items-center gap-1 text-sm">
         <button
           type="button"
           aria-expanded={!isCollapsed}
@@ -119,9 +119,9 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
             <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        {tabs.length === 1 && <span className="px-2 font-medium">{activeTab.label}</span>}
-        {tabs.length > 1 && (
-          <div role="tablist" className="flex gap-1">
+        {!isCollapsed && tabs.length === 1 && <span className="px-2 font-medium">{activeTab.label}</span>}
+        {!isCollapsed && tabs.length > 1 && (
+          <div role="tablist" className="flex flex-wrap gap-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -144,81 +144,79 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
           </div>
         )}
       </div>
-      <div id={tableId} hidden={isCollapsed}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left tabular-nums">
-            <thead className="text-xs uppercase tracking-wide text-zinc-500">
-              <tr className="bg-[var(--background)]">
-                <th className={`${STICKY_CELL} py-2 font-medium`}>Split</th>
-                {comparison ? (
-                  <>
-                    <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
-                    <RaceTimeHeader colorVar="--chart-series-2" label={comparison.label} />
-                    <th className="whitespace-nowrap py-2 pl-4 font-medium">
-                      <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
-                    </th>
-                  </>
-                ) : (
-                  <th className="py-2 pl-3 text-right font-medium">Time</th>
-                )}
-                {columns.map((column) => (
-                  <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
-                    {column.header}
+      <div id={tableId} hidden={isCollapsed} className="min-h-0 flex-1 overflow-auto">
+        <table className="w-full text-left tabular-nums">
+          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide text-zinc-500">
+            <tr className="bg-[var(--background)]">
+              <th className={`${STICKY_CELL} py-2 font-medium`}>Split</th>
+              {comparison ? (
+                <>
+                  <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
+                  <RaceTimeHeader colorVar="--chart-series-2" label={comparison.label} />
+                  <th className="whitespace-nowrap py-2 pl-4 font-medium">
+                    <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
                   </th>
-                ))}
-                {showsDistanceRange && <th className="py-2 pl-3 text-right font-medium">{units}</th>}
-              </tr>
-            </thead>
-            {groups.map((group) => (
-              <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
-                {segments
-                  .filter((segment) => segment.group === group)
-                  .map((segment) => {
-                    const { referenceSec, otherSec } = timesFor(segment);
-                    return (
-                      <tr
-                        key={segment.id}
-                        tabIndex={0}
-                        onMouseEnter={() => onHoverSegment(segment.id)}
-                        onMouseLeave={() => onHoverSegment(null)}
-                        onFocus={() => onHoverSegment(segment.id)}
-                        onBlur={() => onHoverSegment(null)}
-                        className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
-                          hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-[#210e09]" : "bg-[var(--background)]"
-                        }`}
-                      >
-                        <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{segment.label}</td>
-                        <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>
-                        {comparison && (
-                          <>
-                            <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
-                            <td className="whitespace-nowrap py-2 pl-4 text-xs">
-                              <ComparisonBar
-                                fasterBySec={referenceSec == null || otherSec == null ? null : otherSec - referenceSec}
-                                scaleSec={barScaleSec}
-                                referenceLabel={comparison.referenceLabel}
-                                label={comparison.label}
-                              />
-                            </td>
-                          </>
-                        )}
-                        {columns.map((column) => (
-                          <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
-                            {column.value(segment) ?? "–"}
+                </>
+              ) : (
+                <th className="py-2 pl-3 text-right font-medium">Time</th>
+              )}
+              {columns.map((column) => (
+                <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
+                  {column.header}
+                </th>
+              ))}
+              {showsDistanceRange && <th className="py-2 pl-3 text-right font-medium">{units}</th>}
+            </tr>
+          </thead>
+          {groups.map((group) => (
+            <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
+              {segments
+                .filter((segment) => segment.group === group)
+                .map((segment) => {
+                  const { referenceSec, otherSec } = timesFor(segment);
+                  return (
+                    <tr
+                      key={segment.id}
+                      tabIndex={0}
+                      onMouseEnter={() => onHoverSegment(segment.id)}
+                      onMouseLeave={() => onHoverSegment(null)}
+                      onFocus={() => onHoverSegment(segment.id)}
+                      onBlur={() => onHoverSegment(null)}
+                      className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
+                        hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-[#210e09]" : "bg-[var(--background)]"
+                      }`}
+                    >
+                      <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{segment.label}</td>
+                      <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>
+                      {comparison && (
+                        <>
+                          <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
+                          <td className="whitespace-nowrap py-2 pl-4 text-xs">
+                            <ComparisonBar
+                              fasterBySec={referenceSec == null || otherSec == null ? null : otherSec - referenceSec}
+                              scaleSec={barScaleSec}
+                              referenceLabel={comparison.referenceLabel}
+                              label={comparison.label}
+                            />
                           </td>
-                        ))}
-                        {showsDistanceRange && (
-                          <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
-                            {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
-                          </td>
-                        )}
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            ))}
-          </table>
-        </div>
+                        </>
+                      )}
+                      {columns.map((column) => (
+                        <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
+                          {column.value(segment) ?? "–"}
+                        </td>
+                      ))}
+                      {showsDistanceRange && (
+                        <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
+                          {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+            </tbody>
+          ))}
+        </table>
         {activeTab.footer}
       </div>
     </div>
