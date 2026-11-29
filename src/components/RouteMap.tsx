@@ -21,7 +21,12 @@ type Props = {
   highlightedSegment: Segment | null;
   /** The highlight is the clicked selection rather than a hovered row. */
   isHighlightSelected: boolean;
-  /** The compared race on this race's distance axis, drawn as its own route since the two GPS tracks can differ. */
+  /** The compared race as recorded, drawn as its own route since the two GPS tracks can differ. */
+  comparisonRoute: TrackPoint[] | null;
+  /**
+   * The compared race placed on this race's distance axis, for highlighting the same stretch on it.
+   * Points it couldn't place are missing, so it's never drawn whole.
+   */
   comparisonTrack: TrackPoint[] | null;
   hoveredDistanceM: number | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
@@ -76,6 +81,7 @@ export default function RouteMap({
   resetCount,
   highlightedSegment,
   isHighlightSelected,
+  comparisonRoute,
   comparisonTrack,
   hoveredDistanceM,
   focusRange,
@@ -102,10 +108,10 @@ export default function RouteMap({
   );
   const comparisonPath = useMemo(
     () =>
-      comparisonTrack && comparisonTrack.length >= 2
-        ? pathBetween(comparisonTrack, comparisonTrack[0].distanceM, comparisonTrack[comparisonTrack.length - 1].distanceM)
+      comparisonRoute && comparisonRoute.length >= 2
+        ? pathBetween(comparisonRoute, comparisonRoute[0].distanceM, comparisonRoute[comparisonRoute.length - 1].distanceM)
         : null,
-    [comparisonTrack],
+    [comparisonRoute],
   );
   const comparisonHighlightPath = useMemo(
     () =>
