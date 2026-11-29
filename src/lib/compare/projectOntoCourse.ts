@@ -18,7 +18,7 @@ const OVERSHOOT_COST_PER_M = 0.5;
 
 const SAME_START_M = 200;
 const SAME_ROUTE_M = 25;
-const SAME_ROUTE_SHARE = 0.9;
+const SAME_ROUTE_SHARE = 0.8;
 
 const EARTH_RADIUS_M = 6_371_000;
 
