@@ -19,6 +19,10 @@ type Props = {
   /** Changes on every reset, so the map reframes even when the framed stretch didn't change. */
   resetCount: number;
   highlightedSegment: Segment | null;
+  /** The highlight is the clicked selection rather than a hovered row. */
+  isHighlightSelected: boolean;
+  /** The compared race on this race's distance axis, drawn as its own route since the two GPS tracks can differ. */
+  comparisonTrack: TrackPoint[] | null;
   hoveredDistanceM: number | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
@@ -55,6 +59,11 @@ const isBasemapId = (value: unknown): value is string => BASEMAPS.some((basemap)
 
 const COURSE_STYLE = { weight: 3, opacity: 0.9 };
 const HIGHLIGHT_STYLE = { color: "#ea580c", weight: 6, opacity: 0.95 };
+/** Hovering marks both races in orange, this race bolder; a selection uses each race's chart colour. */
+const COMPARISON_HOVER_STYLE = { color: "#ea580c", weight: 3, opacity: 0.85 };
+const SELECTED_STYLE = { color: "#257de0", weight: 6, opacity: 0.95 };
+const COMPARISON_SELECTED_STYLE = { color: "#f47230", weight: 4, opacity: 0.95 };
+const COMPARISON_COURSE_STYLE = { weight: 2, opacity: 0.6, dashArray: "4 6" };
 const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillColor: "#257de0", fillOpacity: 1 };
 const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.color, fillOpacity: 1 };
 /** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
@@ -66,6 +75,8 @@ export default function RouteMap({
   hasViewToReset,
   resetCount,
   highlightedSegment,
+  isHighlightSelected,
+  comparisonTrack,
   hoveredDistanceM,
   focusRange,
 }: Props) {
@@ -88,6 +99,20 @@ export default function RouteMap({
       highlightedSegment &&
       pathBetween(measuredTrack, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM),
     [measuredTrack, highlightedSegment],
+  );
+  const comparisonPath = useMemo(
+    () =>
+      comparisonTrack && comparisonTrack.length >= 2
+        ? pathBetween(comparisonTrack, comparisonTrack[0].distanceM, comparisonTrack[comparisonTrack.length - 1].distanceM)
+        : null,
+    [comparisonTrack],
+  );
+  const comparisonHighlightPath = useMemo(
+    () =>
+      highlightedSegment && comparisonTrack && comparisonTrack.length >= 2
+        ? pathBetween(comparisonTrack, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM)
+        : null,
+    [comparisonTrack, highlightedSegment],
   );
   const spotPosition = isSpot ? positionAtDistance(measuredTrack, highlightedSegment.startDistanceM) : null;
 
@@ -116,8 +141,18 @@ export default function RouteMap({
         <FrameOnChange path={focusPath ?? coursePath} resetCount={resetCount} isFramingRef={isFramingRef} />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={() => setUserMovedAtReset(resetCount)} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
+        {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
         <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
-        {highlightPath && !isSpot && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
+        {highlightPath && !isSpot && (
+          <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? SELECTED_STYLE : HIGHLIGHT_STYLE} />
+        )}
+        {comparisonHighlightPath && comparisonHighlightPath.length >= 2 && !isSpot && (
+          <Polyline
+            key={`comparison-${isHighlightSelected}`}
+            positions={comparisonHighlightPath}
+            pathOptions={isHighlightSelected ? COMPARISON_SELECTED_STYLE : COMPARISON_HOVER_STYLE}
+          />
+        )}
         {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
         {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
       </MapContainer>

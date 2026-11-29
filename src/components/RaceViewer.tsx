@@ -277,8 +277,8 @@ export function RaceViewer() {
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
   }, [analysis, loadedRace, units, selectedSegment, comparison]);
-  const highlightedSegment =
-    tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
+  const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
+  const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
   /** Comparing different courses gives a meaningless gap, so a mismatched race is refused. */
   function showComparison(race: LoadedRace) {
@@ -483,6 +483,9 @@ export function RaceViewer() {
             hasViewToReset={selection != null || zoomRange != null}
             resetCount={mapResetCount}
             highlightedSegment={highlightedSegment}
+            isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
+            // A ghost runs this race's own route, so there's no second line to draw.
+            comparisonTrack={comparisonRace && comparison ? comparison.aligned : null}
             hoveredDistanceM={hoveredDistanceM}
             focusRange={mapFocusRange ?? zoomRange}
           />
