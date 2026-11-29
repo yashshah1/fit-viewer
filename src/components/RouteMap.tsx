@@ -1,7 +1,7 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { latLngBounds, point, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
@@ -145,7 +145,11 @@ export default function RouteMap({
       >
         <ResizeWithContainer isFramingRef={isFramingRef} />
         <PinchToZoom />
-        <FrameOnChange path={focusPath ?? coursePath} resetCount={resetCount} isFramingRef={isFramingRef} />
+        <FrameOnChange
+          path={focusPath ?? coursePath}
+          frameKey={`${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}`}
+          isFramingRef={isFramingRef}
+        />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={() => setUserMovedAtReset(resetCount)} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
         {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
@@ -210,15 +214,16 @@ function ResizeWithContainer({ isFramingRef }: { isFramingRef: FramingRef }) {
   return null;
 }
 
-/**
- * Frames the path at a whole zoom level: tiles drawn at in-between levels leave hairline
- * gaps in Chrome, so only a pinch in progress is allowed to sit between levels.
- */
 type FramingRef = { current: boolean };
 
-function FrameOnChange({ path, resetCount, isFramingRef }: { path: LatLon[]; resetCount: number; isFramingRef: FramingRef }) {
+/**
+ * Frames the path at a whole zoom level: tiles drawn at in-between levels leave hairline gaps in Chrome.
+ * `frameKey` names what's framed (a stretch or the whole course, plus the reset count), and the map only
+ * reframes when it changes, so a re-render with the same stretch never undoes the user's own zooming.
+ */
+function FrameOnChange({ path, frameKey, isFramingRef }: { path: LatLon[]; frameKey: string; isFramingRef: FramingRef }) {
   const map = useMap();
-  useEffect(() => {
+  const frame = useEffectEvent(() => {
     if (path.length < 2) return;
     const bounds = latLngBounds(path);
     const fittingZoom = map.getBoundsZoom(bounds, false, point(48, 48));
@@ -228,7 +233,8 @@ function FrameOnChange({ path, resetCount, isFramingRef }: { path: LatLon[]; res
     isFramingRef.current = true;
     map.setView(bounds.getCenter(), Math.floor(fittingZoom), { animate: false });
     isFramingRef.current = false;
-  }, [map, path, resetCount, isFramingRef]);
+  });
+  useEffect(() => frame(), [frameKey]);
   return null;
 }
 
@@ -245,7 +251,10 @@ function WatchUserMoves({ isFramingRef, onUserMove }: { isFramingRef: FramingRef
   return null;
 }
 
-/** After the fingers stop, the map settles on the nearest whole zoom level. */
+/**
+ * After the fingers stop, the map settles on a whole zoom level, rounding the way the user pinched:
+ * rounding to the nearest level would undo a small pinch.
+ */
 const PINCH_SETTLE_MS = 250;
 
 /** Pinch zoom in desktop Safari, a non-standard event that TypeScript's DOM types don't include. */
@@ -267,13 +276,22 @@ function PinchToZoom() {
       lastPinchPoint = pinchPoint;
       map.setZoomAround(pinchPoint, zoom, { animate: false });
       clearTimeout(settleTimer);
-      settleTimer = setTimeout(() => map.setZoomAround(lastPinchPoint, Math.round(map.getZoom())), PINCH_SETTLE_MS);
+      settleTimer = setTimeout(settle, PINCH_SETTLE_MS);
+    }
+
+    function settle() {
+      settleTimer = undefined;
+      const zoom = map.getZoom();
+      const wholeZoom = zoom > gestureStartZoom ? Math.ceil(zoom) : Math.floor(zoom);
+      map.setZoomAround(lastPinchPoint, wholeZoom);
     }
 
     // Chrome, Firefox and Edge report a trackpad pinch as a wheel event with ctrlKey set.
     function handleWheel(event: WheelEvent) {
       if (!event.ctrlKey) return;
       event.preventDefault();
+      // Wheel events don't mark where a pinch begins; the first one after the map settled does.
+      if (settleTimer === undefined) gestureStartZoom = map.getZoom();
       zoomDuringPinch(map.mouseEventToContainerPoint(event), map.getZoom() - event.deltaY * 0.01);
     }
     function handleGestureStart(event: Event) {
