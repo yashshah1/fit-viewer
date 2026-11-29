@@ -27,8 +27,8 @@ type CourseGap = { fromM: number; toM: number };
  * and samples off the route or without GPS are dropped. The interpolate helpers work on the result,
  * so the overlay can read the other race's time, location or heart rate at any course position.
  */
-export function alignToCourse(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {
-  return withCoursePositions(reference, other, projectOntoCourse(reference, other));
+export function alignToCourse(reference: TrackPoint[], other: TrackPoint[], offRouteM?: number): TrackPoint[] {
+  return withCoursePositions(reference, other, projectOntoCourse(reference, other, offRouteM));
 }
 
 /**

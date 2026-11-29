@@ -30,11 +30,11 @@ type CourseMatch = { vertexIndex: number; positionM: number; offsetM: number };
 /**
  * Where along the reference course each sample of `other` was, in the reference's own `distanceM`
  * so it can be passed straight to `timeAtDistance(reference, …)`. Positions never decrease;
- * samples without GPS or more than 30 m off the route are null.
+ * samples without GPS or more than `offRouteM` off the route are null.
  */
-export function projectOntoCourse(reference: TrackPoint[], other: TrackPoint[]): (number | null)[] {
-  return matchToCourse(buildCourse(reference), other).map((match) =>
-    match && match.offsetM <= OFF_ROUTE_M ? match.positionM : null,
+export function projectOntoCourse(reference: TrackPoint[], other: TrackPoint[], offRouteM = OFF_ROUTE_M): (number | null)[] {
+  return matchToCourse(buildCourse(reference), other, offRouteM).map((match) =>
+    match && match.offsetM <= offRouteM ? match.positionM : null,
   );
 }
 
@@ -48,17 +48,20 @@ export type CourseMismatch =
   | { reason: "different-start"; startGapM: number }
   | { reason: "different-route"; onRouteShare: number };
 
-/** Why `b` didn't run `a`'s route, or null when it did. One-way: a shorter `b` along `a`'s route passes. */
-export function courseMismatch(a: TrackPoint[], b: TrackPoint[]): CourseMismatch | null {
+/**
+ * Why `b` didn't run `a`'s route, or null when it did. One-way: a shorter `b` along `a`'s route passes.
+ * `sameStartM` defaults to two races' watches started near the same mats.
+ */
+export function courseMismatch(a: TrackPoint[], b: TrackPoint[], sameStartM = SAME_START_M): CourseMismatch | null {
   const startA = a.find(hasPosition);
   const startB = b.find(hasPosition);
   if (!startA || !startB) return { reason: "no-gps" };
   const origin: LatLon = [startA.lat, startA.lon];
   const startGap = toPlanar([startB.lat, startB.lon], origin);
   const startGapM = Math.hypot(startGap.x, startGap.y);
-  if (startGapM > SAME_START_M) return { reason: "different-start", startGapM };
+  if (startGapM > sameStartM) return { reason: "different-start", startGapM };
 
-  const matches = matchToCourse(buildCourse(a), b).filter((match) => match != null);
+  const matches = matchToCourse(buildCourse(a), b, OFF_ROUTE_M).filter((match) => match != null);
   const onRouteShare = matches.filter((match) => match.offsetM <= SAME_ROUTE_M).length / Math.max(1, matches.length);
   return onRouteShare >= SAME_ROUTE_SHARE ? null : { reason: "different-route", onRouteShare };
 }
@@ -88,7 +91,7 @@ function buildCourse(reference: TrackPoint[]): Course {
  * Walks `other` forward along the course, matching each GPS sample to the nearest segment
  * a little ahead of the previous match. Null for samples without GPS.
  */
-function matchToCourse(course: Course, other: TrackPoint[]): (CourseMatch | null)[] {
+function matchToCourse(course: Course, other: TrackPoint[], offRouteM: number): (CourseMatch | null)[] {
   const { vertices } = course;
   if (vertices.length < 2) return other.map(() => null);
   let anchor = { vertexIndex: 0, positionM: vertices[0].positionM, otherDistanceM: other[0].distanceM };
@@ -102,7 +105,7 @@ function matchToCourse(course: Course, other: TrackPoint[]): (CourseMatch | null
     );
     const sample = toPlanar([point.lat, point.lon], course.origin);
     const match = nearestSegment(vertices, sample, anchor.vertexIndex, searchEnd, anchor.positionM + coveredM);
-    if (match.offsetM > OFF_ROUTE_M) return match;
+    if (match.offsetM > offRouteM) return match;
 
     const positionM = Math.max(match.positionM, anchor.positionM);
     anchor = { vertexIndex: match.vertexIndex, positionM, otherDistanceM: point.distanceM };
