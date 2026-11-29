@@ -16,7 +16,7 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { buildComparison, differentCourseMessage, type Comparison } from "@/lib/compare/comparison";
+import { buildComparison, differentCourseMessage, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
@@ -104,6 +104,20 @@ function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units)
 function comparisonTotals(comparison: Comparison, referenceSec: number): ComparisonTotals {
   const behindAtFinishSec = comparison.delta[comparison.delta.length - 1].deltaSec;
   return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec };
+}
+
+/**
+ * On a course both races are snapped onto the same line, so their distances already agree and lining up by
+ * distance is exact. A race that doesn't fit the course falls back to matching GPS positions against this race.
+ */
+function buildRaceComparison(reference: TrackPoint[], race: LoadedRace, names: ComparisonNames, course: CourseRoute | null): Comparison {
+  const snapped = course && snapToCourse(race.track, course);
+  if (!course || !snapped || !("track" in snapped)) {
+    const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
+    return course ? { ...comparison, note: `Lined up by GPS position: ${names.name} doesn't fit ${course.name}` } : comparison;
+  }
+  const courseTrack = analyzeRace(snapped.track, detectRaceType(snapped.track), "course").measuredTrack;
+  return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
 }
 
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
@@ -250,13 +264,14 @@ export function RaceViewer() {
           ),
           note: "Runs this race's course at the planned pace",
         }
-      : buildComparison(
+      : buildRaceComparison(
           analysis.measuredTrack,
-          analyzeRace(comparisonRace!.track, detectRaceType(comparisonRace!.track), "watch").measuredTrack,
+          comparisonRace!,
           { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
+          isCourseMode ? course : null,
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed]);
+  }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const selectedSegment = useMemo(
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
@@ -546,7 +561,7 @@ export function RaceViewer() {
             highlightedSegment={highlightedSegment}
             isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
             // A ghost runs this race's own route, so there's no second line to draw.
-            comparisonRoute={comparisonRace && comparison ? comparisonRace.track : null}
+            comparisonRoute={comparisonRace && comparison ? comparison.track : null}
             comparison={comparisonRace ? comparison : null}
             hoveredDistanceM={hoveredDistanceM}
             focusRange={mapFocusRange ?? zoomRange}

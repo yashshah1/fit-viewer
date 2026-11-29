@@ -16,7 +16,7 @@ export type Comparison = ComparisonNames & {
   alignment: Alignment;
   /** The other race with `distanceM` on the reference's distance axis; points off the reference route are left out. */
   aligned: TrackPoint[];
-  /** The other race as recorded, for drawing the route it actually ran. */
+  /** The other race on its own distance axis, for drawing the route it ran: as recorded, or snapped onto a course. */
   track: TrackPoint[];
   /** Positive where the other race was behind the reference. */
   delta: CourseDeltaPoint[];
