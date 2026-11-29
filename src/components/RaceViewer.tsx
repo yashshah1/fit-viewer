@@ -480,6 +480,7 @@ export function RaceViewer() {
             key={raceKey(loadedRace)}
             measuredTrack={analysis.measuredTrack}
             onReset={resetMap}
+            hasViewToReset={selection != null || zoomRange != null}
             resetCount={mapResetCount}
             highlightedSegment={highlightedSegment}
             hoveredDistanceM={hoveredDistanceM}

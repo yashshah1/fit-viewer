@@ -1,9 +1,9 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { latLngBounds, point, type Point } from "leaflet";
-import { CircleMarker, MapContainer, Polyline, TileLayer, useMap } from "react-leaflet";
+import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
@@ -14,6 +14,8 @@ type Props = {
   measuredTrack: TrackPoint[];
   /** Zooms out to the whole course and clears any selection. */
   onReset: () => void;
+  /** Something is selected or zoomed, so resetting would change the view. */
+  hasViewToReset: boolean;
   /** Changes on every reset, so the map reframes even when the framed stretch didn't change. */
   resetCount: number;
   highlightedSegment: Segment | null;
@@ -58,7 +60,20 @@ const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.col
 /** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
 const MIN_HIGHLIGHT_LINE_M = 100;
 
-export default function RouteMap({ measuredTrack, onReset, resetCount, highlightedSegment, hoveredDistanceM, focusRange }: Props) {
+export default function RouteMap({
+  measuredTrack,
+  onReset,
+  hasViewToReset,
+  resetCount,
+  highlightedSegment,
+  hoveredDistanceM,
+  focusRange,
+}: Props) {
+  /** True while the app itself moves the map, so only the user's own panning and zooming count as moved. */
+  const isFramingRef = useRef(false);
+  const [userMovedAtReset, setUserMovedAtReset] = useState<number | null>(null);
+  // A reset reframes the map, so a move from before it no longer counts.
+  const hasUserMoved = userMovedAtReset === resetCount;
   const [basemapId, setBasemapId] = useStoredState("basemap", "grey", isBasemapId);
   const basemap = BASEMAPS.find((candidate) => candidate.id === basemapId) ?? BASEMAPS[0];
   const coursePath = useMemo(
@@ -96,9 +111,10 @@ export default function RouteMap({ measuredTrack, onReset, resetCount, highlight
         maxZoom={basemap.maxZoom}
         className="h-full w-full rounded-lg"
       >
-        <ResizeWithContainer />
+        <ResizeWithContainer isFramingRef={isFramingRef} />
         <PinchToZoom />
-        <FrameOnChange path={focusPath ?? coursePath} resetCount={resetCount} />
+        <FrameOnChange path={focusPath ?? coursePath} resetCount={resetCount} isFramingRef={isFramingRef} />
+        <WatchUserMoves isFramingRef={isFramingRef} onUserMove={() => setUserMovedAtReset(resetCount)} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
         <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
         {highlightPath && !isSpot && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
@@ -121,27 +137,34 @@ export default function RouteMap({ measuredTrack, onReset, resetCount, highlight
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={onReset}
-          title="Show the whole course and clear the selection"
-          className="rounded-md border border-zinc-300 bg-white/95 px-2 py-1 text-zinc-700 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300"
-        >
-          Reset map
-        </button>
+        {(hasViewToReset || hasUserMoved) && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Show the whole course and clear the selection"
+            className="rounded-md border border-zinc-300 bg-white/95 px-2 py-1 text-zinc-700 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300"
+          >
+            Reset map
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
 /** Leaflet only measures its container once; without this, widening the map (collapsing the table) leaves blank tiles. */
-function ResizeWithContainer() {
+function ResizeWithContainer({ isFramingRef }: { isFramingRef: FramingRef }) {
   const map = useMap();
   useEffect(() => {
-    const observer = new ResizeObserver(() => map.invalidateSize());
+    // Resizing can nudge the map, which isn't the user moving it.
+    const observer = new ResizeObserver(() => {
+      isFramingRef.current = true;
+      map.invalidateSize();
+      isFramingRef.current = false;
+    });
     observer.observe(map.getContainer());
     return () => observer.disconnect();
-  }, [map]);
+  }, [map, isFramingRef]);
   return null;
 }
 
@@ -149,7 +172,9 @@ function ResizeWithContainer() {
  * Frames the path at a whole zoom level: tiles drawn at in-between levels leave hairline
  * gaps in Chrome, so only a pinch in progress is allowed to sit between levels.
  */
-function FrameOnChange({ path, resetCount }: { path: LatLon[]; resetCount: number }) {
+type FramingRef = { current: boolean };
+
+function FrameOnChange({ path, resetCount, isFramingRef }: { path: LatLon[]; resetCount: number; isFramingRef: FramingRef }) {
   const map = useMap();
   useEffect(() => {
     if (path.length < 2) return;
@@ -157,8 +182,24 @@ function FrameOnChange({ path, resetCount }: { path: LatLon[]; resetCount: numbe
     const fittingZoom = map.getBoundsZoom(bounds, false, point(48, 48));
     // A map that hasn't been laid out yet has no size to fit into.
     if (!Number.isFinite(fittingZoom)) return;
+    // Without animation Leaflet fires its move events during setView, while the flag is up.
+    isFramingRef.current = true;
     map.setView(bounds.getCenter(), Math.floor(fittingZoom), { animate: false });
-  }, [map, path, resetCount]);
+    isFramingRef.current = false;
+  }, [map, path, resetCount, isFramingRef]);
+  return null;
+}
+
+/** Reports panning and zooming the user did themselves, which a reset would undo. */
+function WatchUserMoves({ isFramingRef, onUserMove }: { isFramingRef: FramingRef; onUserMove: () => void }) {
+  useMapEvents({
+    movestart: () => {
+      if (!isFramingRef.current) onUserMove();
+    },
+    zoomstart: () => {
+      if (!isFramingRef.current) onUserMove();
+    },
+  });
   return null;
 }
 
