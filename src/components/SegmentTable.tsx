@@ -2,6 +2,7 @@
 
 import { useId, useState, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
+import type { DistanceRange } from "@/lib/analysis/selection";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import type { StopTimes } from "@/lib/compare/matchStops";
 import { formatDuration } from "@/lib/format";
@@ -27,6 +28,8 @@ type Props = {
   onCollapsedChange: (isCollapsed: boolean) => void;
   hoveredSegmentId: string | null;
   onHoverSegment: (segmentId: string | null) => void;
+  selection: DistanceRange | null;
+  onSelectSegment: (segment: Segment) => void;
 };
 
 /**
@@ -96,7 +99,17 @@ const statColumns = (units: Units): Column[] => [
   },
 ];
 
-export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsedChange, hoveredSegmentId, onHoverSegment }: Props) {
+export function SegmentTable({
+  tabs,
+  units,
+  comparison,
+  isCollapsed,
+  onCollapsedChange,
+  hoveredSegmentId,
+  onHoverSegment,
+  selection,
+  onSelectSegment,
+}: Props) {
   const [activeTabId, setActiveTabId] = useState(tabs[0]?.id);
   const tableId = useId();
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
@@ -118,6 +131,17 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
           ? comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM)
           : null,
     };
+  const isSelected = (segment: Segment) =>
+    selection != null &&
+    Math.abs(segment.startDistanceM - selection.startDistanceM) < 0.5 &&
+    Math.abs(segment.endDistanceM - selection.endDistanceM) < 0.5;
+  // Opaque colours, since the sticky first cell inherits them and must hide the cells scrolling under it.
+  const rowBackground = (segment: Segment) =>
+    isSelected(segment)
+      ? "bg-orange-100 dark:bg-[#3a1a0c]"
+      : hoveredSegmentId === segment.id
+        ? "bg-orange-50 dark:bg-[#210e09]"
+        : "bg-[var(--background)]";
   const barScaleSec = Math.max(
     0,
     ...segments.map((segment) => {
@@ -205,9 +229,14 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                       onMouseLeave={() => onHoverSegment(null)}
                       onFocus={() => onHoverSegment(segment.id)}
                       onBlur={() => onHoverSegment(null)}
-                      className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
-                        hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-[#210e09]" : "bg-[var(--background)]"
-                      }`}
+                      onClick={() => onSelectSegment(segment)}
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" && event.key !== " ") return;
+                        event.preventDefault();
+                        onSelectSegment(segment);
+                      }}
+                      aria-selected={isSelected(segment)}
+                      className={`cursor-pointer border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${rowBackground(segment)}`}
                     >
                       <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{segment.label}</td>
                       <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>

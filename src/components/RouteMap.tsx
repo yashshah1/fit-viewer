@@ -8,23 +8,59 @@ import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/int
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import type { TrackPoint } from "@/lib/track";
+import { useStoredState } from "./useStoredState";
 
 type Props = {
   measuredTrack: TrackPoint[];
+  /** Zooms out to the whole course and clears any selection. */
+  onReset: () => void;
+  /** Changes on every reset, so the map reframes even when the framed stretch didn't change. */
+  resetCount: number;
   highlightedSegment: Segment | null;
   hoveredDistanceM: number | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
 };
 
-const COURSE_STYLE = { color: "#3f3f46", weight: 3, opacity: 0.9 };
+/** `maxZoom` is the deepest level the tile server draws; framing a short stretch never zooms past it. */
+type Basemap = { id: string; label: string; url: string; attribution: string; className?: string; maxZoom: number; courseColor: string };
+
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const BASEMAPS: Basemap[] = [
+  // Grey keeps the orange highlight and blue cursor the only colours on the map.
+  { id: "grey", label: "Grey", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "grayscale", maxZoom: 19, courseColor: "#3f3f46" },
+  { id: "streets", label: "Streets", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, maxZoom: 19, courseColor: "#3f3f46" },
+  {
+    id: "topo",
+    label: "Topo",
+    url: "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+    attribution: `${OSM_ATTRIBUTION}, SRTM | Style: &copy; <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)`,
+    maxZoom: 17,
+    // Darker than on the plain maps, to stand out from contour lines and shading.
+    courseColor: "#18181b",
+  },
+  {
+    id: "satellite",
+    label: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+    maxZoom: 19,
+    // A dark line disappears on imagery.
+    courseColor: "#ffffff",
+  },
+];
+const isBasemapId = (value: unknown): value is string => BASEMAPS.some((basemap) => basemap.id === value);
+
+const COURSE_STYLE = { weight: 3, opacity: 0.9 };
 const HIGHLIGHT_STYLE = { color: "#ea580c", weight: 6, opacity: 0.95 };
 const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillColor: "#257de0", fillOpacity: 1 };
 const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.color, fillOpacity: 1 };
 /** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
 const MIN_HIGHLIGHT_LINE_M = 100;
 
-export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDistanceM, focusRange }: Props) {
+export default function RouteMap({ measuredTrack, onReset, resetCount, highlightedSegment, hoveredDistanceM, focusRange }: Props) {
+  const [basemapId, setBasemapId] = useStoredState("basemap", "grey", isBasemapId);
+  const basemap = BASEMAPS.find((candidate) => candidate.id === basemapId) ?? BASEMAPS[0];
   const coursePath = useMemo(
     () => pathBetween(measuredTrack, measuredTrack[0].distanceM, measuredTrack[measuredTrack.length - 1].distanceM),
     [measuredTrack],
@@ -51,26 +87,50 @@ export default function RouteMap({ measuredTrack, highlightedSegment, hoveredDis
   }
 
   return (
-    <MapContainer
-      bounds={coursePath}
-      boundsOptions={{ padding: [24, 24] }}
-      scrollWheelZoom={false}
-      zoomSnap={0}
-      className="h-full min-h-[180px] w-full rounded-lg"
-    >
-      <ResizeWithContainer />
-      <PinchToZoom />
-      <FrameOnChange path={focusPath ?? coursePath} />
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        className="grayscale"
-      />
-      <Polyline positions={coursePath} pathOptions={COURSE_STYLE} />
-      {highlightPath && !isSpot && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
-      {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
-      {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
-    </MapContainer>
+    <div className="relative h-full min-h-[180px]">
+      <MapContainer
+        bounds={coursePath}
+        boundsOptions={{ padding: [24, 24] }}
+        scrollWheelZoom={false}
+        zoomSnap={0}
+        maxZoom={basemap.maxZoom}
+        className="h-full w-full rounded-lg"
+      >
+        <ResizeWithContainer />
+        <PinchToZoom />
+        <FrameOnChange path={focusPath ?? coursePath} resetCount={resetCount} />
+        <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
+        <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
+        {highlightPath && !isSpot && <Polyline positions={highlightPath} pathOptions={HIGHLIGHT_STYLE} />}
+        {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
+        {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
+      </MapContainer>
+      {/* Above Leaflet's panes and controls, which sit at z-index 400–1000. */}
+      <div className="absolute right-2 top-2 z-[1000] flex flex-col items-end gap-1.5 text-xs">
+        <div role="radiogroup" aria-label="Map style" className="flex overflow-hidden rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95">
+          {BASEMAPS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={option.id === basemap.id}
+              onClick={() => setBasemapId(option.id)}
+              className={`px-2 py-1 ${option.id === basemap.id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-700 dark:text-zinc-300"}`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={onReset}
+          title="Show the whole course and clear the selection"
+          className="rounded-md border border-zinc-300 bg-white/95 px-2 py-1 text-zinc-700 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300"
+        >
+          Reset map
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -89,14 +149,16 @@ function ResizeWithContainer() {
  * Frames the path at a whole zoom level: tiles drawn at in-between levels leave hairline
  * gaps in Chrome, so only a pinch in progress is allowed to sit between levels.
  */
-function FrameOnChange({ path }: { path: LatLon[] }) {
+function FrameOnChange({ path, resetCount }: { path: LatLon[]; resetCount: number }) {
   const map = useMap();
   useEffect(() => {
     if (path.length < 2) return;
     const bounds = latLngBounds(path);
     const fittingZoom = map.getBoundsZoom(bounds, false, point(48, 48));
+    // A map that hasn't been laid out yet has no size to fit into.
+    if (!Number.isFinite(fittingZoom)) return;
     map.setView(bounds.getCenter(), Math.floor(fittingZoom), { animate: false });
-  }, [map, path]);
+  }, [map, path, resetCount]);
   return null;
 }
 

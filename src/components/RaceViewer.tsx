@@ -102,6 +102,11 @@ function comparisonTotals(comparison: Comparison, referenceSec: number): Compari
   return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec };
 }
 
+/** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
+function isSameRange(a: DistanceRange, b: DistanceRange): boolean {
+  return Math.abs(a.startDistanceM - b.startDistanceM) < 0.5 && Math.abs(a.endDistanceM - b.endDistanceM) < 0.5;
+}
+
 function raceStart(track: TrackPoint[]): Position | null {
   const first = track.find((point) => point.lat != null && point.lon != null);
   return first ? { lat: first.lat!, lon: first.lon! } : null;
@@ -126,6 +131,9 @@ export function RaceViewer() {
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
+  /** A table row the user clicked; the map frames it without zooming the chart. */
+  const [mapFocusRange, setMapFocusRange] = useState<DistanceRange | null>(null);
+  const [mapResetCount, setMapResetCount] = useState(0);
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
@@ -159,7 +167,24 @@ export function RaceViewer() {
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
+    setMapFocusRange(null);
     if (!nextSelection) setZoomRange(null);
+  }
+
+  /** Clicking a row selects its stretch and frames it on the map; clicking it again lets go. */
+  function toggleSegmentSelection(segment: Segment) {
+    if (selection && isSameRange(segment, selection)) {
+      changeSelection(null);
+      return;
+    }
+    const range = { startDistanceM: segment.startDistanceM, endDistanceM: segment.endDistanceM };
+    changeSelection(range);
+    setMapFocusRange(range);
+  }
+
+  function resetMap() {
+    changeSelection(null);
+    setMapResetCount((count) => count + 1);
   }
 
   function toggleZoom() {
@@ -246,8 +271,11 @@ export function RaceViewer() {
       ...climbTabs,
       ...stopTabs,
     ];
-    // The selection stays pinned above the rows whichever tab is open.
-    return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;
+    // A dragged selection stays pinned above the rows whichever tab is open; a clicked row is just marked where it is.
+    if (!selectedSegment) return allTabs;
+    return allTabs.map((tab) =>
+      tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
+    );
   }, [analysis, loadedRace, units, selectedSegment, comparison]);
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
@@ -443,15 +471,19 @@ export function RaceViewer() {
             onCollapsedChange={setIsTableCollapsed}
             hoveredSegmentId={hoveredSegmentId}
             onHoverSegment={setHoveredSegmentId}
+            selection={selection}
+            onSelectSegment={toggleSegmentSelection}
           />
         }
         map={
           <RouteMap
             key={raceKey(loadedRace)}
             measuredTrack={analysis.measuredTrack}
+            onReset={resetMap}
+            resetCount={mapResetCount}
             highlightedSegment={highlightedSegment}
             hoveredDistanceM={hoveredDistanceM}
-            focusRange={zoomRange}
+            focusRange={mapFocusRange ?? zoomRange}
           />
         }
         chart={
