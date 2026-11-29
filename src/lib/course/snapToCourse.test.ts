@@ -7,7 +7,7 @@ import { trackAlong, type RoutePoint } from "@/lib/compare/testRoutes";
 import { haversineM } from "@/lib/geo";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
-import { parseCourseGpx, type CourseRoute } from "./parseCourseGpx";
+import { parseCourseGpx, stretchCourse, type CourseRoute } from "./parseCourseGpx";
 import { snapToCourse, type SnapResult } from "./snapToCourse";
 
 const SEC_PER_KM = 240;
@@ -132,7 +132,7 @@ describe.skipIf(!haveFixtures)("snapping the Victoria halves onto the course fil
     return parseTrackFile(fileName, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer).track;
   };
   const course = haveFixtures
-    ? parseCourseGpx(readFileSync(RVM_HALF_COURSE, "utf8"), { fallbackName: "course", officialDistanceM: OFFICIAL_HALF_M })
+    ? stretchCourse(parseCourseGpx(readFileSync(RVM_HALF_COURSE, "utf8"), "course"), OFFICIAL_HALF_M)
     : COURSE;
 
   for (const raceName of RACES) {

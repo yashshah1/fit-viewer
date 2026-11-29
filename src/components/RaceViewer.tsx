@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { analyzeRace, detectRaceType, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { Segment } from "@/lib/analysis/segment";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { stopSegments } from "@/lib/analysis/stops";
@@ -20,6 +20,9 @@ import { buildComparison, differentCourseMessage, type Comparison } from "@/lib/
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
+import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
+import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
+import { snapToCourse } from "@/lib/course/snapToCourse";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
@@ -29,6 +32,7 @@ import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
+import { CourseNotice } from "./CourseNotice";
 import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
 import { StartScreen } from "./StartScreen";
@@ -143,6 +147,11 @@ export function RaceViewer() {
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
   const [loadingComparisonId, setLoadingComparisonId] = useState<number | null>(null);
+  /** A course line picked for this race, as drawn; `course` below stretches it to the race type's distance. */
+  const [loadedCourse, setLoadedCourse] = useState<CourseRoute | null>(null);
+  /** Why the last course picked couldn't be used: unreadable, or not this run's course. */
+  const [courseProblem, setCourseProblem] = useState<string | null>(null);
+  const [isCourseNoticeDismissed, setIsCourseNoticeDismissed] = useState(false);
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
@@ -187,6 +196,12 @@ export function RaceViewer() {
     setMapResetCount((count) => count + 1);
   }
 
+  function changeDistanceMode(mode: DistanceMode) {
+    // Each mode measures distance differently, so a selection made in another would point elsewhere.
+    setDistanceMode(mode);
+    changeSelection(null);
+  }
+
   function toggleZoom() {
     setZoomRange(zoomRange ? null : selection);
   }
@@ -203,9 +218,19 @@ export function RaceViewer() {
     ...Object.fromEntries(PANEL_LABELS.map(({ key }, index) => [String(index + 1), () => togglePanel(key)])),
   });
 
+  const course = useMemo(
+    () => loadedCourse && stretchCourse(loadedCourse, raceType === "trail" ? undefined : OFFICIAL_DISTANCE_M[raceType]),
+    [loadedCourse, raceType],
+  );
+  const courseTrack = useMemo(() => {
+    if (!loadedRace || !course) return null;
+    const snapped = snapToCourse(loadedRace.track, course);
+    return "track" in snapped ? snapped.track : null;
+  }, [loadedRace, course]);
+  const isCourseMode = distanceMode === "course" && courseTrack != null;
   const analysis = useMemo(
-    () => loadedRace && analyzeRace(loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
-    [loadedRace, raceType, distanceMode, units],
+    () => loadedRace && analyzeRace(isCourseMode ? courseTrack : loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
+    [loadedRace, isCourseMode, courseTrack, raceType, distanceMode, units],
   );
   const samples = useMemo(() => {
     if (!analysis) return null;
@@ -327,6 +352,24 @@ export function RaceViewer() {
     restoreComparison(activityId);
   }, [loadedRace]);
 
+  /** A course that doesn't fit this run would give meaningless splits, so it's refused with the reason. */
+  async function handleCourseFile(file: File) {
+    if (!loadedRace) return;
+    try {
+      const pickedCourse = parseCourseGpx(await file.text(), raceNameFromFile(file.name));
+      const snapped = snapToCourse(loadedRace.track, pickedCourse);
+      if ("problem" in snapped) {
+        setCourseProblem(courseProblemMessage(snapped.problem, pickedCourse.name));
+        return;
+      }
+      setLoadedCourse(pickedCourse);
+      setCourseProblem(null);
+      changeDistanceMode("course");
+    } catch (error) {
+      setCourseProblem(error instanceof TrackParseError ? error.message : "Could not read this file.");
+    }
+  }
+
   function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
     hasReadViewFromUrl.current = true;
@@ -335,7 +378,12 @@ export function RaceViewer() {
     setComparisonRace(null);
     setComparisonError(null);
     setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
-    if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
+    // A course belongs to the race it was picked for.
+    setLoadedCourse(null);
+    setCourseProblem(null);
+    setIsCourseNoticeDismissed(false);
+    const nextDistanceMode = savedView.distanceMode ?? distanceMode;
+    setDistanceMode(nextDistanceMode === "course" ? "watch" : nextDistanceMode);
     setSelection(savedView.selection ?? null);
     setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
     setLoadError(null);
@@ -390,6 +438,7 @@ export function RaceViewer() {
     );
   }
 
+  const watchDistanceM = loadedRace.track[loadedRace.track.length - 1].distanceM;
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -419,17 +468,29 @@ export function RaceViewer() {
           raceType={raceType}
           onRaceTypeChange={setRaceType}
           distanceMode={distanceMode}
-          onDistanceModeChange={(mode) => {
-            // Official mode rescales distances, so a selection made in the other mode would point elsewhere.
-            setDistanceMode(mode);
-            changeSelection(null);
-          }}
+          onDistanceModeChange={changeDistanceMode}
           units={units}
           onUnitsChange={setUnits}
-          watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
+          watchDistanceM={watchDistanceM}
+          course={course && courseTrack ? { name: course.name, distanceM: course.points[course.points.length - 1].distanceM } : null}
+          onCourseFile={handleCourseFile}
         />
         {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
       </div>
+      <CourseNotice
+        units={units}
+        distanceError={watchDistanceError(raceType, watchDistanceM)}
+        courseName={courseTrack && course ? course.name : null}
+        isCourseMode={isCourseMode}
+        problem={courseProblem}
+        isDismissed={isCourseNoticeDismissed}
+        onCourseFile={handleCourseFile}
+        onUseWatchDistance={() => changeDistanceMode("watch")}
+        onDismiss={() => {
+          setIsCourseNoticeDismissed(true);
+          setCourseProblem(null);
+        }}
+      />
       <ComparisonPicker
         totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
         onFile={handleComparisonFile}

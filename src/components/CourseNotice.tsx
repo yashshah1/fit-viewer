@@ -1,0 +1,92 @@
+"use client";
+
+import type { DistanceError } from "@/lib/course/courseSuggestion";
+import { formatDistance, type Units } from "@/lib/units";
+import { FileInputLabel } from "./FileInputLabel";
+
+type Props = {
+  units: Units;
+  /** Why the watch's distance can't be trusted, or null when it's close enough not to ask. */
+  distanceError: DistanceError | null;
+  courseName: string | null;
+  isCourseMode: boolean;
+  /** Why the last course picked couldn't be used. */
+  problem: string | null;
+  isDismissed: boolean;
+  onCourseFile: (file: File) => void;
+  onUseWatchDistance: () => void;
+  onDismiss: () => void;
+};
+
+const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 py-1 pl-3 text-sm";
+const QUIET_TEXT = "text-zinc-600 dark:text-zinc-400";
+const LINK = "underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100";
+
+/** Suggests correcting the watch's GPS distance with a course line, and confirms once it has. */
+export function CourseNotice(props: Props) {
+  const { units, distanceError, courseName, isCourseMode, problem, isDismissed, onCourseFile, onUseWatchDistance, onDismiss } = props;
+
+  if (problem) {
+    return (
+      <div role="alert" className={`${ROW} border-red-400 dark:border-red-500`}>
+        <p className="text-red-700 dark:text-red-400">{problem}</p>
+        <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
+          Upload another course GPX…
+        </FileInputLabel>
+        <DismissButton onDismiss={onDismiss} />
+      </div>
+    );
+  }
+
+  if (courseName && isCourseMode) {
+    return (
+      <div className={`${ROW} border-zinc-300 dark:border-zinc-700`}>
+        <p className={QUIET_TEXT}>
+          Distances follow <span className="font-medium text-zinc-900 dark:text-zinc-100">{courseName}</span>.
+        </p>
+        <button type="button" onClick={onUseWatchDistance} className={`${QUIET_TEXT} ${LINK}`}>
+          Use watch distance
+        </button>
+      </div>
+    );
+  }
+
+  if (courseName || !distanceError || isDismissed) return null;
+
+  const { watchDistanceM, officialDistanceM } = distanceError;
+  const gap = formatDistance(Math.abs(watchDistanceM - officialDistanceM), units);
+  const comparison = watchDistanceM > officialDistanceM ? "more" : "less";
+  return (
+    <div className={`${ROW} border-zinc-400 dark:border-zinc-500`}>
+      {/* The numbers show the problem before the sentence explains it. */}
+      <p className="flex items-baseline gap-2 tabular-nums">
+        <s className="text-zinc-500">
+          {formatDistance(watchDistanceM, units)} {units}
+        </s>
+        <span className="font-semibold">
+          {formatDistance(officialDistanceM, units)} {units}
+        </span>
+      </p>
+      <p className={`max-w-prose ${QUIET_TEXT}`}>
+        Your watch measured {gap} {units} {comparison} than the course. Snap your run to the course line for splits that match
+        the {units === "km" ? "km" : "mile"} markers.
+      </p>
+      <FileInputLabel
+        accept=".gpx"
+        onFile={onCourseFile}
+        className="rounded-md bg-zinc-900 px-3 py-1 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+      >
+        Upload a course GPX…
+      </FileInputLabel>
+      <DismissButton onDismiss={onDismiss} />
+    </div>
+  );
+}
+
+function DismissButton({ onDismiss }: { onDismiss: () => void }) {
+  return (
+    <button type="button" onClick={onDismiss} aria-label="Dismiss" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+      ✕
+    </button>
+  );
+}

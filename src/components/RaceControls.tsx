@@ -2,6 +2,7 @@
 
 import { OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import { formatDistance, type Units } from "@/lib/units";
+import { FileInputLabel } from "./FileInputLabel";
 
 type Props = {
   raceType: RaceType;
@@ -9,6 +10,9 @@ type Props = {
   distanceMode: DistanceMode;
   onDistanceModeChange: (distanceMode: DistanceMode) => void;
   watchDistanceM: number;
+  /** The course line loaded for this race, or null until one is picked. */
+  course: { name: string; distanceM: number } | null;
+  onCourseFile: (file: File) => void;
   units: Units;
   onUnitsChange: (units: Units) => void;
 };
@@ -27,17 +31,17 @@ export function RaceControls({
   distanceMode,
   onDistanceModeChange,
   watchDistanceM,
+  course,
+  onCourseFile,
   units,
   onUnitsChange,
 }: Props) {
-  // Trail races have no official distance to scale to.
-  const distanceOptions: { mode: DistanceMode; label: string; distanceM: number }[] =
-    raceType === "trail"
-      ? []
-      : [
-          { mode: "watch", label: "Watch", distanceM: watchDistanceM },
-          { mode: "official", label: "Official", distanceM: OFFICIAL_DISTANCE_M[raceType] },
-        ];
+  const distanceOptions: { mode: DistanceMode; label: string; distanceM: number; title?: string }[] = [
+    { mode: "watch", label: "Watch", distanceM: watchDistanceM },
+    // Trail races have no official distance to scale to.
+    ...(raceType === "trail" ? [] : [{ mode: "official" as const, label: "Official", distanceM: OFFICIAL_DISTANCE_M[raceType] }]),
+    ...(course ? [{ mode: "course" as const, label: "Course", distanceM: course.distanceM, title: course.name }] : []),
+  ];
 
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
@@ -56,25 +60,29 @@ export function RaceControls({
         </select>
       </label>
 
-      {distanceOptions.length > 0 && (
-        <div className="flex items-center gap-2">
-          <span className="text-zinc-500">Distance</span>
-          <div role="radiogroup" className="flex rounded-md border border-zinc-300 p-0.5 dark:border-zinc-700">
-            {distanceOptions.map(({ mode, label, distanceM }) => (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={distanceMode === mode}
-                onClick={() => onDistanceModeChange(mode)}
-                className={optionClassName(distanceMode === mode)}
-              >
-                {label} · {formatDistance(distanceM, units)} {units}
-              </button>
-            ))}
-          </div>
+      <div className="flex items-center gap-2">
+        <span className="text-zinc-500">Distance</span>
+        <div role="radiogroup" className="flex rounded-md border border-zinc-300 p-0.5 dark:border-zinc-700">
+          {distanceOptions.map(({ mode, label, distanceM, title }) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={distanceMode === mode}
+              title={title}
+              onClick={() => onDistanceModeChange(mode)}
+              className={optionClassName(distanceMode === mode)}
+            >
+              {label} · {formatDistance(distanceM, units)} {units}
+            </button>
+          ))}
+          {!course && (
+            <FileInputLabel accept=".gpx" onFile={onCourseFile} className={optionClassName(false)}>
+              Course…
+            </FileInputLabel>
+          )}
         </div>
-      )}
+      </div>
 
       <div className="flex items-center gap-2">
         <span className="text-zinc-500">Units</span>

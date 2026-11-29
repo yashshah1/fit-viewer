@@ -18,9 +18,7 @@ export type CourseRoute = {
   points: TrackPoint[];
 };
 
-type CourseOptions = { fallbackName: string; officialDistanceM?: number };
-
-export function parseCourseGpx(gpxText: string, { fallbackName, officialDistanceM }: CourseOptions): CourseRoute {
+export function parseCourseGpx(gpxText: string, fallbackName: string): CourseRoute {
   const doc = readGpxDocument(gpxText);
   const positions = withoutRepeats(gpxPointElements(doc).flatMap((point) => pointPosition(point) ?? []));
   if (positions.length < 2) throw new TrackParseError("This GPX has no course line to follow.");
@@ -30,7 +28,15 @@ export function parseCourseGpx(gpxText: string, { fallbackName, officialDistance
     if (index > 0) distanceM += haversineM(positions[index - 1], position);
     return { elapsedSec: 0, distanceM, lat: position.lat, lon: position.lon };
   });
-  return { name: gpxName(doc) ?? fallbackName, points: stretchToOfficial(points, officialDistanceM) };
+  return { name: gpxName(doc) ?? fallbackName, points };
+}
+
+/** The course measured to finish exactly on the official distance, when it's close enough that the gap is drawing error. */
+export function stretchCourse(course: CourseRoute, officialDistanceM: number | undefined): CourseRoute {
+  const lengthM = course.points[course.points.length - 1].distanceM;
+  if (officialDistanceM == null || Math.abs(lengthM / officialDistanceM - 1) > MAX_STRETCH_SHARE) return course;
+  const scale = officialDistanceM / lengthM;
+  return { ...course, points: course.points.map((point) => ({ ...point, distanceM: point.distanceM * scale })) };
 }
 
 /** Route tools often repeat a point where two segments join, which would put two points at one distance. */
@@ -38,11 +44,4 @@ function withoutRepeats(positions: Position[]): Position[] {
   return positions.filter(
     (position, index) => index === 0 || position.lat !== positions[index - 1].lat || position.lon !== positions[index - 1].lon,
   );
-}
-
-function stretchToOfficial(points: TrackPoint[], officialDistanceM: number | undefined): TrackPoint[] {
-  const lengthM = points[points.length - 1].distanceM;
-  if (officialDistanceM == null || Math.abs(lengthM / officialDistanceM - 1) > MAX_STRETCH_SHARE) return points;
-  const scale = officialDistanceM / lengthM;
-  return points.map((point) => ({ ...point, distanceM: point.distanceM * scale }));
 }

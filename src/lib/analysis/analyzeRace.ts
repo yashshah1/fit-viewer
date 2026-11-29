@@ -13,7 +13,8 @@ import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
 export type RaceType = RoadRaceType | "trail";
-export type DistanceMode = "watch" | "official";
+/** `course` measures along a course line the race was snapped onto; the caller passes the snapped track. */
+export type DistanceMode = "watch" | "official" | "course";
 
 export const OFFICIAL_DISTANCE_M: Record<RoadRaceType, number> = {
   "5k": 5000,

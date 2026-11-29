@@ -1,6 +1,7 @@
 "use client";
 
 import { formatDuration } from "@/lib/format";
+import { FileInputLabel } from "./FileInputLabel";
 
 /** Each race's finish time under its short label, usually its year. */
 export type ComparisonTotals = { referenceLabel: string; referenceSec: number; label: string; otherSec: number };
@@ -23,19 +24,9 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
             Compare with a Strava activity…
           </button>
         )}
-        <label className="cursor-pointer underline underline-offset-2">
+        <FileInputLabel accept=".fit,.gpx" onFile={onFile} className="underline underline-offset-2">
           {onCompareStrava ? "Compare with a file…" : "Compare with another race…"}
-          <input
-            type="file"
-            accept=".fit,.gpx"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) onFile(file);
-              event.target.value = "";
-            }}
-          />
-        </label>
+        </FileInputLabel>
         <button type="button" onClick={onStartGhost} className="underline underline-offset-2">
           Race a ghost…
         </button>
