@@ -1,3 +1,4 @@
+import { positionAtDistance } from "@/lib/analysis/interpolate";
 import { haversineM, type Position } from "@/lib/geo";
 import { TrackParseError } from "@/lib/parse/buildTrack";
 import { gpxName, gpxPointElements, pointPosition, readGpxDocument } from "@/lib/parse/gpxDocument";
@@ -39,6 +40,13 @@ export function stretchCourse(course: CourseRoute, officialDistanceM: number | u
   if (officialDistanceM == null || Math.abs(lengthM / officialDistanceM - 1) > MAX_STRETCH_SHARE) return course;
   const scale = officialDistanceM / lengthM;
   return { ...course, points: course.points.map((point) => ({ ...point, distanceM: point.distanceM * scale })) };
+}
+
+/** The course up to `endM` along it, ending exactly there. */
+export function cutCourseAt(course: CourseRoute, endM: number): CourseRoute {
+  const [lat, lon] = positionAtDistance(course.points, endM) ?? [undefined, undefined];
+  const kept = course.points.filter((point) => point.distanceM < endM);
+  return { ...course, points: [...kept, { elapsedSec: 0, distanceM: endM, lat, lon }] };
 }
 
 /** Route tools often repeat a point where two segments join, which would put two points at one distance. */

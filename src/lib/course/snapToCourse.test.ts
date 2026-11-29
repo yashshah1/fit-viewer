@@ -8,7 +8,7 @@ import { haversineM } from "@/lib/geo";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "./parseCourseGpx";
-import { snapToCourse, type SnapResult } from "./snapToCourse";
+import { courseEndingWhereRunStopped, snapToCourse, type SnapResult } from "./snapToCourse";
 
 const SEC_PER_KM = 240;
 const METRES_PER_DEGREE_LAT = 111_195;
@@ -105,6 +105,20 @@ describe("snapToCourse", () => {
 
     expect(track.slice(0, corral.length - 20).every((point) => point.distanceM === 0)).toBe(true);
     expect(kmSplitsSec(track)[1]).toBeCloseTo(SEC_PER_KM, 0);
+  });
+
+  it("says how much course was left when the watch stopped short of the finish", () => {
+    const stoppedEarly = trackAlong([...ROUTE.slice(0, 3), { x: 2400, y: 1000 }]);
+    const result = snapToCourse(stoppedEarly, COURSE);
+    expect("track" in result && result.shortOfFinishM).toBeCloseTo(400, 0);
+    expect("track" in result && snapToCourse(trackAlong(ROUTE), COURSE)).toMatchObject({ shortOfFinishM: 0 });
+  });
+
+  it("can end the course where the watch stopped, for a finish that has moved", () => {
+    const stoppedEarly = trackAlong([...ROUTE.slice(0, 3), { x: 2400, y: 1000 }]);
+    const course = courseEndingWhereRunStopped(stoppedEarly, COURSE);
+    expect(course.points[course.points.length - 1].distanceM).toBeCloseTo(4600, 0);
+    expect(snapToCourse(stoppedEarly, course)).toMatchObject({ shortOfFinishM: 0 });
   });
 
   it("refuses a run that starts somewhere else", () => {

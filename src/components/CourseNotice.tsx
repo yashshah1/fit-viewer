@@ -12,6 +12,9 @@ type Props = {
   /** A library course this race looks like it ran, offered by name. */
   libraryCourseName: string | null;
   isCourseMode: boolean;
+  /** Course left when the watch stopped; more than zero means the finish may have moved since the course was drawn. */
+  shortOfFinishM: number;
+  onFinishWhereRunStopped: () => void;
   /** Why the last course picked couldn't be used. */
   problem: string | null;
   isDismissed: boolean;
@@ -29,8 +32,8 @@ const PRIMARY_BUTTON =
 
 /** Suggests correcting the watch's GPS distance with a course line, and confirms once it has. */
 export function CourseNotice(props: Props) {
-  const { units, distanceError, courseName, libraryCourseName, isCourseMode, problem, isDismissed, onDismiss } = props;
-  const { onCourseFile, onUseLibraryCourse, onUseWatchDistance } = props;
+  const { units, distanceError, courseName, libraryCourseName, isCourseMode, shortOfFinishM, problem, isDismissed, onDismiss } = props;
+  const { onCourseFile, onUseLibraryCourse, onUseWatchDistance, onFinishWhereRunStopped } = props;
 
   if (problem) {
     return (
@@ -47,9 +50,16 @@ export function CourseNotice(props: Props) {
   if (courseName && isCourseMode) {
     return (
       <div className={`${ROW} border-zinc-300 dark:border-zinc-700`}>
-        <p className={QUIET_TEXT}>
+        <p className={`max-w-prose ${QUIET_TEXT}`}>
           Distances follow <span className="font-medium text-zinc-900 dark:text-zinc-100">{courseName}</span>.
+          {shortOfFinishM > 0 &&
+            ` Your run ends ${formatDistance(shortOfFinishM, units)} ${units} before this course's finish. The course may have changed since it was drawn.`}
         </p>
+        {shortOfFinishM > 0 && (
+          <button type="button" onClick={onFinishWhereRunStopped} className={`${QUIET_TEXT} ${LINK}`}>
+            Finish where my watch stopped
+          </button>
+        )}
         <button type="button" onClick={onUseWatchDistance} className={`${QUIET_TEXT} ${LINK}`}>
           Use watch distance
         </button>

@@ -23,7 +23,7 @@ import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
-import { snapToCourse } from "@/lib/course/snapToCourse";
+import { courseEndingWhereRunStopped, snapToCourse } from "@/lib/course/snapToCourse";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
@@ -246,11 +246,12 @@ export function RaceViewer() {
     () => loadedCourse && stretchCourse(loadedCourse, raceType === "trail" ? undefined : OFFICIAL_DISTANCE_M[raceType]),
     [loadedCourse, raceType],
   );
-  const courseTrack = useMemo(() => {
+  const courseSnap = useMemo(() => {
     if (!loadedRace || !course) return null;
     const snapped = snapToCourse(loadedRace.track, course);
-    return "track" in snapped ? snapped.track : null;
+    return "track" in snapped ? snapped : null;
   }, [loadedRace, course]);
+  const courseTrack = courseSnap?.track ?? null;
   const isCourseMode = distanceMode === "course" && courseTrack != null;
   const libraryMatch = useMemo(() => loadedRace && matchLibraryCourse(loadedRace.track, libraryCourses), [loadedRace, libraryCourses]);
 
@@ -430,6 +431,13 @@ export function RaceViewer() {
     restoreCourse(libraryCourses.find((listing) => listing.id === courseId));
   }, [loadedRace, libraryCourses]);
 
+  function finishCourseWhereRunStopped() {
+    if (!loadedRace || !loadedCourse) return;
+    // A cut course isn't the library's any more, so a reload can't fetch it again.
+    setLoadedCourse({ ...courseEndingWhereRunStopped(loadedRace.track, loadedCourse), libraryId: undefined });
+    changeSelection(null);
+  }
+
   function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
     hasReadViewFromUrl.current = true;
@@ -548,6 +556,8 @@ export function RaceViewer() {
         courseName={courseTrack && course ? course.name : null}
         libraryCourseName={libraryMatch?.name ?? null}
         isCourseMode={isCourseMode}
+        shortOfFinishM={courseSnap?.shortOfFinishM ?? 0}
+        onFinishWhereRunStopped={finishCourseWhereRunStopped}
         problem={courseProblem}
         isDismissed={isCourseNoticeDismissed}
         onCourseFile={handleCourseFile}
