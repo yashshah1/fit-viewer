@@ -10,7 +10,7 @@ describe("view state in the URL hash", () => {
       isZoomed: true,
     };
     expect(encodeViewState(state)).toBe("type=half&mode=official&sel=12750-18050&zoom=1");
-    expect(decodeViewState(`#${encodeViewState(state)}`)).toEqual(state);
+    expect(decodeViewState(`#${encodeViewState(state)}`)).toEqual({ ...state, courseId: undefined });
   });
 
   it("ignores malformed or unknown values", () => {
@@ -19,6 +19,17 @@ describe("view state in the URL hash", () => {
       distanceMode: undefined,
       selection: undefined,
       isZoomed: false,
+      courseId: undefined,
     });
+  });
+
+  it("round-trips the library course a race is measured along", () => {
+    const state = { distanceMode: "course" as const, courseId: "boston" };
+    expect(encodeViewState(state)).toBe("mode=course&course=boston");
+    expect(decodeViewState(`#${encodeViewState(state)}`)).toMatchObject(state);
+  });
+
+  it("ignores a course id that isn't one", () => {
+    expect(decodeViewState("#course=../secrets").courseId).toBeUndefined();
   });
 });

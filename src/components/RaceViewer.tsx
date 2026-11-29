@@ -178,17 +178,25 @@ export function RaceViewer() {
   const isLoadingStrava = stravaActivityId != null && settledStravaActivityId !== stravaActivityId;
   /** The URL hash describes the view of a race; only the first race loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
+  /** Set by a restored view until the library has loaded and the course can be fetched. */
+  const courseIdToRestore = useRef<string | null>(null);
 
   useEffect(() => {
     if (!loadedRace) return;
-    const hash = encodeViewState({ raceType, distanceMode, selection: selection ?? undefined, isZoomed: zoomRange != null });
+    const hash = encodeViewState({
+      raceType,
+      distanceMode,
+      selection: selection ?? undefined,
+      isZoomed: zoomRange != null,
+      courseId: distanceMode === "course" ? loadedCourse?.libraryId : undefined,
+    });
     // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
     const params = new URLSearchParams();
     if (loadedRace.stravaActivityId) params.set("strava", String(loadedRace.stravaActivityId));
     if (loadedRace.stravaActivityId && comparisonRace?.stravaActivityId) params.set("compare", String(comparisonRace.stravaActivityId));
     const query = params.size > 0 ? `?${params}` : "";
     window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
-  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange]);
+  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange, loadedCourse]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -379,35 +387,48 @@ export function RaceViewer() {
   }, [loadedRace]);
 
   async function handleCourseFile(file: File) {
-    applyCourseGpx(await file.text(), raceNameFromFile(file.name));
+    if (applyCourseGpx(await file.text(), raceNameFromFile(file.name))) changeDistanceMode("course");
   }
 
-  async function loadLibraryCourse(listing: LibraryCourseListing) {
+  async function loadLibraryCourse(listing: LibraryCourseListing): Promise<boolean> {
     const response = await fetch(listing.gpxUrl).catch(() => null);
     if (!response?.ok) {
       setCourseProblem(`Could not load the ${listing.name} course.`);
-      return;
+      return false;
     }
-    applyCourseGpx(await response.text(), listing.name);
+    return applyCourseGpx(await response.text(), listing.name, listing.id);
   }
 
   /** A course that doesn't fit this run would give meaningless splits, so it's refused with the reason. */
-  function applyCourseGpx(gpxText: string, fallbackName: string) {
-    if (!loadedRace) return;
+  function applyCourseGpx(gpxText: string, fallbackName: string, libraryId?: string): boolean {
+    if (!loadedRace) return false;
     try {
-      const pickedCourse = parseCourseGpx(gpxText, fallbackName);
+      const pickedCourse = { ...parseCourseGpx(gpxText, fallbackName), libraryId };
       const snapped = snapToCourse(loadedRace.track, pickedCourse);
       if ("problem" in snapped) {
         setCourseProblem(courseProblemMessage(snapped.problem, pickedCourse.name));
-        return;
+        return false;
       }
       setLoadedCourse(pickedCourse);
       setCourseProblem(null);
-      changeDistanceMode("course");
+      return true;
     } catch (error) {
       setCourseProblem(error instanceof TrackParseError ? error.message : "Could not read this file.");
+      return false;
     }
   }
+
+  // Course mode is already set from the URL, so the restored selection, measured along the course, stays.
+  const restoreCourse = useEffectEvent(async (listing: LibraryCourseListing | undefined) => {
+    if (!listing || !(await loadLibraryCourse(listing))) setDistanceMode("watch");
+  });
+
+  useEffect(() => {
+    const courseId = courseIdToRestore.current;
+    if (!loadedRace || courseId == null || libraryCourses.length === 0) return;
+    courseIdToRestore.current = null;
+    restoreCourse(libraryCourses.find((listing) => listing.id === courseId));
+  }, [loadedRace, libraryCourses]);
 
   function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
@@ -422,9 +443,14 @@ export function RaceViewer() {
     setCourseProblem(null);
     setIsCourseNoticeDismissed(false);
     const nextDistanceMode = savedView.distanceMode ?? distanceMode;
-    setDistanceMode(nextDistanceMode === "course" ? "watch" : nextDistanceMode);
-    setSelection(savedView.selection ?? null);
-    setZoomRange(savedView.isZoomed && savedView.selection ? savedView.selection : null);
+    courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
+    // Only a library course can be fetched again; an uploaded one went with the page, and a selection
+    // measured along it would point elsewhere on watch distance.
+    const isCourseLost = nextDistanceMode === "course" && !courseIdToRestore.current;
+    const restoredSelection = isCourseLost ? null : (savedView.selection ?? null);
+    setDistanceMode(isCourseLost ? "watch" : nextDistanceMode);
+    setSelection(restoredSelection);
+    setZoomRange(savedView.isZoomed && restoredSelection ? restoredSelection : null);
     setLoadError(null);
     setIsChooserOpen(false);
   }
@@ -525,7 +551,9 @@ export function RaceViewer() {
         problem={courseProblem}
         isDismissed={isCourseNoticeDismissed}
         onCourseFile={handleCourseFile}
-        onUseLibraryCourse={() => libraryMatch && loadLibraryCourse(libraryMatch)}
+        onUseLibraryCourse={async () => {
+          if (libraryMatch && (await loadLibraryCourse(libraryMatch))) changeDistanceMode("course");
+        }}
         onUseWatchDistance={() => changeDistanceMode("watch")}
         onDismiss={() => {
           setIsCourseNoticeDismissed(true);

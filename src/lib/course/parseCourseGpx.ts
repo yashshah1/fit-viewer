@@ -11,6 +11,8 @@ const MAX_STRETCH_SHARE = 0.03;
 
 export type CourseRoute = {
   name: string;
+  /** Set for a course from the library, which a reload can fetch again. */
+  libraryId?: string;
   /**
    * The course line with `distanceM` along it from the start, shaped as a track so the course-matching
    * helpers take it as their reference. Times are all zero.
