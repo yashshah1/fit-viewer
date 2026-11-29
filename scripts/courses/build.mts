@@ -1,5 +1,5 @@
 // Rebuilds public/courses/<id>.gpx from each pinned OSM source, verifies it, and regenerates
-// src/lib/courses/library.ts. Usage: npm run courses:build -- [course ids...]
+// src/lib/course/library.ts. Usage: npm run courses:build -- [course ids...]
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assembleRelation } from "./assembleRelation.mts";

@@ -20,6 +20,7 @@ import { buildComparison, differentCourseMessage, type Comparison, type Comparis
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
+import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
 import { snapToCourse } from "@/lib/course/snapToCourse";
@@ -166,6 +167,7 @@ export function RaceViewer() {
   /** Why the last course picked couldn't be used: unreadable, or not this run's course. */
   const [courseProblem, setCourseProblem] = useState<string | null>(null);
   const [isCourseNoticeDismissed, setIsCourseNoticeDismissed] = useState(false);
+  const [libraryCourses, setLibraryCourses] = useState<LibraryCourseListing[]>([]);
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
@@ -242,6 +244,15 @@ export function RaceViewer() {
     return "track" in snapped ? snapped.track : null;
   }, [loadedRace, course]);
   const isCourseMode = distanceMode === "course" && courseTrack != null;
+  const libraryMatch = useMemo(() => loadedRace && matchLibraryCourse(loadedRace.track, libraryCourses), [loadedRace, libraryCourses]);
+
+  useEffect(() => {
+    // The library only adds a suggestion, so a failed fetch just means none is offered.
+    fetch("/api/courses")
+      .then((response) => (response.ok ? response.json() : []))
+      .then(setLibraryCourses)
+      .catch(() => {});
+  }, []);
   const analysis = useMemo(
     () => loadedRace && analyzeRace(isCourseMode ? courseTrack : loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
     [loadedRace, isCourseMode, courseTrack, raceType, distanceMode, units],
@@ -367,11 +378,24 @@ export function RaceViewer() {
     restoreComparison(activityId);
   }, [loadedRace]);
 
-  /** A course that doesn't fit this run would give meaningless splits, so it's refused with the reason. */
   async function handleCourseFile(file: File) {
+    applyCourseGpx(await file.text(), raceNameFromFile(file.name));
+  }
+
+  async function loadLibraryCourse(listing: LibraryCourseListing) {
+    const response = await fetch(listing.gpxUrl).catch(() => null);
+    if (!response?.ok) {
+      setCourseProblem(`Could not load the ${listing.name} course.`);
+      return;
+    }
+    applyCourseGpx(await response.text(), listing.name);
+  }
+
+  /** A course that doesn't fit this run would give meaningless splits, so it's refused with the reason. */
+  function applyCourseGpx(gpxText: string, fallbackName: string) {
     if (!loadedRace) return;
     try {
-      const pickedCourse = parseCourseGpx(await file.text(), raceNameFromFile(file.name));
+      const pickedCourse = parseCourseGpx(gpxText, fallbackName);
       const snapped = snapToCourse(loadedRace.track, pickedCourse);
       if ("problem" in snapped) {
         setCourseProblem(courseProblemMessage(snapped.problem, pickedCourse.name));
@@ -496,10 +520,12 @@ export function RaceViewer() {
         units={units}
         distanceError={watchDistanceError(raceType, watchDistanceM)}
         courseName={courseTrack && course ? course.name : null}
+        libraryCourseName={libraryMatch?.name ?? null}
         isCourseMode={isCourseMode}
         problem={courseProblem}
         isDismissed={isCourseNoticeDismissed}
         onCourseFile={handleCourseFile}
+        onUseLibraryCourse={() => libraryMatch && loadLibraryCourse(libraryMatch)}
         onUseWatchDistance={() => changeDistanceMode("watch")}
         onDismiss={() => {
           setIsCourseNoticeDismissed(true);

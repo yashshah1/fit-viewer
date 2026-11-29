@@ -9,11 +9,14 @@ type Props = {
   /** Why the watch's distance can't be trusted, or null when it's close enough not to ask. */
   distanceError: DistanceError | null;
   courseName: string | null;
+  /** A library course this race looks like it ran, offered by name. */
+  libraryCourseName: string | null;
   isCourseMode: boolean;
   /** Why the last course picked couldn't be used. */
   problem: string | null;
   isDismissed: boolean;
   onCourseFile: (file: File) => void;
+  onUseLibraryCourse: () => void;
   onUseWatchDistance: () => void;
   onDismiss: () => void;
 };
@@ -21,10 +24,13 @@ type Props = {
 const ROW = "flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 py-1 pl-3 text-sm";
 const QUIET_TEXT = "text-zinc-600 dark:text-zinc-400";
 const LINK = "underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100";
+const PRIMARY_BUTTON =
+  "rounded-md bg-zinc-900 px-3 py-1 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
 
 /** Suggests correcting the watch's GPS distance with a course line, and confirms once it has. */
 export function CourseNotice(props: Props) {
-  const { units, distanceError, courseName, isCourseMode, problem, isDismissed, onCourseFile, onUseWatchDistance, onDismiss } = props;
+  const { units, distanceError, courseName, libraryCourseName, isCourseMode, problem, isDismissed, onDismiss } = props;
+  const { onCourseFile, onUseLibraryCourse, onUseWatchDistance } = props;
 
   if (problem) {
     return (
@@ -51,35 +57,55 @@ export function CourseNotice(props: Props) {
     );
   }
 
-  if (courseName || !distanceError || isDismissed) return null;
+  if (courseName || isDismissed || (!distanceError && !libraryCourseName)) return null;
 
-  const { watchDistanceM, officialDistanceM } = distanceError;
-  const gap = formatDistance(Math.abs(watchDistanceM - officialDistanceM), units);
-  const comparison = watchDistanceM > officialDistanceM ? "more" : "less";
+  const markers = `${units === "km" ? "km" : "mile"} markers`;
   return (
     <div className={`${ROW} border-zinc-400 dark:border-zinc-500`}>
-      {/* The numbers show the problem before the sentence explains it. */}
-      <p className="flex items-baseline gap-2 tabular-nums">
-        <s className="text-zinc-500">
-          {formatDistance(watchDistanceM, units)} {units}
-        </s>
-        <span className="font-semibold">
-          {formatDistance(officialDistanceM, units)} {units}
-        </span>
-      </p>
-      <p className={`max-w-prose ${QUIET_TEXT}`}>
-        Your watch measured {gap} {units} {comparison} than the course. Snap your run to the course line for splits that match
-        the {units === "km" ? "km" : "mile"} markers.
-      </p>
-      <FileInputLabel
-        accept=".gpx"
-        onFile={onCourseFile}
-        className="rounded-md bg-zinc-900 px-3 py-1 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-      >
-        Upload a course GPX…
-      </FileInputLabel>
+      {distanceError ? (
+        <>
+          <DistanceCorrection distanceError={distanceError} units={units} />
+          <p className={`max-w-prose ${QUIET_TEXT}`}>
+            Your watch measured {formatDistance(Math.abs(distanceError.watchDistanceM - distanceError.officialDistanceM), units)}{" "}
+            {units} {distanceError.watchDistanceM > distanceError.officialDistanceM ? "more" : "less"} than the course. Snap your run
+            to the course line for splits that match the {markers}.
+          </p>
+        </>
+      ) : (
+        <p className={`max-w-prose ${QUIET_TEXT}`}>
+          This looks like the {libraryCourseName}. Snapping to its course lines splits up with the {markers}.
+        </p>
+      )}
+      {libraryCourseName ? (
+        <>
+          <button type="button" onClick={onUseLibraryCourse} className={PRIMARY_BUTTON}>
+            Snap to {libraryCourseName} course
+          </button>
+          <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
+            Upload a course GPX…
+          </FileInputLabel>
+        </>
+      ) : (
+        <FileInputLabel accept=".gpx" onFile={onCourseFile} className={PRIMARY_BUTTON}>
+          Upload a course GPX…
+        </FileInputLabel>
+      )}
       <DismissButton onDismiss={onDismiss} />
     </div>
+  );
+}
+
+/** The numbers show the problem before the sentence explains it. */
+function DistanceCorrection({ distanceError, units }: { distanceError: DistanceError; units: Units }) {
+  return (
+    <p className="flex items-baseline gap-2 tabular-nums">
+      <s className="text-zinc-500">
+        {formatDistance(distanceError.watchDistanceM, units)} {units}
+      </s>
+      <span className="font-semibold">
+        {formatDistance(distanceError.officialDistanceM, units)} {units}
+      </span>
+    </p>
   );
 }
 

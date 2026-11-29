@@ -10,7 +10,7 @@ import { fetchHighwayWays } from "./overpass.mts";
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 export const COURSES_DIR = join(REPO_ROOT, "public", "courses");
-const LIBRARY_PATH = join(REPO_ROOT, "src", "lib", "courses", "library.ts");
+const LIBRARY_PATH = join(REPO_ROOT, "src", "lib", "course", "library.ts");
 const OFFICIAL_DISTANCE_M = 42_195;
 /** Roughly 300 m, so roads just outside the course's extremes are still candidates. */
 const BBOX_MARGIN_DEGREES = 0.003;

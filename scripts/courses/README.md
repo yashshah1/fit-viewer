@@ -1,6 +1,6 @@
 # Course library scripts
 
-These scripts build the ideal course lines in `public/courses/<id>.gpx` that runners' recordings get snapped onto, and generate `src/lib/courses/library.ts` from the ones that pass. They run on Node 24's built-in TypeScript support and add no dependencies.
+These scripts build the ideal course lines in `public/courses/<id>.gpx` that runners' recordings get snapped onto, and generate `src/lib/course/library.ts` from the ones that pass. They run on Node 24's built-in TypeScript support and add no dependencies.
 
 ```sh
 npm run courses:build             # rebuild every course with a pinned source, verify, write library.ts
