@@ -104,7 +104,7 @@ describe("analyzeRace", () => {
     expect(trail.totalDistanceM).toBe(10000);
   });
 
-  it("adds a fastest half only for a full marathon", () => {
+  it("adds a fastest and slowest half only for a full marathon", () => {
     const half = analyzeRace(trackFromPace(21100, () => FIVE_MIN_KM), "half", "watch");
     const full = analyzeRace(trackFromPace(42200, () => FIVE_MIN_KM), "full", "watch");
 
@@ -120,7 +120,7 @@ describe("analyzeRace", () => {
       "firstHalf",
       "secondHalf",
     ]);
-    expect(full.segments.map((s) => s.id)).toContain("fastest-half");
+    expect(full.segments.map((s) => s.id)).toEqual(expect.arrayContaining(["fastest-half", "slowest-half"]));
   });
 
   it("scales distances to the official race distance without changing times", () => {

@@ -123,14 +123,12 @@ export function analyzeRace(
     };
   }
 
-  const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS].filter(
+  // A half-marathon window only says something new in a full; in a half it's the whole race.
+  const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS, ...(raceType === "full" ? [HALF_WINDOW] : [])].filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
   );
   const halves = splitHalves(measuredTrack);
-  const fastest = windowSegments(measuredTrack, "fastest", [
-    ...windows,
-    ...(raceType === "full" ? [HALF_WINDOW] : []),
-  ]);
+  const fastest = windowSegments(measuredTrack, "fastest", windows);
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
   const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
