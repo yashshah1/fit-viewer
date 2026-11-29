@@ -14,11 +14,11 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { buildComparison, differentCourseMessage } from "@/lib/compare/comparison";
+import { buildComparison, differentCourseMessage, type Comparison } from "@/lib/compare/comparison";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { ChartToolbar } from "./ChartToolbar";
-import { ComparisonPicker } from "./ComparisonPicker";
+import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
@@ -77,6 +77,12 @@ function stravaLoadError(error: unknown): LoadError {
 function parseActivityId(param: string | null): number | null {
   const activityId = Number(param);
   return param && Number.isSafeInteger(activityId) && activityId > 0 ? activityId : null;
+}
+
+/** The comparison's finish time follows from the gap at the finish, which is timed the same way as this race. */
+function comparisonTotals(comparison: Comparison, referenceSec: number): ComparisonTotals {
+  const behindAtFinishSec = comparison.delta[comparison.delta.length - 1].deltaSec;
+  return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec };
 }
 
 function raceStart(track: TrackPoint[]): Position | null {
@@ -360,8 +366,7 @@ export function RaceViewer() {
             watchDistanceM={loadedRace.track[loadedRace.track.length - 1].distanceM}
           />
           <ComparisonPicker
-            comparisonName={comparison?.name ?? null}
-            finalAheadSec={comparison?.delta.length ? comparison.delta[comparison.delta.length - 1].deltaSec : null}
+            totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
             onFile={handleComparisonFile}
             onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
             onStartGhost={() => {
