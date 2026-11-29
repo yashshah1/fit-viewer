@@ -5,9 +5,11 @@ export type SegmentGroup =
   | "splits"
   | "laps"
   | "selection"
-  | "climbs"
-  | "descents"
+  | "terrain"
   | "stops";
+
+/** "rolling" is the ground between climbs and descents: it can still rise and fall, just not enough to count. */
+export type TerrainKind = "climb" | "descent" | "rolling";
 
 export type Span = { startDistanceM: number; endDistanceM: number; startSec: number; endSec: number };
 
@@ -27,6 +29,8 @@ export type Segment = Span &
   id: string;
   label: string;
   group: SegmentGroup;
+  /** Set on the trail Terrain rows only. */
+  terrain?: TerrainKind;
   durationSec: number;
   paceSecPerKm: number;
 };

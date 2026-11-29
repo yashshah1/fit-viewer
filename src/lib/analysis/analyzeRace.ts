@@ -1,6 +1,6 @@
 import type { TimeSpan, TrackPoint } from "@/lib/track";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
-import { climbsAndDescents } from "./climbs";
+import { climbsAndDescents, rollingSections } from "./climbs";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
 import { gradeProfile, type GradeProfile } from "./gap";
@@ -55,6 +55,8 @@ export type RaceAnalysis = {
   /** Climbs, descents and stops are only found on trail races; empty otherwise. */
   climbs: Segment[];
   descents: Segment[];
+  /** Climbs, descents and the rolling ground between them, in course order. */
+  terrain: Segment[];
   stops: Segment[];
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
@@ -101,14 +103,19 @@ export function analyzeRace(
   const lapRows = withStats(lapSegments(measuredTrack, laps), measuredTrack, profile);
 
   if (raceType === "trail") {
-    const { climbs, descents } = climbsAndDescents(measuredTrack);
+    const found = climbsAndDescents(measuredTrack);
+    const climbs = withStats(found.climbs, measuredTrack, profile);
+    const descents = withStats(found.descents, measuredTrack, profile);
+    const hills = [...climbs, ...descents].sort((a, b) => a.startDistanceM - b.startDistanceM);
+    const rolling = withStats(rollingSections(measuredTrack, hills), measuredTrack, profile);
     return {
       ...totals,
       profile,
       splits,
       laps: lapRows,
-      climbs: withStats(climbs, measuredTrack, profile),
-      descents: withStats(descents, measuredTrack, profile),
+      climbs,
+      descents,
+      terrain: [...hills, ...rolling].sort((a, b) => a.startDistanceM - b.startDistanceM),
       // GAP of standing still means nothing, so stops get no grade profile.
       stops: withStats(stopSegments(measuredTrack, units), measuredTrack, null),
       segments: [],
@@ -127,7 +134,7 @@ export function analyzeRace(
   const slowest = windowSegments(measuredTrack, "slowest", windows);
 
   const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
-  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], stops: [], segments, halves };
+  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], terrain: [], stops: [], segments, halves };
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {

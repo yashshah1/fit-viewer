@@ -199,8 +199,7 @@ export function RaceViewer() {
       : [];
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
-    const climbs = [...analysis.climbs, ...analysis.descents];
-    const climbTabs: SegmentTab[] = climbs.length > 0 ? [{ id: "climbs", label: "Climbs", segments: climbs }] : [];
+    const climbTabs: SegmentTab[] = analysis.climbs.length + analysis.descents.length > 0 ? [{ id: "terrain", label: "Terrain", segments: analysis.terrain }] : [];
     const stopTabs: SegmentTab[] =
       analysis.stops.length > 0 ? [{ id: "stops", label: "Stops", segments: analysis.stops }] : [];
     const allTabs = [

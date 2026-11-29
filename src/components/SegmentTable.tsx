@@ -50,9 +50,14 @@ const statColumns = (units: Units): Column[] => [
     value: (s) => (s.ascentM == null ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
   },
   {
+    header: "Grade",
+    title: "Average grade: net climb or descent over the distance",
+    value: (s) => (isHill(s) ? formatGrade(s) : null),
+  },
+  {
     header: "m/h",
     title: "Vertical metres per hour: net climb (VAM) on climbs, net descent on descents",
-    value: (s) => (s.group === "climbs" || s.group === "descents" ? rounded(netVerticalMPerHour(s)) : null),
+    value: (s) => (isHill(s) ? rounded(netVerticalMPerHour(s)) : null),
   },
 ];
 
@@ -183,6 +188,14 @@ function signedDuration(seconds: number): string {
 
 function rounded(value: number | undefined): string | null {
   return value == null ? null : String(Math.round(value));
+}
+
+const isHill = (segment: Segment) => segment.terrain === "climb" || segment.terrain === "descent";
+
+function formatGrade(segment: Segment): string | null {
+  if (segment.ascentM == null || segment.descentM == null) return null;
+  const gradePercent = ((segment.ascentM - segment.descentM) / (segment.endDistanceM - segment.startDistanceM)) * 100;
+  return `${gradePercent >= 0 ? "+" : "−"}${Math.abs(gradePercent).toFixed(1)}%`;
 }
 
 function netVerticalMPerHour(segment: Segment): number | undefined {
