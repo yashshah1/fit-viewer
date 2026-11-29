@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import type { StopTimes } from "@/lib/compare/matchStops";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
 import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
@@ -12,6 +13,8 @@ export type SegmentTab = {
   label: string;
   segments: Segment[];
   footer?: ReactNode;
+  /** Each row's time in both races, when it can't be read off the course (stops). Keyed by segment id. */
+  comparisonTimes?: Map<string, StopTimes>;
 };
 
 type Props = {
@@ -23,6 +26,12 @@ type Props = {
   hoveredSegmentId: string | null;
   onHoverSegment: (segmentId: string | null) => void;
 };
+
+/**
+ * The row names stay in view while the stats scroll sideways. Rows carry an opaque background
+ * for the cell to inherit, so scrolled numbers don't show through it.
+ */
+const STICKY_CELL = "sticky left-0 z-10 bg-inherit pr-3 shadow-[inset_-1px_0_0_var(--chart-grid)]";
 
 type Column = {
   header: string;
@@ -43,12 +52,17 @@ const statColumns = (units: Units): Column[] => [
     value: (s) => (s.gapPaceSecPerKm == null ? null : formatDuration(paceInUnits(s.gapPaceSecPerKm, units))),
   },
   { header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
-  { header: "Power", title: "Average power, W", value: (s) => rounded(s.avgPowerW) },
-  { header: "Cad", title: "Average cadence while moving, steps per minute", value: (s) => rounded(s.avgCadenceSpm) },
+  // Standing still, power, cadence and climbing read near zero and say nothing.
+  { header: "Power", title: "Average power, W", value: (s) => (s.group === "stops" ? null : rounded(s.avgPowerW)) },
+  {
+    header: "Cad",
+    title: "Average cadence while moving, steps per minute",
+    value: (s) => (s.group === "stops" ? null : rounded(s.avgCadenceSpm)),
+  },
   {
     header: "Elev m",
     title: "Metres climbed and descended",
-    value: (s) => (s.ascentM == null ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
+    value: (s) => (s.ascentM == null || s.group === "stops" ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
   },
   {
     header: "Grade",
@@ -71,16 +85,27 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
   const { segments } = activeTab;
   const columns = statColumns(units).filter((column) => segments.some((segment) => column.value(segment) != null));
   const groups = [...new Set(segments.map((segment) => segment.group))];
-  const otherSecFor = (segment: Segment) =>
-    // A stop's time depends on when the runner stood still, not on the course.
-    !comparison || segment.group === "stops" ? null : comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM);
-  const barScaleSec = Math.max(0, ...segments.map((segment) => {
-    const otherSec = otherSecFor(segment);
-    return otherSec == null ? 0 : Math.abs(otherSec - segment.durationSec);
-  }));
+  // A stop's label already says where it was, and its start and end are the same spot.
+  const showsDistanceRange = segments.some((segment) => segment.group !== "stops");
+  const timesFor = (segment: Segment): StopTimes =>
+    activeTab.comparisonTimes?.get(segment.id) ?? {
+      referenceSec: segment.durationSec,
+      otherSec:
+        comparison && segment.group !== "stops"
+          ? comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM)
+          : null,
+    };
+  const barScaleSec = Math.max(
+    0,
+    ...segments.map((segment) => {
+      const { referenceSec, otherSec } = timesFor(segment);
+      return referenceSec == null || otherSec == null ? 0 : Math.abs(otherSec - referenceSec);
+    }),
+  );
 
   return (
-    <div>
+    // min-w-0 lets the table scroll inside its grid cell instead of widening the page.
+    <div className="min-w-0">
       <div className="mb-2 flex items-center gap-1 text-sm">
         <button
           type="button"
@@ -123,8 +148,8 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
         <div className="overflow-x-auto">
           <table className="w-full text-left tabular-nums">
             <thead className="text-xs uppercase tracking-wide text-zinc-500">
-              <tr>
-                <th className="py-2 font-medium">Split</th>
+              <tr className="bg-[var(--background)]">
+                <th className={`${STICKY_CELL} py-2 font-medium`}>Split</th>
                 {comparison ? (
                   <>
                     <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
@@ -141,7 +166,7 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                     {column.header}
                   </th>
                 ))}
-                <th className="py-2 pl-3 text-right font-medium">{units}</th>
+                {showsDistanceRange && <th className="py-2 pl-3 text-right font-medium">{units}</th>}
               </tr>
             </thead>
             {groups.map((group) => (
@@ -149,43 +174,45 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                 {segments
                   .filter((segment) => segment.group === group)
                   .map((segment) => {
-                    const otherSec = otherSecFor(segment);
+                    const { referenceSec, otherSec } = timesFor(segment);
                     return (
-                    <tr
-                      key={segment.id}
-                      tabIndex={0}
-                      onMouseEnter={() => onHoverSegment(segment.id)}
-                      onMouseLeave={() => onHoverSegment(null)}
-                      onFocus={() => onHoverSegment(segment.id)}
-                      onBlur={() => onHoverSegment(null)}
-                      className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
-                        hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-orange-950/40" : ""
-                      }`}
-                    >
-                      <td className="whitespace-nowrap py-2 pl-1 font-medium">{segment.label}</td>
-                      <td className="py-2 pl-3 text-right font-semibold">{formatDuration(segment.durationSec)}</td>
-                      {comparison && (
-                        <>
-                          <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
-                          <td className="whitespace-nowrap py-2 pl-4 text-xs">
-                            <ComparisonBar
-                              fasterBySec={otherSec == null ? null : otherSec - segment.durationSec}
-                              scaleSec={barScaleSec}
-                              referenceLabel={comparison.referenceLabel}
-                              label={comparison.label}
-                            />
+                      <tr
+                        key={segment.id}
+                        tabIndex={0}
+                        onMouseEnter={() => onHoverSegment(segment.id)}
+                        onMouseLeave={() => onHoverSegment(null)}
+                        onFocus={() => onHoverSegment(segment.id)}
+                        onBlur={() => onHoverSegment(null)}
+                        className={`cursor-default border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${
+                          hoveredSegmentId === segment.id ? "bg-orange-50 dark:bg-[#210e09]" : "bg-[var(--background)]"
+                        }`}
+                      >
+                        <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{segment.label}</td>
+                        <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>
+                        {comparison && (
+                          <>
+                            <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
+                            <td className="whitespace-nowrap py-2 pl-4 text-xs">
+                              <ComparisonBar
+                                fasterBySec={referenceSec == null || otherSec == null ? null : otherSec - referenceSec}
+                                scaleSec={barScaleSec}
+                                referenceLabel={comparison.referenceLabel}
+                                label={comparison.label}
+                              />
+                            </td>
+                          </>
+                        )}
+                        {columns.map((column) => (
+                          <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
+                            {column.value(segment) ?? "–"}
                           </td>
-                        </>
-                      )}
-                      {columns.map((column) => (
-                        <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
-                          {column.value(segment) ?? "–"}
-                        </td>
-                      ))}
-                      <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
-                        {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
-                      </td>
-                    </tr>
+                        ))}
+                        {showsDistanceRange && (
+                          <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right text-zinc-600 dark:text-zinc-400">
+                            {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
+                          </td>
+                        )}
+                      </tr>
                     );
                   })}
               </tbody>

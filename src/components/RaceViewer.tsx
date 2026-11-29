@@ -4,7 +4,9 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import type { Segment } from "@/lib/analysis/segment";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
+import { stopSegments } from "@/lib/analysis/stops";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type Units } from "@/lib/units";
@@ -15,6 +17,7 @@ import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { buildComparison, differentCourseMessage, type Comparison } from "@/lib/compare/comparison";
+import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { ChartToolbar } from "./ChartToolbar";
@@ -77,6 +80,16 @@ function stravaLoadError(error: unknown): LoadError {
 function parseActivityId(param: string | null): number | null {
   const activityId = Number(param);
   return param && Number.isSafeInteger(activityId) && activityId > 0 ? activityId : null;
+}
+
+/**
+ * A stop covers only a few metres, so timing the other race over the same metres says nothing.
+ * Instead each stop is paired with the other race's stop at the same place, usually the same aid station.
+ */
+function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units): SegmentTab {
+  if (!comparison) return { id: "stops", label: "Stops", segments: stops };
+  const { segments, times } = matchStops(stops, stopSegments(comparison.aligned, units));
+  return { id: "stops", label: "Stops", segments, comparisonTimes: times };
 }
 
 /** The comparison's finish time follows from the gap at the finish, which is timed the same way as this race. */
@@ -209,8 +222,7 @@ export function RaceViewer() {
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
     const climbTabs: SegmentTab[] = analysis.climbs.length + analysis.descents.length > 0 ? [{ id: "terrain", label: "Terrain", segments: analysis.terrain }] : [];
-    const stopTabs: SegmentTab[] =
-      analysis.stops.length > 0 ? [{ id: "stops", label: "Stops", segments: analysis.stops }] : [];
+    const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const allTabs = [
       ...highlights,
       { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
@@ -220,7 +232,7 @@ export function RaceViewer() {
     ];
     // The selection stays pinned above the rows whichever tab is open.
     return selectedSegment ? allTabs.map((tab) => ({ ...tab, segments: [selectedSegment, ...tab.segments] })) : allTabs;
-  }, [analysis, units, selectedSegment]);
+  }, [analysis, units, selectedSegment, comparison]);
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
 
