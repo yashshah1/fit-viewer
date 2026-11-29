@@ -3,6 +3,11 @@ import type { CourseFitProblem } from "./snapToCourse";
 
 /** Below this, the watch's error moves a split by a second or two, not worth asking about. */
 const NOTICEABLE_ERROR_SHARE = 0.01;
+/**
+ * GPS adds about 3% at worst, between the towers of a city centre. A bigger gap means the race type
+ * is wrong (a half shown as a marathon), which a course can't fix.
+ */
+const MAX_GPS_ERROR_SHARE = 0.1;
 
 export type DistanceError = { watchDistanceM: number; officialDistanceM: number };
 
@@ -11,7 +16,7 @@ export function watchDistanceError(raceType: RaceType, watchDistanceM: number): 
   if (raceType === "trail") return null;
   const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
   const errorShare = Math.abs(watchDistanceM / officialDistanceM - 1);
-  return errorShare > NOTICEABLE_ERROR_SHARE ? { watchDistanceM, officialDistanceM } : null;
+  return errorShare > NOTICEABLE_ERROR_SHARE && errorShare <= MAX_GPS_ERROR_SHARE ? { watchDistanceM, officialDistanceM } : null;
 }
 
 export function courseProblemMessage(problem: CourseFitProblem, courseName: string): string {

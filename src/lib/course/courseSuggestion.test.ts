@@ -14,6 +14,11 @@ describe("watchDistanceError", () => {
     expect(watchDistanceError("half", 21250)).toBeNull();
   });
 
+  it("leaves a race shown as the wrong type alone, since a course can't fix that", () => {
+    expect(watchDistanceError("full", 21130)).toBeNull();
+    expect(watchDistanceError("half", 42500)).toBeNull();
+  });
+
   it("has nothing to say about trail races, which have no official distance", () => {
     expect(watchDistanceError("trail", 52000)).toBeNull();
   });
