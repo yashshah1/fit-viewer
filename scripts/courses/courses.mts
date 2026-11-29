@@ -104,4 +104,31 @@ export const COURSE_SPECS: CourseSpec[] = [
     // about 50 m of where the official route line puts every marker, so the extra is spread evenly (Nov 2026).
     maxLengthM: 43_000,
   },
+  {
+    id: "victoria-half",
+    name: "Victoria Half Marathon",
+    city: "Victoria",
+    courseYear: 2022,
+    officialDistanceM: 21_097.5,
+    // Drawn in RideWithGPS; the user's 2023, 2025 and 2026 races all snap onto it with every sample matched.
+    routePlannerUrl: "https://ridewithgps.com/routes/39900609",
+    attribution: "Route drawn on RideWithGPS (route 39900609)",
+    // Where the user's 2026 half started moving and where the watch stopped, independent of the file.
+    start: { label: "Menzies St start, recorded 2026", lat: 48.419434, lon: -123.371722 },
+    finish: { label: "Belleville St finish, recorded 2026", lat: 48.420939, lon: -123.371546 },
+    turnarounds: [],
+  },
+  {
+    id: "victoria-marathon",
+    name: "Victoria Marathon",
+    city: "Victoria",
+    courseYear: 2022,
+    routePlannerUrl: "https://ridewithgps.com/routes/40898812",
+    attribution: "Route drawn on RideWithGPS (route 40898812)",
+    // The marathon shares the half's start and finish, so the same recorded points serve as landmarks.
+    start: { label: "Menzies St start, recorded 2026", lat: 48.419434, lon: -123.371722 },
+    finish: { label: "Belleville St finish, recorded 2026", lat: 48.420939, lon: -123.371546 },
+    // Confirmed by the user: the course U-turns on Beach Drive at about 24.9 km.
+    turnarounds: [{ label: "Beach Drive turnaround", lat: 48.449597, lon: -123.295288 }],
+  },
 ];

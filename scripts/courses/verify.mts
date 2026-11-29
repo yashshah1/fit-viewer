@@ -2,7 +2,7 @@
 // Usage: npm run courses:verify -- [course ids...] | --write-library
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { checkCourse, type CourseReport } from "./checks.mts";
+import { checkCourse, MARATHON_M, type CourseReport } from "./checks.mts";
 import { COURSE_SPECS, OSM_ATTRIBUTION, type CourseSpec } from "./courses.mts";
 import { boundingBox } from "./geometry.mts";
 import { parseGpx, type ParsedGpx } from "./gpx.mts";
@@ -11,7 +11,6 @@ import { fetchHighwayWays } from "./overpass.mts";
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 export const COURSES_DIR = join(REPO_ROOT, "public", "courses");
 const LIBRARY_PATH = join(REPO_ROOT, "src", "lib", "course", "library.ts");
-const OFFICIAL_DISTANCE_M = 42_195;
 /** Roughly 300 m, so roads just outside the course's extremes are still candidates. */
 const BBOX_MARGIN_DEGREES = 0.003;
 
@@ -89,7 +88,7 @@ function libraryEntry(spec: CourseSpec, gpx: ParsedGpx, report: CourseReport) {
     id: spec.id,
     name: spec.name,
     city: spec.city,
-    officialDistanceM: OFFICIAL_DISTANCE_M,
+    officialDistanceM: spec.officialDistanceM ?? MARATHON_M,
     courseYear: spec.courseYear,
     start: roundPosition(gpx.path[0]),
     finish: roundPosition(gpx.path[gpx.path.length - 1]),

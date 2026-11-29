@@ -25,6 +25,15 @@ export type CheckTargets = {
    * the whole line to 42.195 km.
    */
   maxLengthM?: number;
+  /** The certified race distance the length limits scale from; defaults to the marathon. */
+  officialDistanceM?: number;
+  /**
+   * Where a course drawn by hand in a route planner came from, for files not built from OSM. Its straight
+   * segments join points along the road rather than OSM's vertices, so check 2 (following single OSM ways)
+   * doesn't apply and check 1 looks for this link instead of an OSM credit. Check 5 still holds every
+   * sample within 15 m of a road.
+   */
+  routePlannerUrl?: string;
 };
 
 export type CheckResult = { label: string; passed: boolean; detail: string };
@@ -41,8 +50,13 @@ export type CourseReport = {
   passed: boolean;
 };
 
-const MIN_LENGTH_M = 42_150;
-const MAX_LENGTH_M = 42_850;
+export const MARATHON_M = 42_195;
+/** Road centrelines can't run shorter than the certified racing line; this allows for rounding at the ends. */
+const MAX_SHORT_SHARE = 0.0011;
+/** A route planner's straight segments shave corners, so its line can come in a little under the certified distance. */
+const MAX_SHORT_SHARE_ROUTE_PLANNER = 0.005;
+/** Centrelines run longer than the racing line through turns; beyond this, suspect a doubled or wrong road. */
+const MAX_LONG_SHARE = 0.0155;
 const LANDMARK_TOLERANCE_M = 150;
 /** Two ways meeting closer than this count as joined. */
 const MAX_JOIN_GAP_M = 5;
@@ -69,23 +83,27 @@ export function checkCourse(gpx: ParsedGpx, targets: CheckTargets, roads: OsmWay
   const offsets = samples.map((sample) => onRoadOffsetM(project(sample), roadIndex));
   const onRoadMaxM = Math.max(...offsets);
   const onRoadP99M = percentile(offsets, 0.99);
+  const officialDistanceM = targets.officialDistanceM ?? MARATHON_M;
+  const minLengthM = officialDistanceM * (1 - (targets.routePlannerUrl ? MAX_SHORT_SHARE_ROUTE_PLANNER : MAX_SHORT_SHARE));
+  const maxLengthM = targets.maxLengthM ?? officialDistanceM * (1 + MAX_LONG_SHARE);
   const reversals = findReversals(samples).filter(
     (reversal) => !targets.turnarounds.some((turn) => haversineM(turn, reversal.at) <= TURNAROUND_RADIUS_M),
   );
 
   const checks: CheckResult[] = [
-    provenanceCheck(gpx),
+    provenanceCheck(gpx, targets.routePlannerUrl),
     {
       label: "2 continuous",
-      passed: continuity.breaks.length === 0,
-      detail:
-        `max gap ${formatM(continuity.maxGapM)}, longest segment ${formatM(continuity.maxVertexSpacingM)}` +
-        continuity.breaks.slice(0, 3).map((problem) => `; ${problem}`).join(""),
+      passed: targets.routePlannerUrl != null || continuity.breaks.length === 0,
+      detail: targets.routePlannerUrl
+        ? `not applied to a route-planner line (longest segment ${formatM(continuity.maxVertexSpacingM)}); check 5 holds it to the road`
+        : `max gap ${formatM(continuity.maxGapM)}, longest segment ${formatM(continuity.maxVertexSpacingM)}` +
+          continuity.breaks.slice(0, 3).map((problem) => `; ${problem}`).join(""),
     },
     {
       label: "3 length",
-      passed: lengthM >= MIN_LENGTH_M && lengthM <= (targets.maxLengthM ?? MAX_LENGTH_M),
-      detail: `${(lengthM / 1000).toFixed(3)} km (allowed ${MIN_LENGTH_M / 1000}-${(targets.maxLengthM ?? MAX_LENGTH_M) / 1000})`,
+      passed: lengthM >= minLengthM && lengthM <= maxLengthM,
+      detail: `${(lengthM / 1000).toFixed(3)} km (allowed ${(minLengthM / 1000).toFixed(3)}-${(maxLengthM / 1000).toFixed(3)})`,
     },
     {
       label: "4 start/finish",
@@ -121,19 +139,21 @@ export function checkCourse(gpx: ParsedGpx, targets: CheckTargets, roads: OsmWay
 }
 
 /**
- * A GPX can't prove where its points came from, so this relies on the file declaring OSM as its
- * source; timestamps on track points are the mark of a raw recording.
+ * A GPX can't prove where its points came from, so this relies on the file declaring its source: OSM, or
+ * the route-planner link its course entry names. Timestamps on track points are the mark of a raw recording.
  */
-function provenanceCheck(gpx: ParsedGpx): CheckResult {
-  const declaresOsm = /OpenStreetMap/i.test(gpx.copyrightAuthor ?? "");
+function provenanceCheck(gpx: ParsedGpx, routePlannerUrl: string | undefined): CheckResult {
+  const declaresSource = routePlannerUrl ? gpx.sourceUrl === routePlannerUrl : /OpenStreetMap/i.test(gpx.copyrightAuthor ?? "");
   const problems = [
-    ...(declaresOsm ? [] : ["metadata doesn't credit OpenStreetMap as the geometry source"]),
+    ...(declaresSource
+      ? []
+      : [routePlannerUrl ? `metadata doesn't link to ${routePlannerUrl}` : "metadata doesn't credit OpenStreetMap as the geometry source"]),
     ...(gpx.hasTimestamps ? ["track points carry timestamps, so it looks like a recording"] : []),
   ];
   return {
-    label: "1 OSM geometry",
+    label: routePlannerUrl ? "1 declared source" : "1 OSM geometry",
     passed: problems.length === 0,
-    detail: problems.length === 0 ? (gpx.description || "declared OSM source") : problems.join("; "),
+    detail: problems.length === 0 ? (gpx.description || gpx.sourceUrl || "declared OSM source") : problems.join("; "),
   };
 }
 
