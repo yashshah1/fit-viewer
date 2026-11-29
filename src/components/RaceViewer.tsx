@@ -14,7 +14,7 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { buildComparison } from "@/lib/compare/comparison";
+import { buildComparison, differentCourseMessage } from "@/lib/compare/comparison";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker } from "./ComparisonPicker";
@@ -105,6 +105,8 @@ export function RaceViewer() {
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
+  /** Why the last race picked for comparison wasn't shown: unreadable, or not the same course. */
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
@@ -215,13 +217,23 @@ export function RaceViewer() {
   const highlightedSegment =
     tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? selectedSegment ?? null;
 
+  /** Comparing different courses gives a meaningless gap, so a mismatched race is refused. */
+  function showComparison(race: LoadedRace) {
+    const mismatch = loadedRace && differentCourseMessage(loadedRace.track, race.track, race.name);
+    if (mismatch) {
+      setComparisonError(mismatch);
+      return;
+    }
+    setComparisonRace(race);
+    setGhostPlan(null);
+    setComparisonError(null);
+  }
+
   async function handleComparisonFile(file: File) {
     try {
-      setComparisonRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
-      setGhostPlan(null);
-      setLoadError(null);
+      showComparison({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
     } catch (error) {
-      setLoadError({ message: error instanceof TrackParseError ? error.message : "Could not read this file." });
+      setComparisonError(error instanceof TrackParseError ? error.message : "Could not read this file.");
     }
   }
 
@@ -232,11 +244,12 @@ export function RaceViewer() {
       const { parsedRace, name } = await fetchStravaRace(activityId);
       // The same race in other years shares a name, so the year tells them apart in the legend.
       const year = new Date(parsedRace.startMs).getFullYear();
-      setComparisonRace({ ...parsedRace, name: `${name} (${year})`, stravaActivityId: activityId });
-      setGhostPlan(null);
-      setLoadError(null);
+      showComparison({ ...parsedRace, name: `${name} (${year})`, stravaActivityId: activityId });
     } catch (error) {
-      setLoadError(stravaLoadError(error));
+      const { message, needsReconnect } = stravaLoadError(error);
+      // Reconnecting needs the Connect button, which sits with the page's load errors.
+      if (needsReconnect) setLoadError({ message, needsReconnect });
+      else setComparisonError(message);
     } finally {
       setLoadingComparisonId(null);
     }
@@ -255,6 +268,9 @@ export function RaceViewer() {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
     hasReadViewFromUrl.current = true;
     setLoadedRace({ ...parsedRace, name, stravaActivityId });
+    // A comparison was checked against the previous race's course, which this one may not share.
+    setComparisonRace(null);
+    setComparisonError(null);
     setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
     if (savedView.distanceMode) setDistanceMode(savedView.distanceMode);
     setSelection(savedView.selection ?? null);
@@ -349,6 +365,7 @@ export function RaceViewer() {
             onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
             onStartGhost={() => {
               setComparisonRace(null);
+              setComparisonError(null);
               // Start from the actual time rounded down to the minute: a target just ahead of this run.
               setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
             }}
@@ -358,6 +375,11 @@ export function RaceViewer() {
             }}
           />
           {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
+          {comparisonError && (
+            <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+              {comparisonError}
+            </p>
+          )}
           {isCompareDialogOpen && (
             <StravaCompareDialog
               race={{

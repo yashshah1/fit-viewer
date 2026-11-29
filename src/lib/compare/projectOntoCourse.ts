@@ -40,16 +40,27 @@ export function projectOntoCourse(reference: TrackPoint[], other: TrackPoint[]):
 
 /** Whether two races ran the same route: nearby starts and nearly all of `b` on `a`'s route. */
 export function isSameCourse(a: TrackPoint[], b: TrackPoint[]): boolean {
+  return courseMismatch(a, b) == null;
+}
+
+export type CourseMismatch =
+  | { reason: "no-gps" }
+  | { reason: "different-start"; startGapM: number }
+  | { reason: "different-route"; onRouteShare: number };
+
+/** Why `b` didn't run `a`'s route, or null when it did. One-way: a shorter `b` along `a`'s route passes. */
+export function courseMismatch(a: TrackPoint[], b: TrackPoint[]): CourseMismatch | null {
   const startA = a.find(hasPosition);
   const startB = b.find(hasPosition);
-  if (!startA || !startB) return false;
+  if (!startA || !startB) return { reason: "no-gps" };
   const origin: LatLon = [startA.lat, startA.lon];
   const startGap = toPlanar([startB.lat, startB.lon], origin);
-  if (Math.hypot(startGap.x, startGap.y) > SAME_START_M) return false;
+  const startGapM = Math.hypot(startGap.x, startGap.y);
+  if (startGapM > SAME_START_M) return { reason: "different-start", startGapM };
 
   const matches = matchToCourse(buildCourse(a), b).filter((match) => match != null);
-  const onRoute = matches.filter((match) => match.offsetM <= SAME_ROUTE_M);
-  return onRoute.length >= SAME_ROUTE_SHARE * matches.length;
+  const onRouteShare = matches.filter((match) => match.offsetM <= SAME_ROUTE_M).length / Math.max(1, matches.length);
+  return onRouteShare >= SAME_ROUTE_SHARE ? null : { reason: "different-route", onRouteShare };
 }
 
 /** Every `stepM` from the reference start, plus the finish so the grid covers the whole course. */

@@ -2,7 +2,7 @@ import { timeAtDistance } from "@/lib/analysis/interpolate";
 import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import type { TrackPoint } from "@/lib/track";
 import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
-import { isSameCourse } from "./projectOntoCourse";
+import { courseMismatch, isSameCourse } from "./projectOntoCourse";
 
 const DELTA_STEP_M = 50;
 
@@ -36,6 +36,22 @@ export function buildComparison(
   const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
   return { name, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
+}
+
+/**
+ * Why two races can't be compared, or null when they ran the same course. Checked both ways, so a
+ * run that covers only part of the other's route (a DNF, or a 10k on a half's course) is refused too.
+ */
+export function differentCourseMessage(reference: TrackPoint[], other: TrackPoint[], otherName: string): string | null {
+  const mismatch = courseMismatch(reference, other) ?? courseMismatch(other, reference);
+  if (!mismatch) return null;
+  if (mismatch.reason === "no-gps") {
+    return `Can't compare with ${otherName}: one of the two has no GPS track, so there's no way to check it's the same course.`;
+  }
+  if (mismatch.reason === "different-start") {
+    return `${otherName} isn't the same race: it starts ${(mismatch.startGapM / 1000).toFixed(1)} km from this race's start.`;
+  }
+  return `${otherName} isn't the same race: only ${Math.round(mismatch.onRouteShare * 100)}% of the route overlaps.`;
 }
 
 /** The other race's time over a stretch of the reference axis, or null where it has no data. */
