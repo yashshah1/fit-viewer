@@ -26,7 +26,7 @@ import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
 import { HalvesSummary } from "./HalvesSummary";
-import { SegmentTable, type SegmentTab } from "./SegmentTable";
+import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
 import { Dialog } from "./Dialog";
@@ -45,6 +45,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 });
 
 const SMOOTHING_WINDOW_M = 100;
+const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate"];
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
@@ -226,7 +227,16 @@ export function RaceViewer() {
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
     const climbTabs: SegmentTab[] =
       analysis.climbs.length + analysis.descents.length > 0
-        ? [{ id: "terrain", label: "Terrain", segments: analysis.terrain, footer: loadedRace && <TerrainHrZones analysis={analysis} race={loadedRace} /> }]
+        ? [
+            {
+              id: "terrain",
+              label: "Terrain",
+              segments: analysis.terrain,
+              // Sections vary in length, so how long each one is and how steep come first.
+              columnOrder: TERRAIN_COLUMNS,
+              footer: loadedRace && <TerrainHrZones analysis={analysis} race={loadedRace} />,
+            },
+          ]
         : [];
     const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const allTabs = [

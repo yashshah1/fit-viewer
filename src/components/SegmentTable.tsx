@@ -13,6 +13,8 @@ export type SegmentTab = {
   label: string;
   segments: Segment[];
   footer?: ReactNode;
+  /** Overrides the usual column order. */
+  columnOrder?: ColumnKey[];
   /** Each row's time in both races, when it can't be read off the course (stops). Keyed by segment id. */
   comparisonTimes?: Map<string, StopTimes>;
 };
@@ -33,7 +35,13 @@ type Props = {
  */
 const STICKY_CELL = "sticky left-0 z-10 bg-inherit pr-3 shadow-[inset_-1px_0_0_var(--chart-grid)]";
 
+export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "elevation" | "grade" | "verticalRate";
+
+/** Every tab's columns unless it sets its own; distance only means something for uneven sections like Terrain. */
+const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate"];
+
 type Column = {
+  key: ColumnKey;
   header: string;
   title?: string;
   /** Null shows a dash; a column whose values are all null is hidden. */
@@ -42,34 +50,46 @@ type Column = {
 
 const statColumns = (units: Units): Column[] => [
   {
+    key: "distance",
+    header: `Dist ${units}`,
+    title: "Length of the section",
+    value: (s) => formatDistance(s.endDistanceM - s.startDistanceM, units, 1),
+  },
+  {
+    key: "pace",
     header: `Pace /${units}`,
     // A stop covers a few metres of drift, so its pace is meaningless.
     value: (s) => (s.group === "stops" ? null : formatDuration(paceInUnits(s.paceSecPerKm, units))),
   },
   {
+    key: "gap",
     header: `GAP /${units}`,
     title: "Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)",
     value: (s) => (s.gapPaceSecPerKm == null ? null : formatDuration(paceInUnits(s.gapPaceSecPerKm, units))),
   },
-  { header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
+  { key: "heartRate", header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
   // Standing still, power, cadence and climbing read near zero and say nothing.
-  { header: "Power", title: "Average power, W", value: (s) => (s.group === "stops" ? null : rounded(s.avgPowerW)) },
+  { key: "power", header: "Power", title: "Average power, W", value: (s) => (s.group === "stops" ? null : rounded(s.avgPowerW)) },
   {
+    key: "cadence",
     header: "Cad",
     title: "Average cadence while moving, steps per minute",
     value: (s) => (s.group === "stops" ? null : rounded(s.avgCadenceSpm)),
   },
   {
+    key: "elevation",
     header: "Elev m",
     title: "Metres climbed and descended",
     value: (s) => (s.ascentM == null || s.group === "stops" ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
   },
   {
+    key: "grade",
     header: "Grade",
     title: "Average grade: net climb or descent over the distance",
     value: (s) => (isHill(s) ? formatGrade(s) : null),
   },
   {
+    key: "verticalRate",
     header: "m/h",
     title: "Vertical metres per hour: net climb (VAM) on climbs, net descent on descents",
     value: (s) => (isHill(s) ? rounded(netVerticalMPerHour(s)) : null),
@@ -83,7 +103,10 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
   if (!activeTab) return null;
 
   const { segments } = activeTab;
-  const columns = statColumns(units).filter((column) => segments.some((segment) => column.value(segment) != null));
+  const columnsByKey = new Map(statColumns(units).map((column) => [column.key, column]));
+  const columns = (activeTab.columnOrder ?? DEFAULT_COLUMN_ORDER)
+    .map((key) => columnsByKey.get(key)!)
+    .filter((column) => segments.some((segment) => column.value(segment) != null));
   const groups = [...new Set(segments.map((segment) => segment.group))];
   // A stop's label already says where it was, and its start and end are the same spot.
   const showsDistanceRange = segments.some((segment) => segment.group !== "stops");
@@ -161,7 +184,7 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                 <th className="py-2 pl-3 text-right font-medium">Time</th>
               )}
               {columns.map((column) => (
-                <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
+                <th key={column.key} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
                   {column.header}
                 </th>
               ))}
@@ -202,7 +225,7 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                         </>
                       )}
                       {columns.map((column) => (
-                        <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
+                        <td key={column.key} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
                           {column.value(segment) ?? "–"}
                         </td>
                       ))}
