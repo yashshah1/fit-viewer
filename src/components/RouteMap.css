@@ -1,0 +1,7 @@
+/*
+ * Leaflet blends tiles with plus-lighter to hide seams, which adds up colour wherever tiles overlap.
+ * RouteMap overlaps its tiles by a pixel instead, so plain blending keeps that strip the right colour.
+ */
+.leaflet-container img.leaflet-tile {
+  mix-blend-mode: normal;
+}
