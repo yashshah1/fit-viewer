@@ -5,6 +5,7 @@ import type { Segment } from "@/lib/analysis/segment";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
+import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
 
 export type SegmentTab = {
   id: string;
@@ -68,8 +69,15 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
   if (!activeTab) return null;
 
   const { segments } = activeTab;
-  const columns = [...comparisonColumns(comparison), ...statColumns(units)].filter((column) => segments.some((segment) => column.value(segment) != null));
+  const columns = statColumns(units).filter((column) => segments.some((segment) => column.value(segment) != null));
   const groups = [...new Set(segments.map((segment) => segment.group))];
+  const otherSecFor = (segment: Segment) =>
+    // A stop's time depends on when the runner stood still, not on the course.
+    !comparison || segment.group === "stops" ? null : comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM);
+  const barScaleSec = Math.max(0, ...segments.map((segment) => {
+    const otherSec = otherSecFor(segment);
+    return otherSec == null ? 0 : Math.abs(otherSec - segment.durationSec);
+  }));
 
   return (
     <div>
@@ -117,7 +125,17 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
             <thead className="text-xs uppercase tracking-wide text-zinc-500">
               <tr>
                 <th className="py-2 font-medium">Split</th>
-                <th className="py-2 pl-3 text-right font-medium">Time</th>
+                {comparison ? (
+                  <>
+                    <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
+                    <RaceTimeHeader colorVar="--chart-series-2" label={comparison.label} />
+                    <th className="whitespace-nowrap py-2 pl-4 font-medium">
+                      <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
+                    </th>
+                  </>
+                ) : (
+                  <th className="py-2 pl-3 text-right font-medium">Time</th>
+                )}
                 {columns.map((column) => (
                   <th key={column.header} title={column.title} className="whitespace-nowrap py-2 pl-3 text-right font-medium">
                     {column.header}
@@ -130,7 +148,9 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
               <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
                 {segments
                   .filter((segment) => segment.group === group)
-                  .map((segment) => (
+                  .map((segment) => {
+                    const otherSec = otherSecFor(segment);
+                    return (
                     <tr
                       key={segment.id}
                       tabIndex={0}
@@ -144,6 +164,19 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                     >
                       <td className="whitespace-nowrap py-2 pl-1 font-medium">{segment.label}</td>
                       <td className="py-2 pl-3 text-right font-semibold">{formatDuration(segment.durationSec)}</td>
+                      {comparison && (
+                        <>
+                          <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
+                          <td className="whitespace-nowrap py-2 pl-4 text-xs">
+                            <ComparisonBar
+                              fasterBySec={otherSec == null ? null : otherSec - segment.durationSec}
+                              scaleSec={barScaleSec}
+                              referenceLabel={comparison.referenceLabel}
+                              label={comparison.label}
+                            />
+                          </td>
+                        </>
+                      )}
                       {columns.map((column) => (
                         <td key={column.header} className="whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400">
                           {column.value(segment) ?? "–"}
@@ -153,7 +186,8 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
                         {formatDistance(segment.startDistanceM, units, 1)}–{formatDistance(segment.endDistanceM, units, 1)}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
               </tbody>
             ))}
           </table>
@@ -165,25 +199,17 @@ export function SegmentTable({ tabs, units, comparison, isCollapsed, onCollapsed
 }
 
 /** The comparison race's time over the same stretch of course, as a signed difference. */
-function comparisonColumns(comparison: Comparison | null): Column[] {
-  if (!comparison) return [];
-  return [
-    {
-      header: "vs",
-      title: `Time difference vs ${comparison.name} over the same stretch; negative means this race was faster`,
-      value: (segment) => {
-        // A stop's time depends on when the runner stood still, not on the course.
-        if (segment.group === "stops") return null;
-        const otherSec = comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM);
-        return otherSec == null ? null : signedDuration(segment.durationSec - otherSec);
-      },
-    },
-  ];
+function RaceTimeHeader({ colorVar, label }: { colorVar: string; label: string }) {
+  return (
+    <th className="whitespace-nowrap py-2 pl-3 text-right font-medium normal-case">
+      <span className="mr-1.5 inline-block h-0.5 w-3 align-middle" style={{ background: `var(${colorVar})` }} />
+      {label}
+    </th>
+  );
 }
 
-function signedDuration(seconds: number): string {
-  if (Math.abs(seconds) < 0.5) return "0:00";
-  return `${seconds < 0 ? "−" : "+"}${formatDuration(Math.abs(seconds))}`;
+function formatOptionalDuration(seconds: number | null): string {
+  return seconds == null ? "–" : formatDuration(seconds);
 }
 
 function rounded(value: number | undefined): string | null {
