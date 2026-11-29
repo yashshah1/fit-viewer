@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { buildComparison, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
-import { trackAlong } from "./testRoutes";
+import { buildComparison, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
+import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
   // No GPS, so these can't be matched by course and are lined up by distance.
@@ -25,6 +25,33 @@ describe("buildComparison", () => {
 
     expect(comparisonTimeForSpan(comparison, 0, 1000)).toBeCloseTo(290, 6);
     expect(comparisonTimeForSpan(comparison, 3000, 4500)).toBeNull();
+  });
+});
+
+describe("comparisonPathBetween", () => {
+  it("follows the other race's detour instead of cutting straight across it", () => {
+    const reference = trackAlong([
+      { x: 0, y: 0 },
+      { x: 10_000, y: 0 },
+    ]);
+    // Leaves the course at 4.5 km, loops 300 m north, and rejoins at 5.5 km: short enough to stay the same course.
+    const detoured = trackAlong([
+      { x: 0, y: 0 },
+      { x: 4500, y: 0 },
+      { x: 4500, y: 300 },
+      { x: 5500, y: 300 },
+      { x: 5500, y: 0 },
+      { x: 10_000, y: 0 },
+    ]);
+    const comparison = buildComparison(reference, detoured, { name: "Detour", label: "Detour", referenceLabel: "This" });
+
+    const path = comparisonPathBetween(comparison, 4000, 6000);
+
+    expect(comparison.alignment).toBe("course");
+    const northMost = Math.max(...path.map(([lat]) => lat));
+    expect(northMost).toBeCloseTo(toLatLon({ x: 0, y: 300 }).lat, 4);
+    expect(path[0][1]).toBeCloseTo(toLatLon({ x: 4000, y: 0 }).lon, 4);
+    expect(path.at(-1)![1]).toBeCloseTo(toLatLon({ x: 6000, y: 0 }).lon, 4);
   });
 });
 

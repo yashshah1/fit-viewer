@@ -1,4 +1,4 @@
-import { timeAtDistance } from "@/lib/analysis/interpolate";
+import { distanceAtTime, pathBetween, timeAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import type { TrackPoint } from "@/lib/track";
 import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
@@ -14,8 +14,10 @@ export type ComparisonNames = { name: string; label: string; referenceLabel: str
 
 export type Comparison = ComparisonNames & {
   alignment: Alignment;
-  /** The other race with `distanceM` on the reference's distance axis. */
+  /** The other race with `distanceM` on the reference's distance axis; points off the reference route are left out. */
   aligned: TrackPoint[];
+  /** The other race as recorded, for drawing the route it actually ran. */
+  track: TrackPoint[];
   /** Positive where the other race was behind the reference. */
   delta: CourseDeltaPoint[];
   samples: ChartSample[];
@@ -37,7 +39,7 @@ export function buildComparison(
   const alignment: Alignment = forcedAlignment ?? (isSameCourse(reference, other) ? "course" : "distance");
   const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
-  return { ...names, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
+  return { ...names, alignment, aligned, track: other, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
 }
 
 /**
@@ -54,6 +56,18 @@ export function differentCourseMessage(reference: TrackPoint[], other: TrackPoin
     return `${otherName} isn't the same race: it starts ${(mismatch.startGapM / 1000).toFixed(1)} km from this race's start.`;
   }
   return `${otherName} isn't the same race: only ${Math.round(mismatch.onRouteShare * 100)}% of the route overlaps.`;
+}
+
+/**
+ * The other race's own path over a stretch of the reference course, found by when it reached each end.
+ * Following its own track keeps detours and reroutes, which the reference axis skips over.
+ */
+export function comparisonPathBetween(comparison: Comparison, startDistanceM: number, endDistanceM: number): LatLon[] {
+  const { aligned, track } = comparison;
+  if (aligned.length < 2) return [];
+  const clamp = (distanceM: number) => Math.min(aligned[aligned.length - 1].distanceM, Math.max(aligned[0].distanceM, distanceM));
+  const ownDistanceAt = (distanceM: number) => distanceAtTime(track, timeAtDistance(aligned, clamp(distanceM)));
+  return pathBetween(track, ownDistanceAt(startDistanceM), ownDistanceAt(endDistanceM));
 }
 
 /** The other race's time over a stretch of the reference axis, or null where it has no data. */

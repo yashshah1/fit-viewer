@@ -7,6 +7,7 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents }
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
+import { comparisonPathBetween, type Comparison } from "@/lib/compare/comparison";
 import type { TrackPoint } from "@/lib/track";
 import { useStoredState } from "./useStoredState";
 
@@ -23,11 +24,8 @@ type Props = {
   isHighlightSelected: boolean;
   /** The compared race as recorded, drawn as its own route since the two GPS tracks can differ. */
   comparisonRoute: TrackPoint[] | null;
-  /**
-   * The compared race placed on this race's distance axis, for highlighting the same stretch on it.
-   * Points it couldn't place are missing, so it's never drawn whole.
-   */
-  comparisonTrack: TrackPoint[] | null;
+  /** The compared race, for highlighting the stretch it ran between the same two points of this course. */
+  comparison: Comparison | null;
   hoveredDistanceM: number | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
@@ -82,7 +80,7 @@ export default function RouteMap({
   highlightedSegment,
   isHighlightSelected,
   comparisonRoute,
-  comparisonTrack,
+  comparison,
   hoveredDistanceM,
   focusRange,
 }: Props) {
@@ -115,17 +113,20 @@ export default function RouteMap({
   );
   const comparisonHighlightPath = useMemo(
     () =>
-      highlightedSegment && comparisonTrack && comparisonTrack.length >= 2
-        ? pathBetween(comparisonTrack, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM)
+      highlightedSegment && comparison
+        ? comparisonPathBetween(comparison, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM)
         : null,
-    [comparisonTrack, highlightedSegment],
+    [comparison, highlightedSegment],
   );
   const spotPosition = isSpot ? positionAtDistance(measuredTrack, highlightedSegment.startDistanceM) : null;
 
-  const focusPath = useMemo(
-    () => (focusRange ? pathBetween(measuredTrack, focusRange.startDistanceM, focusRange.endDistanceM) : null),
-    [measuredTrack, focusRange],
-  );
+  const focusPath = useMemo(() => {
+    if (!focusRange) return null;
+    const ownPath = pathBetween(measuredTrack, focusRange.startDistanceM, focusRange.endDistanceM);
+    // Where the compared race took another way, frame its stretch too so both highlights are in view.
+    const comparisonPath = comparison ? comparisonPathBetween(comparison, focusRange.startDistanceM, focusRange.endDistanceM) : [];
+    return [...ownPath, ...comparisonPath];
+  }, [measuredTrack, focusRange, comparison]);
   const cursorPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
 
   if (coursePath.length < 2) {
