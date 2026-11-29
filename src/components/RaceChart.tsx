@@ -120,7 +120,9 @@ const formatElevation = (altitudeM: number) => `${Math.round(altitudeM)} m`;
 const MARGIN = { left: 48, right: 12, top: 22, bottom: 26 };
 /** Room for the elevation labels on the right. */
 const ELEVATION_AXIS_WIDTH = 34;
-const PANEL_HEIGHT = 96;
+/** Panels share the pane's height, within these bounds; below the minimum the chart scrolls instead. */
+const MIN_PANEL_HEIGHT = 64;
+const MAX_PANEL_HEIGHT = 220;
 const PANEL_GAP = 30;
 
 const TRANSITION_MS = 350;
@@ -145,7 +147,7 @@ export function RaceChart({
   const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
-  const { ref: containerRef, width } = useElementWidth<HTMLDivElement>();
+  const { ref: containerRef, width, height: paneHeight } = useElementSize<HTMLDivElement>();
   const clipIdPrefix = useId();
 
   const comparisonSamples = comparison && zoomRange ? samplesInRange(comparison.samples, zoomRange) : comparison?.samples;
@@ -154,17 +156,25 @@ export function RaceChart({
       !(panel.key !== "delta" && hiddenPanels.includes(panel.key)) &&
       samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
   );
-  if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
+  if (width === 0 || panels.length === 0) {
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <div ref={containerRef} className="min-h-0 flex-1" />
+      </div>
+    );
+  }
 
   const altitudesM = samples.map((sample) => sample.altitudeM).filter((altitudeM): altitudeM is number => altitudeM != null);
   const showsElevation = !hiddenPanels.includes("elevation") && altitudesM.length >= samples.length / 2;
   const [elevationMin, elevationMax] = showsElevation ? elevationDomain(altitudesM) : [0, 1];
   const plotWidth = width - MARGIN.left - MARGIN.right - (showsElevation ? ELEVATION_AXIS_WIDTH : 0);
-  const height = MARGIN.top + panels.length * (PANEL_HEIGHT + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
+  const fittedPanelHeight = (paneHeight - MARGIN.top - MARGIN.bottom - (panels.length - 1) * PANEL_GAP) / panels.length;
+  const panelHeight = Math.floor(Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, fittedPanelHeight)));
+  const height = MARGIN.top + panels.length * (panelHeight + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
   const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
   const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
   const x = (distanceM: number) => MARGIN.left + ((distanceM - firstM) / (lastM - firstM)) * plotWidth;
-  const panelTop = (index: number) => MARGIN.top + index * (PANEL_HEIGHT + PANEL_GAP);
+  const panelTop = (index: number) => MARGIN.top + index * (panelHeight + PANEL_GAP);
 
   const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
   const hoveredComparisonSample =
@@ -226,7 +236,7 @@ export function RaceChart({
   const shadedSelection = draftSelection ?? selection;
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div className="flex h-full min-h-0 flex-col">
       {comparison && (
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
           <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
@@ -239,163 +249,165 @@ export function RaceChart({
           </span>
         </div>
       )}
-      <svg
-        width={width}
-        height={height}
-        tabIndex={0}
-        role="img"
-        aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
-        onKeyDown={handleKeyDown}
-        onBlur={() => onHoverDistance(null)}
-        className="block outline-none"
-      >
-        {panels.map((panel, panelIndex) => {
-          const top = panelTop(panelIndex);
-          const overlaySamples = panel.comparable && comparisonSamples ? comparisonSamples : [];
-          const values = [...samples, ...overlaySamples].map(panel.value).filter((v): v is number => v != null);
-          const [min, max] = panel.extent(values);
-          const y = (value: number) => {
-            const fraction = (value - min) / (max - min);
-            return top + (panel.inverted ? fraction : 1 - fraction) * PANEL_HEIGHT;
-          };
-          const linePath = pathFor(samples, panel.value, x, y);
-          const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, x, y) : null;
-          const clipId = `${clipIdPrefix}-${panelIndex}`;
-          const elevationY = (altitudeM: number) =>
-            top + (1 - (altitudeM - elevationMin) / (elevationMax - elevationMin)) * PANEL_HEIGHT;
+      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <svg
+          width={width}
+          height={height}
+          tabIndex={0}
+          role="img"
+          aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
+          onKeyDown={handleKeyDown}
+          onBlur={() => onHoverDistance(null)}
+          className="block outline-none"
+        >
+          {panels.map((panel, panelIndex) => {
+            const top = panelTop(panelIndex);
+            const overlaySamples = panel.comparable && comparisonSamples ? comparisonSamples : [];
+            const values = [...samples, ...overlaySamples].map(panel.value).filter((v): v is number => v != null);
+            const [min, max] = panel.extent(values);
+            const y = (value: number) => {
+              const fraction = (value - min) / (max - min);
+              return top + (panel.inverted ? fraction : 1 - fraction) * panelHeight;
+            };
+            const linePath = pathFor(samples, panel.value, x, y);
+            const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, x, y) : null;
+            const clipId = `${clipIdPrefix}-${panelIndex}`;
+            const elevationY = (altitudeM: number) =>
+              top + (1 - (altitudeM - elevationMin) / (elevationMax - elevationMin)) * panelHeight;
 
-          return (
-            <g key={panel.title}>
-              <clipPath id={clipId}>
-                <rect x={MARGIN.left} y={top} width={plotWidth} height={PANEL_HEIGHT} />
-              </clipPath>
-              <text x={MARGIN.left} y={top - 8} className="fill-[var(--chart-text)] text-xs font-medium">
-                {panel.title}
-              </text>
-              {showsElevation && (
-                <>
-                  <path
-                    d={`${pathFor(samples, (s) => s.altitudeM, x, elevationY)} L${x(lastM)},${top + PANEL_HEIGHT} L${x(firstM)},${top + PANEL_HEIGHT} Z`}
-                    clipPath={`url(#${clipId})`}
-                    style={{ fill: "var(--chart-elevation)" }}
-                  />
-                  <text x={MARGIN.left + plotWidth + ELEVATION_AXIS_WIDTH} y={top - 8} textAnchor="end" className="fill-[var(--chart-text)] text-[11px]">
-                    m
-                  </text>
-                  {niceTicks(elevationMin, elevationMax, 3).map((tick) => (
-                    <text
-                      key={tick}
-                      x={MARGIN.left + plotWidth + 6}
-                      y={elevationY(tick)}
-                      dy="0.32em"
-                      className="fill-[var(--chart-text)] text-[11px] tabular-nums"
-                    >
-                      {tick}
+            return (
+              <g key={panel.title}>
+                <clipPath id={clipId}>
+                  <rect x={MARGIN.left} y={top} width={plotWidth} height={panelHeight} />
+                </clipPath>
+                <text x={MARGIN.left} y={top - 8} className="fill-[var(--chart-text)] text-xs font-medium">
+                  {panel.title}
+                </text>
+                {showsElevation && (
+                  <>
+                    <path
+                      d={`${pathFor(samples, (s) => s.altitudeM, x, elevationY)} L${x(lastM)},${top + panelHeight} L${x(firstM)},${top + panelHeight} Z`}
+                      clipPath={`url(#${clipId})`}
+                      style={{ fill: "var(--chart-elevation)" }}
+                    />
+                    <text x={MARGIN.left + plotWidth + ELEVATION_AXIS_WIDTH} y={top - 8} textAnchor="end" className="fill-[var(--chart-text)] text-[11px]">
+                      m
                     </text>
-                  ))}
-                </>
-              )}
-              {panel.ticks(min, max).map((tick) => (
-                <g key={tick}>
-                  <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} style={{ stroke: "var(--chart-grid)" }} />
-                  <text x={MARGIN.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
-                    {panel.format(tick).replace(/ \w+$/, "")}
-                  </text>
+                    {niceTicks(elevationMin, elevationMax, 3).map((tick) => (
+                      <text
+                        key={tick}
+                        x={MARGIN.left + plotWidth + 6}
+                        y={elevationY(tick)}
+                        dy="0.32em"
+                        className="fill-[var(--chart-text)] text-[11px] tabular-nums"
+                      >
+                        {tick}
+                      </text>
+                    ))}
+                  </>
+                )}
+                {panel.ticks(min, max).map((tick) => (
+                  <g key={tick}>
+                    <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} style={{ stroke: "var(--chart-grid)" }} />
+                    <text x={MARGIN.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+                      {panel.format(tick).replace(/ \w+$/, "")}
+                    </text>
+                  </g>
+                ))}
+                {shadedSelection && (
+                  <rect
+                    x={x(shadedSelection.startDistanceM)}
+                    y={top}
+                    width={x(shadedSelection.endDistanceM) - x(shadedSelection.startDistanceM)}
+                    height={panelHeight}
+                    style={{ fill: "var(--chart-series)" }}
+                    opacity={0.12}
+                  />
+                )}
+                {highlightedSegment && highlightedSegment.id !== "selection" && (
+                  <rect
+                    x={x(highlightedSegment.startDistanceM)}
+                    y={top}
+                    width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
+                    height={panelHeight}
+                    style={{ fill: "var(--chart-text)" }}
+                    opacity={0.12}
+                  />
+                )}
+                <g clipPath={`url(#${clipId})`}>
+                  {panel.key === "delta" && (
+                    <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(0)} y2={y(0)} style={{ stroke: "var(--chart-text)" }} />
+                  )}
+                  {overlayPath && (
+                    <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  )}
+                  <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 </g>
-              ))}
-              {shadedSelection && (
-                <rect
-                  x={x(shadedSelection.startDistanceM)}
-                  y={top}
-                  width={x(shadedSelection.endDistanceM) - x(shadedSelection.startDistanceM)}
-                  height={PANEL_HEIGHT}
-                  style={{ fill: "var(--chart-series)" }}
-                  opacity={0.12}
-                />
-              )}
-              {highlightedSegment && highlightedSegment.id !== "selection" && (
-                <rect
-                  x={x(highlightedSegment.startDistanceM)}
-                  y={top}
-                  width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
-                  height={PANEL_HEIGHT}
-                  style={{ fill: "var(--chart-text)" }}
-                  opacity={0.12}
-                />
-              )}
-              <g clipPath={`url(#${clipId})`}>
-                {panel.key === "delta" && (
-                  <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(0)} y2={y(0)} style={{ stroke: "var(--chart-text)" }} />
+                {hoveredSample && panel.value(hoveredSample) != null && (
+                  <circle
+                    cx={x(hoveredSample.distanceM)}
+                    cy={Math.min(top + panelHeight, Math.max(top, y(panel.value(hoveredSample)!)))}
+                    r={4}
+                    style={{ fill: "var(--chart-series)", stroke: "var(--chart-surface)" }}
+                    strokeWidth={2}
+                  />
                 )}
-                {overlayPath && (
-                  <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                )}
-                <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               </g>
-              {hoveredSample && panel.value(hoveredSample) != null && (
-                <circle
-                  cx={x(hoveredSample.distanceM)}
-                  cy={Math.min(top + PANEL_HEIGHT, Math.max(top, y(panel.value(hoveredSample)!)))}
-                  r={4}
-                  style={{ fill: "var(--chart-series)", stroke: "var(--chart-surface)" }}
-                  strokeWidth={2}
-                />
-              )}
-            </g>
-          );
-        })}
+            );
+          })}
 
-        {niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map(
-          (tick) => (
-            <text
-              key={tick}
-              x={x(tick * METRES_PER_UNIT[units])}
-              y={height - 8}
-              textAnchor="middle"
-              className="fill-[var(--chart-text)] text-[11px] tabular-nums"
-            >
-              {tick} {units}
-            </text>
-          ),
-        )}
+          {niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map(
+            (tick) => (
+              <text
+                key={tick}
+                x={x(tick * METRES_PER_UNIT[units])}
+                y={height - 8}
+                textAnchor="middle"
+                className="fill-[var(--chart-text)] text-[11px] tabular-nums"
+              >
+                {tick} {units}
+              </text>
+            ),
+          )}
+
+          {hoveredSample && (
+            <line
+              x1={x(hoveredSample.distanceM)}
+              x2={x(hoveredSample.distanceM)}
+              y1={MARGIN.top}
+              y2={height - MARGIN.bottom}
+              style={{ stroke: "var(--chart-text)" }}
+              strokeWidth={1}
+            />
+          )}
+
+          <rect
+            x={MARGIN.left}
+            y={MARGIN.top}
+            width={plotWidth}
+            height={height - MARGIN.top - MARGIN.bottom}
+            fill="transparent"
+            className="cursor-crosshair"
+            onPointerDown={handlePointerDown}
+            onPointerUp={handlePointerUp}
+            onPointerMove={handlePointerMove}
+            onPointerLeave={() => onHoverDistance(null)}
+            onDoubleClick={handleDoubleClick}
+          />
+        </svg>
 
         {hoveredSample && (
-          <line
-            x1={x(hoveredSample.distanceM)}
-            x2={x(hoveredSample.distanceM)}
-            y1={MARGIN.top}
-            y2={height - MARGIN.bottom}
-            style={{ stroke: "var(--chart-text)" }}
-            strokeWidth={1}
+          <ChartTooltip
+            sample={hoveredSample}
+            comparisonSample={hoveredComparisonSample}
+            panels={panels}
+            showsElevation={showsElevation}
+            units={units}
+            left={x(hoveredSample.distanceM)}
+            containerWidth={width}
           />
         )}
-
-        <rect
-          x={MARGIN.left}
-          y={MARGIN.top}
-          width={plotWidth}
-          height={height - MARGIN.top - MARGIN.bottom}
-          fill="transparent"
-          className="cursor-crosshair"
-          onPointerDown={handlePointerDown}
-          onPointerUp={handlePointerUp}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={() => onHoverDistance(null)}
-          onDoubleClick={handleDoubleClick}
-        />
-      </svg>
-
-      {hoveredSample && (
-        <ChartTooltip
-          sample={hoveredSample}
-          comparisonSample={hoveredComparisonSample}
-          panels={panels}
-          showsElevation={showsElevation}
-          units={units}
-          left={x(hoveredSample.distanceM)}
-          containerWidth={width}
-        />
-      )}
+      </div>
     </div>
   );
 }
@@ -546,14 +558,20 @@ function easeInOutCubic(progress: number): number {
   return progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 }
 
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(0);
+/**
+ * The element's content size, kept current as the pane is resized. A callback ref, so the observer
+ * moves to the new element when the chart swaps its placeholder for the real thing.
+ */
+function useElementSize<T extends HTMLElement>() {
+  const [element, setElement] = useState<T | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
-    if (!ref.current) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
-    observer.observe(ref.current);
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) =>
+      setSize({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) }),
+    );
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  return { ref, width };
+  }, [element]);
+  return { ref: setElement, ...size };
 }

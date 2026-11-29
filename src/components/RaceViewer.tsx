@@ -460,7 +460,7 @@ export function RaceViewer() {
                 smoothingWindowM={SMOOTHING_WINDOW_M}
                 onShowShortcuts={() => setIsShortcutHelpOpen(true)}
               />
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="min-h-0 flex-1">
                 <RaceChart
                   samples={samples}
                   units={units}
