@@ -94,7 +94,7 @@ function deltaPanel(comparison: Comparison): Panel {
   const aheadSecByPosition = new Map(comparison.delta.map((point) => [Math.round(point.positionM), point.deltaSec]));
   return {
     key: "delta",
-    title: `Ahead of ${comparison.name} (s)`,
+    title: `${comparison.referenceLabel} ahead of ${comparison.label} (s)`,
     value: (s) => aheadSecByPosition.get(Math.round(s.distanceM)),
     format: (v) => `${v >= 0 ? "+" : "−"}${formatDuration(Math.abs(v))}`,
     extent: (values) => pad([Math.min(0, ...values), Math.max(0, ...values)], 0.1, 10),
@@ -229,8 +229,8 @@ export function RaceChart({
     <div ref={containerRef} className="relative w-full">
       {comparison && (
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-          <LegendKey colorVar="--chart-series" label={raceName} />
-          <LegendKey colorVar="--chart-series-2" label={comparison.name} />
+          <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
+          <LegendKey colorVar="--chart-series-2" label={`${comparison.label} · ${comparison.name}`} />
           <span className="text-zinc-500">
             {comparison.note ??
               (comparison.alignment === "course"

@@ -12,7 +12,7 @@ describe("buildComparison", () => {
   const other = trackFromPace(4000, (d) => (d < 2000 ? 290 : 310));
 
   it("falls back to watch distance when the courses can't be matched", () => {
-    const comparison = buildComparison(reference, other, "Other");
+    const comparison = buildComparison(reference, other, { name: "Other", label: "Other", referenceLabel: "This" });
 
     expect(comparison.alignment).toBe("distance");
     expect(comparison.delta.at(-1)!.positionM).toBe(4000);
@@ -21,7 +21,7 @@ describe("buildComparison", () => {
   });
 
   it("times any stretch the other race covered", () => {
-    const comparison = buildComparison(reference, other, "Other");
+    const comparison = buildComparison(reference, other, { name: "Other", label: "Other", referenceLabel: "This" });
 
     expect(comparisonTimeForSpan(comparison, 0, 1000)).toBeCloseTo(290, 6);
     expect(comparisonTimeForSpan(comparison, 3000, 4500)).toBeNull();
@@ -75,7 +75,7 @@ it.skipIf(!existsSync(PB) || !existsSync(RVM_2026))("matches two halves on the s
   };
   const reference = measured(PB);
 
-  const comparison = buildComparison(reference, measured(RVM_2026), "RVM 2026");
+  const comparison = buildComparison(reference, measured(RVM_2026), { name: "RVM 2026", label: "2026", referenceLabel: "2023" });
 
   expect(differentCourseMessage(reference, measured(RVM_2026), "RVM 2026")).toBeNull();
   expect(comparison.alignment).toBe("course");

@@ -9,8 +9,10 @@ const DELTA_STEP_M = 50;
 /** How the other race was lined up against the reference. */
 export type Alignment = "course" | "distance";
 
-export type Comparison = {
-  name: string;
+/** `label` and `referenceLabel` are the short names (usually years) the table and chart show. */
+export type ComparisonNames = { name: string; label: string; referenceLabel: string };
+
+export type Comparison = ComparisonNames & {
   alignment: Alignment;
   /** The other race with `distanceM` on the reference's distance axis. */
   aligned: TrackPoint[];
@@ -29,13 +31,13 @@ export type Comparison = {
 export function buildComparison(
   reference: TrackPoint[],
   other: TrackPoint[],
-  name: string,
+  names: ComparisonNames,
   forcedAlignment?: Alignment,
 ): Comparison {
   const alignment: Alignment = forcedAlignment ?? (isSameCourse(reference, other) ? "course" : "distance");
   const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
-  return { name, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
+  return { ...names, alignment, aligned, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
 }
 
 /**

@@ -15,6 +15,7 @@ import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
 import { buildComparison, differentCourseMessage } from "@/lib/compare/comparison";
+import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker } from "./ComparisonPicker";
@@ -171,7 +172,7 @@ export function RaceViewer() {
           ...buildComparison(
             analysis.measuredTrack,
             ghostTrack(analysis.measuredTrack, ghostPlan, analysis.profile),
-            ghostName(ghostPlan),
+            { name: ghostName(ghostPlan), label: "Ghost", referenceLabel: "You" },
             "distance",
           ),
           note: "Runs this race's course at the planned pace",
@@ -179,10 +180,10 @@ export function RaceViewer() {
       : buildComparison(
           analysis.measuredTrack,
           analyzeRace(comparisonRace!.track, detectRaceType(comparisonRace!.track), "watch").measuredTrack,
-          comparisonRace!.name,
+          { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, comparisonRace, ghostPlan, isChartSmoothed]);
+  }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed]);
   const selectedSegment = useMemo(
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
