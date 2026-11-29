@@ -38,7 +38,7 @@ type Props = {
 
 export type PanelKey = "pace" | "elevation" | "heartRate" | "power";
 
-/** In display order; keys 1–4 toggle them in this order. */
+/** In display order; keys 1–4 toggle them in this order. Elevation is the grey backdrop behind every panel. */
 export const PANEL_LABELS: { key: PanelKey; label: string }[] = [
   { key: "pace", label: "Pace" },
   { key: "elevation", label: "Elevation" },
@@ -53,7 +53,6 @@ type Panel = {
   format: (value: number) => string;
   /** Pace reads faster-is-higher, the opposite of its numeric order. */
   inverted?: boolean;
-  filled?: boolean;
   extent: (values: number[]) => [number, number];
   ticks: (min: number, max: number) => number[];
   /** Overlay the comparison race on this panel. */
@@ -70,15 +69,6 @@ const panelsFor = (units: Units): Panel[] => [
     comparable: true,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
     ticks: (min, max) => paceTicks(min, max, 3),
-  },
-  {
-    key: "elevation",
-    title: "Elevation m",
-    value: (s) => s.altitudeM,
-    format: (v) => `${Math.round(v)} m`,
-    filled: true,
-    extent: (values) => pad([Math.min(...values), Math.max(...values)], 0.1, 10),
-    ticks: (min, max) => niceTicks(min, max, 3),
   },
   {
     key: "heartRate",
@@ -112,7 +102,24 @@ function deltaPanel(comparison: Comparison): Panel {
   };
 }
 
+/**
+ * The terrain fills the lower part of each panel so it sits behind the line rather than competing with it.
+ * Its metres scale is labelled on the right; grid lines follow only the panel's own scale.
+ */
+const ELEVATION_SHARE_OF_PANEL = 0.55;
+const MIN_ELEVATION_SPAN_M = 10;
+
+function elevationDomain(altitudesM: number[]): [number, number] {
+  const lowest = Math.min(...altitudesM);
+  const span = Math.max(MIN_ELEVATION_SPAN_M, Math.max(...altitudesM) - lowest);
+  return [lowest - span * 0.1, lowest + span / ELEVATION_SHARE_OF_PANEL];
+}
+
+const formatElevation = (altitudeM: number) => `${Math.round(altitudeM)} m`;
+
 const MARGIN = { left: 48, right: 12, top: 22, bottom: 26 };
+/** Room for the elevation labels on the right. */
+const ELEVATION_AXIS_WIDTH = 34;
 const PANEL_HEIGHT = 96;
 const PANEL_GAP = 30;
 
@@ -149,7 +156,10 @@ export function RaceChart({
   );
   if (width === 0 || panels.length === 0) return <div ref={containerRef} className="w-full" />;
 
-  const plotWidth = width - MARGIN.left - MARGIN.right;
+  const altitudesM = samples.map((sample) => sample.altitudeM).filter((altitudeM): altitudeM is number => altitudeM != null);
+  const showsElevation = !hiddenPanels.includes("elevation") && altitudesM.length >= samples.length / 2;
+  const [elevationMin, elevationMax] = showsElevation ? elevationDomain(altitudesM) : [0, 1];
+  const plotWidth = width - MARGIN.left - MARGIN.right - (showsElevation ? ELEVATION_AXIS_WIDTH : 0);
   const height = MARGIN.top + panels.length * (PANEL_HEIGHT + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
   const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
   const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
@@ -234,7 +244,7 @@ export function RaceChart({
         height={height}
         tabIndex={0}
         role="img"
-        aria-label="Pace, elevation and heart rate over distance. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
+        aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
         onKeyDown={handleKeyDown}
         onBlur={() => onHoverDistance(null)}
         className="block outline-none"
@@ -251,6 +261,8 @@ export function RaceChart({
           const linePath = pathFor(samples, panel.value, x, y);
           const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, x, y) : null;
           const clipId = `${clipIdPrefix}-${panelIndex}`;
+          const elevationY = (altitudeM: number) =>
+            top + (1 - (altitudeM - elevationMin) / (elevationMax - elevationMin)) * PANEL_HEIGHT;
 
           return (
             <g key={panel.title}>
@@ -260,6 +272,29 @@ export function RaceChart({
               <text x={MARGIN.left} y={top - 8} className="fill-[var(--chart-text)] text-xs font-medium">
                 {panel.title}
               </text>
+              {showsElevation && (
+                <>
+                  <path
+                    d={`${pathFor(samples, (s) => s.altitudeM, x, elevationY)} L${x(lastM)},${top + PANEL_HEIGHT} L${x(firstM)},${top + PANEL_HEIGHT} Z`}
+                    clipPath={`url(#${clipId})`}
+                    style={{ fill: "var(--chart-elevation)" }}
+                  />
+                  <text x={MARGIN.left + plotWidth + ELEVATION_AXIS_WIDTH} y={top - 8} textAnchor="end" className="fill-[var(--chart-text)] text-[11px]">
+                    m
+                  </text>
+                  {niceTicks(elevationMin, elevationMax, 3).map((tick) => (
+                    <text
+                      key={tick}
+                      x={MARGIN.left + plotWidth + 6}
+                      y={elevationY(tick)}
+                      dy="0.32em"
+                      className="fill-[var(--chart-text)] text-[11px] tabular-nums"
+                    >
+                      {tick}
+                    </text>
+                  ))}
+                </>
+              )}
               {panel.ticks(min, max).map((tick) => (
                 <g key={tick}>
                   <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} style={{ stroke: "var(--chart-grid)" }} />
@@ -289,13 +324,6 @@ export function RaceChart({
                 />
               )}
               <g clipPath={`url(#${clipId})`}>
-                {panel.filled && (
-                  <path
-                    d={`${linePath} L${x(lastM)},${top + PANEL_HEIGHT} L${x(firstM)},${top + PANEL_HEIGHT} Z`}
-                    style={{ fill: "var(--chart-series)" }}
-                    opacity={0.1}
-                  />
-                )}
                 {panel.key === "delta" && (
                   <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(0)} y2={y(0)} style={{ stroke: "var(--chart-text)" }} />
                 )}
@@ -362,6 +390,7 @@ export function RaceChart({
           sample={hoveredSample}
           comparisonSample={hoveredComparisonSample}
           panels={panels}
+          showsElevation={showsElevation}
           units={units}
           left={x(hoveredSample.distanceM)}
           containerWidth={width}
@@ -371,10 +400,11 @@ export function RaceChart({
   );
 }
 
-function TooltipRow({ colorVar, value, label }: { colorVar: string; value: string; label: string }) {
+/** `isArea`: the key is a filled block, matching the elevation backdrop rather than a line. */
+function TooltipRow({ colorVar, value, label, isArea }: { colorVar: string; value: string; label: string; isArea?: boolean }) {
   return (
     <p className="flex items-center gap-2 tabular-nums">
-      <span className="inline-block h-0.5 w-3" style={{ background: `var(${colorVar})` }} />
+      <span className={`inline-block w-3 ${isArea ? "h-2 rounded-sm" : "h-0.5"}`} style={{ background: `var(${colorVar})` }} />
       <span className="font-semibold">{value}</span>
       <span className="text-zinc-500">{label}</span>
     </p>
@@ -394,6 +424,7 @@ function ChartTooltip({
   sample,
   comparisonSample,
   panels,
+  showsElevation,
   units,
   left,
   containerWidth,
@@ -401,6 +432,7 @@ function ChartTooltip({
   sample: ChartSample;
   comparisonSample: ChartSample | null;
   panels: Panel[];
+  showsElevation: boolean;
   units: Units;
   left: number;
   containerWidth: number;
@@ -427,6 +459,9 @@ function ChartTooltip({
           </Fragment>
         );
       })}
+      {showsElevation && sample.altitudeM != null && (
+        <TooltipRow colorVar="--chart-elevation" value={formatElevation(sample.altitudeM)} label="Elevation" isArea />
+      )}
     </div>
   );
 }

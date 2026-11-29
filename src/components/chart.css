@@ -6,6 +6,7 @@
   --chart-grid: #ececec;
   --chart-text: #666666;
   --chart-highlight: #ea580c;
+  --chart-elevation: #e2e2e2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -16,5 +17,6 @@
     --chart-grid: #262626;
     --chart-text: #9c9c9c;
     --chart-highlight: #f97316;
+    --chart-elevation: #2a2a2a;
   }
 }
