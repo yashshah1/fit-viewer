@@ -15,13 +15,29 @@ export type OsmRelationSource = {
   maxRepeatM: number;
 };
 
+/**
+ * An official route line too coarse to use directly (it cuts corners), used only to choose which
+ * OSM roads the course follows. Pinned by the dataset's last-update time so a new year's route
+ * can't slip in unreviewed.
+ */
+export type OsmMatchedGuideSource = {
+  kind: "osm-matched-guide";
+  guideGeoJsonUrl: string;
+  /** Socrata metadata whose `rowsUpdatedAt` must still equal the pinned value. */
+  guideMetadataUrl: string;
+  rowsUpdatedAt: number;
+  guideCredit: string;
+};
+
 export type CourseSpec = CheckTargets & {
   id: string;
   name: string;
   city: string;
   courseYear: number;
   /** Absent for courses supplied as finished GPX files; `verify` still checks them. */
-  source?: OsmRelationSource;
+  source?: OsmRelationSource | OsmMatchedGuideSource;
+  /** Library credit when more than OSM contributed; defaults to `OSM_ATTRIBUTION`. */
+  attribution?: string;
 };
 
 export const OSM_ATTRIBUTION = "© OpenStreetMap contributors, ODbL";
@@ -66,5 +82,26 @@ export const COURSE_SPECS: CourseSpec[] = [
     start: { label: "Blue Start, Shooters Hill Rd, Blackheath", lat: 51.473, lon: 0.011 },
     finish: { label: "The Mall finish", lat: 51.503, lon: -0.1377 },
     turnarounds: [],
+  },
+  {
+    id: "chicago",
+    name: "Chicago Marathon",
+    city: "Chicago",
+    courseYear: 2026,
+    source: {
+      kind: "osm-matched-guide",
+      guideGeoJsonUrl: "https://data.cityofchicago.org/resource/dk34-a4qh.geojson",
+      guideMetadataUrl: "https://data.cityofchicago.org/api/views/dk34-a4qh.json",
+      rowsUpdatedAt: 1791406308,
+      guideCredit: "City of Chicago data portal dataset dk34-a4qh (Marathon 2026 - Course Route)",
+    },
+    attribution: `${OSM_ATTRIBUTION}; route from the City of Chicago data portal`,
+    // The official dataset's end points: Columbus Dr at Monroe St, and Columbus Dr in south Grant Park.
+    start: { label: "Columbus Dr start, Grant Park", lat: 41.880754, lon: -87.620674 },
+    finish: { label: "Columbus Dr finish, Grant Park", lat: 41.869993, lon: -87.620624 },
+    turnarounds: [],
+    // Built at 42.868 km. Against the City's mile markers (dataset 8uap-v9hc) the stretched line sits within
+    // about 50 m of where the official route line puts every marker, so the extra is spread evenly (Nov 2026).
+    maxLengthM: 43_000,
   },
 ];

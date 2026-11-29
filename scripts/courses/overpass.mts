@@ -7,8 +7,9 @@ import type { BoundingBox, Position } from "./geometry.mts";
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 const USER_AGENT = "fit-viewer-course-library (open-source course builder)";
 /** Outside the repo so re-runs don't hit Overpass again and responses never get committed. */
-const CACHE_DIR = join(tmpdir(), "fit-viewer-courses");
-const RETRY_DELAY_MS = 30_000;
+export const CACHE_DIR = join(tmpdir(), "fit-viewer-courses");
+const FIRST_RETRY_DELAY_MS = 30_000;
+const MAX_ATTEMPTS = 4;
 
 export type OsmWay = {
   type: "way";
@@ -51,12 +52,13 @@ async function fetchWithRetry(url: string, body: string | undefined): Promise<st
       body,
     });
     if (response.ok) return response.text();
-    // Overpass answers 429/502/504 when busy; one patient retry is enough for a manual script.
-    if (attempt >= 2 || ![429, 502, 504].includes(response.status)) {
+    // Overpass answers 429/502/504 when busy and asks clients to back off exponentially.
+    if (attempt >= MAX_ATTEMPTS || ![429, 502, 504].includes(response.status)) {
       throw new Error(`${url} answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
     }
-    console.warn(`Overpass busy (${response.status}), retrying in ${RETRY_DELAY_MS / 1000} s`);
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    const delayMs = FIRST_RETRY_DELAY_MS * 2 ** (attempt - 1);
+    console.warn(`Overpass busy (${response.status}), retrying in ${delayMs / 1000} s`);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }
 

@@ -19,6 +19,12 @@ export type CheckTargets = {
   finish: Landmark;
   /** Turnarounds where the course really does double back; reversals elsewhere fail. */
   turnarounds: Landmark[];
+  /**
+   * Road centrelines on a course full of turns run longer than the certified racing line. A course may
+   * allow more than the default only after checking the extra is spread evenly, since the app stretches
+   * the whole line to 42.195 km.
+   */
+  maxLengthM?: number;
 };
 
 export type CheckResult = { label: string; passed: boolean; detail: string };
@@ -78,8 +84,8 @@ export function checkCourse(gpx: ParsedGpx, targets: CheckTargets, roads: OsmWay
     },
     {
       label: "3 length",
-      passed: lengthM >= MIN_LENGTH_M && lengthM <= MAX_LENGTH_M,
-      detail: `${(lengthM / 1000).toFixed(3)} km (allowed ${MIN_LENGTH_M / 1000}-${MAX_LENGTH_M / 1000})`,
+      passed: lengthM >= MIN_LENGTH_M && lengthM <= (targets.maxLengthM ?? MAX_LENGTH_M),
+      detail: `${(lengthM / 1000).toFixed(3)} km (allowed ${MIN_LENGTH_M / 1000}-${(targets.maxLengthM ?? MAX_LENGTH_M) / 1000})`,
     },
     {
       label: "4 start/finish",

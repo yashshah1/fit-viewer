@@ -94,7 +94,7 @@ function libraryEntry(spec: CourseSpec, gpx: ParsedGpx, report: CourseReport) {
     start: roundPosition(gpx.path[0]),
     finish: roundPosition(gpx.path[gpx.path.length - 1]),
     lengthM: Math.round(report.lengthM),
-    attribution: OSM_ATTRIBUTION,
+    attribution: spec.attribution ?? OSM_ATTRIBUTION,
   };
 }
 

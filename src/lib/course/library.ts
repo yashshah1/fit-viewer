@@ -25,4 +25,15 @@ export const COURSE_LIBRARY: LibraryCourse[] = [
     lengthM: 42416,
     attribution: "© OpenStreetMap contributors, ODbL",
   },
+  {
+    id: "chicago",
+    name: "Chicago Marathon",
+    city: "Chicago",
+    officialDistanceM: 42195,
+    courseYear: 2026,
+    start: { lat: 41.880752, lon: -87.62079 },
+    finish: { lat: 41.869995, lon: -87.620539 },
+    lengthM: 42868,
+    attribution: "© OpenStreetMap contributors, ODbL; route from the City of Chicago data portal",
+  },
 ];
