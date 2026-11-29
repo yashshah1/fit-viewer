@@ -53,9 +53,18 @@ describe("parseGpxFile", () => {
     expect(track).toHaveLength(2);
   });
 
-  it("explains that a route export without timestamps can't be analyzed", () => {
+  it("explains that a course file without point times isn't a recorded run", () => {
     const route = gpx(`<trkpt lat="42.00" lon="-71.00"></trkpt><trkpt lat="42.01" lon="-71.00"></trkpt>`);
-    expect(() => parseGpxFile(route)).toThrow(/route export/);
+    expect(() => parseGpxFile(route)).toThrow(/course file/);
+  });
+
+  it("recognises a course file even when its metadata carries a time", () => {
+    const route = `<?xml version="1.0"?>
+<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Course</name><time>2022-06-20T14:35:35Z</time></metadata>
+  <trk><trkseg><trkpt lat="42.00" lon="-71.00"></trkpt><trkpt lat="42.01" lon="-71.00"></trkpt></trkseg></trk>
+</gpx>`;
+    expect(() => parseGpxFile(route)).toThrow(/course file/);
   });
 
   it("rejects files that are not GPX", () => {

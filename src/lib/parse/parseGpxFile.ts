@@ -1,29 +1,27 @@
 import type { ParsedRace } from "@/lib/track";
 import { haversineM } from "@/lib/geo";
 import { buildTrack, TrackParseError, type TimedSample } from "./buildTrack";
+import { isCourseFile, pointPosition, readGpxDocument } from "./gpxDocument";
 
 /** GPX exports carry positions and times but no distance, so distance is summed from the GPS points. */
 export function parseGpxFile(gpxText: string): ParsedRace {
-  const doc = new DOMParser().parseFromString(gpxText, "application/xml");
-  if (doc.getElementsByTagName("parsererror").length > 0 || doc.documentElement.localName !== "gpx") {
-    throw new TrackParseError("This is not a .gpx file.");
+  const doc = readGpxDocument(gpxText);
+  if (isCourseFile(doc)) {
+    throw new TrackParseError(
+      "This is a course file, not a recorded run. Load your race, then use this file to correct its distance.",
+    );
   }
 
   const trackPoints = Array.from(doc.getElementsByTagName("trkpt"));
-  if (trackPoints.length > 0 && doc.getElementsByTagName("time").length === 0) {
-    throw new TrackParseError(
-      "This GPX has a course but no timestamps, so it looks like a route export. Export the recorded activity instead.",
-    );
-  }
 
   const samples: TimedSample[] = [];
   let previous: { lat: number; lon: number; distanceM: number } | undefined;
   for (const trackPoint of trackPoints) {
-    const lat = Number(trackPoint.getAttribute("lat"));
-    const lon = Number(trackPoint.getAttribute("lon"));
+    const position = pointPosition(trackPoint);
     const timeText = trackPoint.getElementsByTagName("time")[0]?.textContent;
     const timeMs = timeText ? Date.parse(timeText) : NaN;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Number.isNaN(timeMs)) continue;
+    if (!position || Number.isNaN(timeMs)) continue;
+    const { lat, lon } = position;
 
     const distanceM = previous ? previous.distanceM + haversineM(previous, { lat, lon }) : 0;
     const cadencePerLeg = numberFromChild(trackPoint, "cad");
