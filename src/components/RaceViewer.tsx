@@ -22,6 +22,7 @@ import { buildComparison, differentCourseMessage, type Comparison, type Comparis
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
+import { isReversedCourse, reversedTrack } from "@/lib/compare/reverse";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
@@ -115,7 +116,18 @@ function comparisonTotals(comparison: Comparison, referenceSec: number): Compari
  * On a course both races are snapped onto the same line, so their distances already agree and lining up by
  * distance is exact. A race that doesn't fit the course falls back to matching GPS positions against this race.
  */
-function buildRaceComparison(reference: TrackPoint[], race: LoadedRace, names: ComparisonNames, course: CourseRoute | null): Comparison {
+function buildRaceComparison(
+  reference: TrackPoint[],
+  race: LoadedRace,
+  names: ComparisonNames,
+  course: CourseRoute | null,
+  isReversed: boolean,
+): Comparison {
+  if (isReversed) {
+    // Played backwards, it runs this race's direction, so everything below lines it up as usual.
+    const comparison = buildRaceComparison(reference, { ...race, track: reversedTrack(race.track) }, names, course, false);
+    return { ...comparison, note: `${comparison.note ?? "Same course: lined up by GPS position"}. ${names.name} ran it in reverse` };
+  }
   const snapped = course && snapToCourse(race.track, course);
   if (!course || !snapped || !("track" in snapped)) {
     const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
@@ -181,6 +193,8 @@ export function RaceViewer() {
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
+  /** The comparison race ran this course the other way round, so it's played backwards to line up. */
+  const [isComparisonReversed, setIsComparisonReversed] = useState(false);
   /** Why the last race picked for comparison wasn't shown: unreadable, or not the same course. */
   const [comparisonError, setComparisonError] = useState<string | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
@@ -332,9 +346,10 @@ export function RaceViewer() {
           comparisonRace!,
           { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
           isCourseMode ? course : null,
+          isComparisonReversed,
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed, isCourseMode, course]);
+  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -416,15 +431,36 @@ export function RaceViewer() {
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
-  /** Comparing different courses gives a meaningless gap, so a mismatched race is refused. */
+  /**
+   * Comparing different courses gives a meaningless gap, so a mismatched race is refused, unless it's
+   * this course run the other way round, which is lined up reversed.
+   */
   function showComparison(race: LoadedRace) {
     const mismatch = loadedRace && differentCourseMessage(loadedRace.track, race.track, race.name);
-    if (mismatch) {
+    const isReversed = mismatch != null && isReversedCourse(loadedRace!.track, race.track);
+    if (mismatch && !isReversed) {
       setComparisonError(mismatch);
       return;
     }
     setComparisonRace(race);
+    setIsComparisonReversed(isReversed);
     setGhostPlan(null);
+    setComparisonError(null);
+  }
+
+  /** Flips the comparison race's direction, as long as it still runs this course that way. */
+  function toggleComparisonReversed() {
+    if (!loadedRace || !comparisonRace) return;
+    const nextIsReversed = !isComparisonReversed;
+    const track = nextIsReversed ? reversedTrack(comparisonRace.track) : comparisonRace.track;
+    const mismatch = differentCourseMessage(loadedRace.track, track, comparisonRace.name);
+    if (mismatch) {
+      setComparisonError(
+        nextIsReversed ? `Can't reverse ${comparisonRace.name}: run backwards, it doesn't follow this race's course.` : mismatch,
+      );
+      return;
+    }
+    setIsComparisonReversed(nextIsReversed);
     setComparisonError(null);
   }
 
@@ -658,6 +694,8 @@ export function RaceViewer() {
         weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
+        isReversed={isComparisonReversed}
+        onToggleReversed={isComparingRace ? toggleComparisonReversed : undefined}
         onStartGhost={() => {
           setComparisonRace(null);
           setComparisonError(null);

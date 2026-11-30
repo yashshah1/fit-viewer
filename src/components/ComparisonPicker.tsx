@@ -14,6 +14,10 @@ type Props = {
   onCompareStrava?: () => void;
   onStartGhost: () => void;
   onRemove: () => void;
+  /** Whether the compared race is played backwards, for one run the other way round. */
+  isReversed: boolean;
+  /** Absent for a ghost, which always runs this race's way. */
+  onToggleReversed?: () => void;
   /** Each race's weather beside its time; null for a ghost, which has no weather of its own. */
   weather: { reference: ReactNode; other: ReactNode } | null;
 };
@@ -25,7 +29,7 @@ const GHOST_LABEL = "Race a ghost";
 const ACTION_BUTTON =
   "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, weather }: Props) {
+export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, onToggleReversed, weather }: Props) {
   if (!totals) {
     const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
@@ -66,6 +70,21 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
           </>
         )}
       </span>
+      {onToggleReversed && (
+        <button
+          type="button"
+          aria-pressed={isReversed}
+          onClick={onToggleReversed}
+          title={`Line ${totals.label} up as if run the other way round`}
+          className={`rounded-full border px-2.5 py-0.5 ${
+            isReversed
+              ? "border-zinc-700 bg-zinc-800 text-white dark:border-zinc-200 dark:bg-zinc-100 dark:text-zinc-900"
+              : "border-zinc-400 text-zinc-700 dark:border-zinc-500 dark:text-zinc-200"
+          }`}
+        >
+          ⇄ Reverse route
+        </button>
+      )}
       <button type="button" onClick={onRemove} aria-label="Stop comparing" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
         ✕
       </button>
