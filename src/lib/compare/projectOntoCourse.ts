@@ -1,4 +1,5 @@
 import { positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
+import { toPlanar, type PlanarPoint } from "@/lib/geo";
 import type { TrackPoint } from "@/lib/track";
 
 /** Fine enough that a straight segment between vertices stays within GPS error of a curving road. */
@@ -20,9 +21,6 @@ const SAME_START_M = 200;
 const SAME_ROUTE_M = 25;
 const SAME_ROUTE_SHARE = 0.8;
 
-const EARTH_RADIUS_M = 6_371_000;
-
-type PlanarPoint = { x: number; y: number };
 type Vertex = PlanarPoint & { positionM: number };
 type Course = { origin: LatLon; vertices: Vertex[] };
 type CourseMatch = { vertexIndex: number; positionM: number; offsetM: number };
@@ -142,15 +140,6 @@ function projectOntoSegment(vertices: Vertex[], index: number, sample: PlanarPoi
     vertexIndex: index,
     positionM: start.positionM + fraction * (end.positionM - start.positionM),
     offsetM: Math.hypot(sample.x - (start.x + fraction * dx), sample.y - (start.y + fraction * dy)),
-  };
-}
-
-/** Equirectangular projection around `origin`: accurate to well under a metre across a city-sized course. */
-function toPlanar([lat, lon]: LatLon, [originLat, originLon]: LatLon): PlanarPoint {
-  const radiansPerDegree = Math.PI / 180;
-  return {
-    x: (lon - originLon) * radiansPerDegree * EARTH_RADIUS_M * Math.cos(originLat * radiansPerDegree),
-    y: (lat - originLat) * radiansPerDegree * EARTH_RADIUS_M,
   };
 }
 

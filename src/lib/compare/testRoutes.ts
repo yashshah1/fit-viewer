@@ -43,3 +43,32 @@ function samplesAlong(waypoints: RoutePoint[], stepM: number): (RoutePoint & { p
   }
   return samples;
 }
+
+/**
+ * Waypoints around a 400 m track, `laneOffsetM` outside the lane-1 line, anticlockwise from
+ * the start of a bend, with the straights running `headingRad` north of east.
+ */
+export function stadiumWaypoints(laps: number, { laneOffsetM = 0, headingRad = 0 } = {}): RoutePoint[] {
+  const halfStraightM = 84.39 / 2;
+  const radiusM = 36.8 + laneOffsetM;
+  const lapM = 2 * 84.39 + 2 * Math.PI * radiusM;
+  const pointAt = (lapFractionM: number): { u: number; v: number } => {
+    const bendM = Math.PI * radiusM;
+    if (lapFractionM < bendM) {
+      const angle = lapFractionM / radiusM - Math.PI / 2;
+      return { u: halfStraightM + radiusM * Math.cos(angle), v: radiusM * Math.sin(angle) };
+    }
+    if (lapFractionM < bendM + 84.39) return { u: halfStraightM - (lapFractionM - bendM), v: radiusM };
+    if (lapFractionM < 2 * bendM + 84.39) {
+      const angle = (lapFractionM - bendM - 84.39) / radiusM + Math.PI / 2;
+      return { u: -halfStraightM + radiusM * Math.cos(angle), v: radiusM * Math.sin(angle) };
+    }
+    return { u: -halfStraightM + (lapFractionM - 2 * bendM - 84.39), v: -radiusM };
+  };
+  const waypoints: RoutePoint[] = [];
+  for (let pathM = 0; pathM <= laps * lapM; pathM += 1) {
+    const { u, v } = pointAt(pathM % lapM);
+    waypoints.push({ x: u * Math.cos(headingRad) - v * Math.sin(headingRad), y: u * Math.sin(headingRad) + v * Math.cos(headingRad) });
+  }
+  return waypoints;
+}

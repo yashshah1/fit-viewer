@@ -1,6 +1,10 @@
+import type { LatLon } from "@/lib/analysis/interpolate";
+
 const EARTH_RADIUS_M = 6371008.8;
 
 export type Position = { lat: number; lon: number };
+/** Metres east (x) and north (y) of a local origin. */
+export type PlanarPoint = { x: number; y: number };
 
 /** Great-circle distance, accurate to well under a metre between neighbouring GPS fixes. */
 export function haversineM(from: Position, to: Position): number {
@@ -11,4 +15,13 @@ export function haversineM(from: Position, to: Position): number {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRadians(from.lat)) * Math.cos(toRadians(to.lat)) * Math.sin(dLon / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(a));
+}
+
+/** Equirectangular projection around `origin`: accurate to well under a metre across a city-sized course. */
+export function toPlanar([lat, lon]: LatLon, [originLat, originLon]: LatLon): PlanarPoint {
+  const radiansPerDegree = Math.PI / 180;
+  return {
+    x: (lon - originLon) * radiansPerDegree * EARTH_RADIUS_M * Math.cos(originLat * radiansPerDegree),
+    y: (lat - originLat) * radiansPerDegree * EARTH_RADIUS_M,
+  };
 }
