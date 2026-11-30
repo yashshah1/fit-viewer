@@ -93,7 +93,7 @@ export function RaceControls({
   );
 }
 
-function SegmentedControl<T extends string>({
+export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,

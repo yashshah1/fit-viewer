@@ -13,6 +13,8 @@ export type SegmentTab = {
   id: string;
   label: string;
   segments: Segment[];
+  /** Controls for this tab's rows, shown beside the tab names. */
+  toolbar?: ReactNode;
   footer?: ReactNode;
   /** Overrides the usual column order. */
   columnOrder?: ColumnKey[];
@@ -153,7 +155,7 @@ export function SegmentTable({
   return (
     // min-w-0 and min-h-0 let the table scroll inside its pane instead of stretching it.
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="mb-2 flex shrink-0 items-center gap-1 text-sm">
+      <div className="mb-2 flex shrink-0 flex-wrap items-center gap-1 text-sm">
         <button
           type="button"
           aria-expanded={!isCollapsed}
@@ -190,6 +192,7 @@ export function SegmentTable({
             ))}
           </div>
         )}
+        {!isCollapsed && activeTab.toolbar && <div className="ml-auto">{activeTab.toolbar}</div>}
       </div>
       <div id={tableId} hidden={isCollapsed} className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-left tabular-nums">

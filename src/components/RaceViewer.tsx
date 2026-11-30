@@ -5,8 +5,10 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { Segment } from "@/lib/analysis/segment";
+import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { stopSegments } from "@/lib/analysis/stops";
+import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName } from "@/lib/analysis/unitSplits";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type Units } from "@/lib/units";
@@ -28,7 +30,7 @@ import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
-import { RaceControls } from "./RaceControls";
+import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
@@ -148,6 +150,7 @@ export function RaceViewer() {
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
   const [isChartSmoothed, setIsChartSmoothed] = useStoredState("smooth", false, isBoolean);
   const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
+  const [trackSplitName, setTrackSplitName] = useStoredState<TrackSplitName>("trackSplit", "400 m", isTrackSplitName);
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
@@ -293,6 +296,13 @@ export function RaceViewer() {
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
   }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed, isCourseMode, course]);
+  const trackSplitRows = useMemo(
+    () =>
+      analysis && raceType === "track-5000"
+        ? withStats(trackSplits(analysis.measuredTrack, trackSplitName), analysis.measuredTrack, analysis.profile)
+        : null,
+    [analysis, raceType, trackSplitName],
+  );
   const selectedSegment = useMemo(
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
@@ -327,7 +337,14 @@ export function RaceViewer() {
     const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const allTabs = [
       ...highlights,
-      { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
+      trackSplitRows
+        ? {
+            id: "splits",
+            label: "Splits",
+            segments: trackSplitRows,
+            toolbar: <SegmentedControl options={TRACK_SPLIT_NAMES} value={trackSplitName} onChange={setTrackSplitName} />,
+          }
+        : { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
       ...laps,
       ...climbTabs,
       ...stopTabs,
@@ -337,7 +354,7 @@ export function RaceViewer() {
     return allTabs.map((tab) =>
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
-  }, [analysis, loadedRace, units, selectedSegment, comparison]);
+  }, [analysis, loadedRace, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
