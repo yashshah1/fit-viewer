@@ -15,6 +15,17 @@ export type LibraryCourse = {
 
 export const COURSE_LIBRARY: LibraryCourse[] = [
   {
+    id: "bmo-vancouver-marathon",
+    name: "BMO Vancouver Marathon",
+    city: "Vancouver",
+    officialDistanceM: 42195,
+    courseYear: 2015,
+    start: { lat: 49.243307, lon: -123.109465 },
+    finish: { lat: 49.288125, lon: -123.122404 },
+    lengthM: 42149,
+    attribution: "Route from the BMO Vancouver Marathon",
+  },
+  {
     id: "boston",
     name: "Boston Marathon",
     city: "Boston",

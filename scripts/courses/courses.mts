@@ -131,4 +131,20 @@ export const COURSE_SPECS: CourseSpec[] = [
     // Confirmed by the user: the course U-turns on Beach Drive at about 24.9 km.
     turnarounds: [{ label: "Beach Drive turnaround", lat: 48.449597, lon: -123.295288 }],
   },
+  {
+    id: "bmo-vancouver-marathon",
+    name: "BMO Vancouver Marathon",
+    city: "Vancouver",
+    // The file is titled "2015 Full Marathon Route"; the user's 2023 race matches it with every sample within 30 m.
+    courseYear: 2015,
+    // Supplied by the user as the race's own route and credited to the race, which the GPX's metadata links to.
+    // Like a route planner's line it isn't built from OSM ways, so check 2 doesn't apply; check 5 still does.
+    routePlannerUrl: "https://bmovanmarathon.ca/",
+    attribution: "Route from the BMO Vancouver Marathon",
+    // Where the user's 2023 race started moving and where the watch stopped, independent of the file.
+    start: { label: "Ontario St start, Queen Elizabeth Park, recorded 2023", lat: 49.243326, lon: -123.109541 },
+    finish: { label: "West Pender St finish, recorded 2023", lat: 49.288169, lon: -123.122661 },
+    // The user's 2023 race U-turns here at about 13.3 km, retracing the 300 m either side of it.
+    turnarounds: [{ label: "Spanish Banks turnaround, recorded 2023", lat: 49.263316, lon: -123.215392 }],
+  },
 ];
