@@ -1,4 +1,4 @@
-import { Encoder, Profile, type FileIdMesg, type RecordMesg, type SplitMesg } from "@garmin/fitsdk";
+import { Encoder, Profile, type EventMesg, type FileIdMesg, type RecordMesg, type SplitMesg } from "@garmin/fitsdk";
 import { describe, expect, it } from "vitest";
 import { TrackParseError } from "./buildTrack";
 import { parseFitFile } from "./parseFitFile";
@@ -15,7 +15,7 @@ type SyntheticRecord = {
   cadencePerLeg?: number;
 };
 
-function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = []): ArrayBuffer {
+function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = [], events: EventMesg[] = []): ArrayBuffer {
   const encoder = new Encoder();
   const fileId: FileIdMesg = {
     manufacturer: "development",
@@ -36,8 +36,13 @@ function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = []): A
     encoder.onMesg(Profile.MesgNum.RECORD, recordMesg);
   }
   for (const split of splits) encoder.onMesg(Profile.MesgNum.SPLIT, split);
+  for (const event of events) encoder.onMesg(Profile.MesgNum.EVENT, event);
   const bytes = encoder.close();
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+function timerEvent(offsetSec: number, eventType: "start" | "stop" | "stopAll"): EventMesg {
+  return { timestamp: new Date(START.getTime() + offsetSec * 1000), event: "timer", eventType };
 }
 
 describe("parseFitFile", () => {
@@ -116,6 +121,45 @@ describe("parseFitFile", () => {
       { gait: "hike", startSec: 200, endSec: 290 },
       { gait: "stand", startSec: 290, endSec: 300 },
     ]);
+  });
+
+  it("drops a few seconds recorded after the watch was stopped and restarted", () => {
+    const { track } = parseFitFile(
+      encodeActivity(
+        [
+          { offsetSec: 0, distanceM: 0 },
+          { offsetSec: 600, distanceM: 2000 },
+          { offsetSec: 1200, distanceM: 2005 },
+          { offsetSec: 1207, distanceM: 2010 },
+        ],
+        [],
+        [
+          timerEvent(0, "start"),
+          timerEvent(600, "stopAll"),
+          timerEvent(1200, "start"),
+          timerEvent(1207, "stopAll"),
+        ],
+      ),
+    );
+
+    expect(track.map((point) => point.elapsedSec)).toEqual([0, 600]);
+  });
+
+  it("keeps running recorded after a mid-race pause", () => {
+    const { track } = parseFitFile(
+      encodeActivity(
+        [
+          { offsetSec: 0, distanceM: 0 },
+          { offsetSec: 600, distanceM: 2000 },
+          { offsetSec: 700, distanceM: 2000 },
+          { offsetSec: 1300, distanceM: 4000 },
+        ],
+        [],
+        [timerEvent(0, "start"), timerEvent(600, "stop"), timerEvent(700, "start"), timerEvent(1300, "stopAll")],
+      ),
+    );
+
+    expect(track.at(-1)?.elapsedSec).toBe(1300);
   });
 
   it("rejects files that are not .fit", () => {

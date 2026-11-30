@@ -1,8 +1,11 @@
-import { Decoder, Stream } from "@garmin/fitsdk";
+import { Decoder, Stream, type EventMesg } from "@garmin/fitsdk";
 import type { Gait, GaitSpan, ParsedRace, TimeSpan } from "@/lib/track";
 import { buildTrack, TrackParseError } from "./buildTrack";
 
 const SEMICIRCLES_TO_DEGREES = 180 / 2 ** 31;
+
+/** Less than this after the watch was stopped is a bumped button, not more racing. */
+const MAX_STRAY_RESTART_M = 50;
 
 /** Garmin's run/walk detection writes one split per stretch of running, walking or standing. */
 const GAIT_BY_SPLIT_TYPE: Partial<Record<string, Gait>> = { rwdRun: "run", rwdWalk: "hike", rwdStand: "stand" };
@@ -40,7 +43,7 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
       ];
     },
   );
-  const { track, startMs } = buildTrack(samples);
+  const { track, startMs } = buildTrack(dropStrayRestart(samples, messages.eventMesgs ?? []));
   const toTimeSpan = (startTime: unknown, totalElapsedTime: number | undefined): TimeSpan | null => {
     if (!(startTime instanceof Date) || totalElapsedTime == null) return null;
     const startSec = (startTime.getTime() - startMs) / 1000;
@@ -58,4 +61,32 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
   // The session and each lap repeat the same zone settings.
   const zones = (messages.timeInZoneMesgs ?? []).find((mesg) => mesg.hrZoneHighBoundary?.length);
   return { track, startMs, laps, gaitSpans, hrZoneBoundariesBpm: zones?.hrZoneHighBoundary ?? [] };
+}
+
+type Sample = { timeMs: number; distanceM: number };
+
+/**
+ * Runners stop the watch at the finish and sometimes restart it by accident minutes later.
+ * Keeping those few seconds would count the whole gap as race time.
+ */
+function dropStrayRestart<T extends Sample>(samples: T[], events: EventMesg[]): T[] {
+  const lastSampleMs = maxOf(samples.map((sample) => sample.timeMs));
+  const stopTimesMs = events.flatMap(({ event, eventType, timestamp }) =>
+    event === "timer" && (eventType === "stop" || eventType === "stopAll") && timestamp instanceof Date
+      ? [timestamp.getTime()]
+      : [],
+  );
+  const lastStopMs = maxOf(stopTimesMs.filter((stopMs) => stopMs < lastSampleMs));
+  if (!Number.isFinite(lastStopMs)) return samples;
+
+  const beforeStop = samples.filter((sample) => sample.timeMs <= lastStopMs);
+  if (beforeStop.length === 0) return samples;
+  const distanceAtStopM = maxOf(beforeStop.map((sample) => sample.distanceM));
+  const finalDistanceM = maxOf(samples.map((sample) => sample.distanceM));
+  return finalDistanceM - distanceAtStopM < MAX_STRAY_RESTART_M ? beforeStop : samples;
+}
+
+/** Spreading a day-long recording into Math.max would overflow the call stack. */
+function maxOf(values: number[]): number {
+  return values.reduce((max, value) => Math.max(max, value), -Infinity);
 }

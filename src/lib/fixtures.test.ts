@@ -120,3 +120,14 @@ it.skipIf(!existsSync(`fixtures/${SQUAMISH}`))("reproduces Garmin's time in hear
   const garminSec = [88.9, 2445.0, 13104.2, 12230.9, 1254.9, 44.0, 0];
   allTerrain.forEach((seconds, zone) => expect(Math.abs(seconds - garminSec[zone])).toBeLessThan(5));
 });
+
+const TWILIGHT = "Twilight5000_2026.fit";
+
+it.skipIf(!existsSync(`fixtures/${TWILIGHT}`))("ends the Twilight 5000 when the watch was stopped, not at the stray restart", () => {
+  const { track, laps } = parseFixture(TWILIGHT);
+  const analysis = analyzeRace(track, detectRaceType(track), "watch", "km", laps);
+
+  // The timer stops 1106 s after the start and restarts 528 s later for another 7 s.
+  expect(analysis.totalSec).toBeLessThan(1110);
+  expect(analysis.laps.at(-1)!.durationSec).toBeLessThan(210);
+});
