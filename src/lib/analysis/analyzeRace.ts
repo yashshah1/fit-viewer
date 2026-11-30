@@ -148,7 +148,7 @@ function windowSegments(track: TrackPoint[], extreme: Extreme, distances: Window
  * Drops time spent standing still before the start line and after the finish,
  * since watches are often started in the corral and stopped well after finishing.
  */
-function trimStationaryEnds(track: TrackPoint[]): TrackPoint[] {
+export function trimStationaryEnds(track: TrackPoint[]): TrackPoint[] {
   const startDistanceM = track[0].distanceM;
   const finishDistanceM = track[track.length - 1].distanceM;
   const firstMovingIndex = track.findIndex((point) => point.distanceM > startDistanceM);
