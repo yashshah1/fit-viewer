@@ -73,7 +73,8 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 - **Parse failures** throw `TrackParseError` with a user-facing message. Callers show `error.message` for that type and a generic message otherwise.
 - **Strava allows 100 reads per 15 minutes.** Cache scans and lookups per page, as `StravaCompareDialog` and `RaceWeather` do. Strava brand guidelines forbid restyling the Connect button and the "Powered by Strava" marks.
 - **Next 16 config** sets `cacheComponents: true`. A component that reads search params needs a Suspense boundary. Route handlers that read the request must let `unstable_rethrow` through. Check `node_modules/next/dist/docs/` before using any Next API.
-- **Styling** is Tailwind v4 utility classes with `zinc` greys and `dark:` variants. The only CSS files are `globals.css`, `RouteMap.css` and `chart.css`.
+- **Styling** is Tailwind v4 utility classes with `zinc` greys and `dark:` variants. The only CSS files are `globals.css`, `RouteMap.css` and `chart.css`, plus Font Awesome's stylesheet imported in `layout.tsx`.
+- **Icons** are Font Awesome Free: import each one (`faCheck` from `@fortawesome/free-solid-svg-icons`) and render `<FontAwesomeIcon>`. `.font-awesome.md` has the setup.
 - **Commits** use a subject that describes the user-visible change in the imperative ("Show the race's weather under the race controls") and a body that explains why. PRs stay small.
 
 ## Env

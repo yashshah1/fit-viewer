@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { config } from "@fortawesome/fontawesome-svg-core";
+import "@fortawesome/fontawesome-svg-core/styles.css";
+
+// Next ships the stylesheet above with the server-rendered page. Left to inject its own copy
+// in the browser, Font Awesome would show oversized icons until that copy loads.
+config.autoAddCss = false;
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
