@@ -16,8 +16,8 @@ type Props = {
   onRemove: () => void;
   /** The compared race is played backwards, after the user confirmed it ran this course the other way round. */
   isReversed: boolean;
-  /** Which race was cropped to the stretch both ran, after the user agreed to it. */
-  croppedSide: "reference" | "comparison" | null;
+  /** Which races were cropped to the stretch both ran, after the user agreed to it. */
+  cropped: { reference: boolean; comparison: boolean };
   /** Each race's weather beside its time; null for a ghost, which has no weather of its own. */
   weather: { reference: ReactNode; other: ReactNode } | null;
 };
@@ -29,7 +29,7 @@ const GHOST_LABEL = "Race a ghost";
 const ACTION_BUTTON =
   "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, croppedSide, weather }: Props) {
+export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather }: Props) {
   if (!totals) {
     const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
@@ -54,12 +54,12 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
       <div className="flex items-baseline gap-3">
         <RaceTotal colorVar="--chart-series" label={totals.referenceLabel} seconds={totals.referenceSec} />
-        {croppedSide === "reference" && <CroppedBadge />}
+        {cropped.reference && <CroppedBadge />}
         {weather?.reference}
       </div>
       <div className="flex items-baseline gap-3">
         <RaceTotal colorVar="--chart-series-2" label={totals.label} seconds={totals.otherSec} />
-        {croppedSide === "comparison" && <CroppedBadge />}
+        {cropped.comparison && <CroppedBadge />}
         {isReversed && (
           <span className="self-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
             ⇄ Reversed

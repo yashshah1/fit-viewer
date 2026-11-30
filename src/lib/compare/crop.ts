@@ -4,53 +4,131 @@ import { haversineM } from "@/lib/geo";
 import type { TrackPoint } from "@/lib/track";
 import { courseMismatch, projectOntoCourse, SAME_START_M } from "./projectOntoCourse";
 
-/** Which of the two races to crop so they cover the same stretch. */
+/** One of the two races being compared. */
 export type CropSide = "reference" | "comparison";
-export type CropPlan = { side: CropSide; range: DistanceRange };
+
+/** The stretch each race was cropped to, in its own `distanceM`; null leaves that race whole. */
+export type CropPlan = Record<CropSide, DistanceRange | null>;
+
+/** The same road run the same way, as a stretch of each race. */
+export type SharedStretch = Record<CropSide, DistanceRange>;
+
+/** How often along the comparison a shared stretch is looked for; the crop's start is found to about this. */
+const CANDIDATE_SPACING_M = 100;
+/** Within this of the other race's route counts as on it, as when lining two races up. */
+const ON_ROUTE_M = 30;
+/** Following the comparison stops after this far off the reference's route; further on is a new stretch. */
+const MAX_UNMATCHED_M = 500;
+/**
+ * Two stretches that carry on from one another are one, across a side trip either race made, such as
+ * a detour to water or a spur the other skipped, or a patch of lost GPS, up to this long.
+ */
+const MAX_SIDE_TRIP_M = 2000;
+/** Too little shared to be worth comparing: under this share of the shorter race. */
+const MIN_SHARED_SHARE = 0.5;
+/** Trimming less than this off either end leaves a race whole; watches start and stop a little apart. */
+const MIN_TRIM_M = SAME_START_M;
+/** Reference samples kept for finding where it passes a point; plenty finer than the on-route distance. */
+const PASS_SEARCH_SPACING_M = 10;
 
 /**
- * When one race covers only part of the other's route, such as a half run along a marathon's second half
- * or a 10k through the middle of it, the stretch of the longer race to crop to so both cover the same road.
- * Null when neither lies along the other. Ranges are in the longer race's own `distanceM`.
+ * How to crop two races that share only part of their route so they cover the same road: one run
+ * along part of the other (a half on a marathon's second half, a 10k through its middle), or two that
+ * set off from different places and join up, like two rim-to-rim runs down different trails.
+ * Crops one race or both; null when they share too little of the route to compare.
  */
 export function cropToSharedStretch(reference: TrackPoint[], comparison: TrackPoint[]): CropPlan | null {
-  // Cropping the comparison leaves the race on screen as it is, so it's tried first.
-  const comparisonRange = sharedStretch(comparison, reference);
-  if (comparisonRange) return { side: "comparison", range: comparisonRange };
-  const referenceRange = sharedStretch(reference, comparison);
-  return referenceRange ? { side: "reference", range: referenceRange } : null;
-}
-
-/**
- * The stretch of `whole` that `part` ran, or null when `part` doesn't lie along it. Each time `whole`
- * passes near `part`'s start is tried in turn, so a lapped course still finds the right pass.
- */
-export function sharedStretch(whole: TrackPoint[], part: TrackPoint[]): DistanceRange | null {
-  const partStart = part.find(hasPosition);
-  if (!partStart) return null;
-
-  for (const startIndex of passesNear(whole, partStart)) {
-    const tail = whole.slice(startIndex);
-    const positionsM = projectOntoCourse(tail, part).filter((positionM) => positionM != null);
-    if (positionsM.length === 0) continue;
-    // Reduced rather than spread: an ultra has more samples than a call can take as arguments.
-    const endDistanceM = positionsM.reduce((furthestM, positionM) => Math.max(furthestM, positionM), -Infinity);
-    const range = { startDistanceM: tail[0].distanceM, endDistanceM };
-    const cropped = croppedTrack(whole, range);
-    if (cropped.length >= 2 && courseMismatch(cropped, part) == null && courseMismatch(part, cropped) == null) return range;
+  const shorterM = Math.min(trackSpanM(reference), trackSpanM(comparison));
+  for (const stretch of sharedStretches(reference, comparison)) {
+    if (spanM(stretch.comparison) < MIN_SHARED_SHARE * shorterM) break;
+    const plan = { reference: trimOrNull(reference, stretch.reference), comparison: trimOrNull(comparison, stretch.comparison) };
+    if (!plan.reference && !plan.comparison) continue;
+    const croppedReference = plan.reference ? croppedTrack(reference, plan.reference) : reference;
+    const croppedComparison = plan.comparison ? croppedTrack(comparison, plan.comparison) : comparison;
+    if (courseMismatch(croppedReference, croppedComparison) == null && courseMismatch(croppedComparison, croppedReference) == null) {
+      return plan;
+    }
   }
   return null;
 }
 
-/** For each time the track comes within the start distance of `point`, the index of its closest sample. */
-function passesNear(track: TrackPoint[], point: TrackPoint & { lat: number; lon: number }): number[] {
+/**
+ * Every stretch the two races ran together the same way, longest first. Walks the comparison and, at each
+ * point not already inside a stretch, follows the reference forward from every time it passed there,
+ * so an out-and-back or a lapped course still finds the pass going the same way.
+ */
+export function sharedStretches(reference: TrackPoint[], comparison: TrackPoint[]): SharedStretch[] {
+  const searchIndices = locatedEvery(reference, PASS_SEARCH_SPACING_M);
+  const stretches: SharedStretch[] = [];
+  let coveredToM = -Infinity;
+  let lastCandidateM = -Infinity;
+  for (let index = 0; index < comparison.length; index++) {
+    const point = comparison[index];
+    if (!hasPosition(point) || point.distanceM <= coveredToM || point.distanceM < lastCandidateM + CANDIDATE_SPACING_M) continue;
+    lastCandidateM = point.distanceM;
+    for (const referenceIndex of passesNear(reference, searchIndices, point)) {
+      const stretch = sharedFrom(reference, referenceIndex, comparison, index);
+      if (!stretch) continue;
+      stretches.push(stretch);
+      coveredToM = Math.max(coveredToM, stretch.comparison.endDistanceM);
+    }
+  }
+  return joinSideTrips(stretches).sort((a, b) => spanM(b.comparison) - spanM(a.comparison));
+}
+
+/** Joins stretches where one picks up shortly after another leaves off, in both races. */
+function joinSideTrips(stretches: SharedStretch[]): SharedStretch[] {
+  const joined: SharedStretch[] = [];
+  for (const stretch of stretches.toSorted((a, b) => a.comparison.startDistanceM - b.comparison.startDistanceM)) {
+    const carriesOn = (earlier: SharedStretch) =>
+      (["reference", "comparison"] as const).every((side) => {
+        const gapM = stretch[side].startDistanceM - earlier[side].endDistanceM;
+        return gapM >= -ON_ROUTE_M && gapM <= MAX_SIDE_TRIP_M;
+      });
+    // Short scraps where the routes cross can sit between the two halves, so any earlier stretch may be the one.
+    const index = joined.findIndex(carriesOn);
+    if (index < 0) {
+      joined.push(stretch);
+      continue;
+    }
+    const earlier = joined[index];
+    joined[index] = {
+      reference: { ...earlier.reference, endDistanceM: Math.max(earlier.reference.endDistanceM, stretch.reference.endDistanceM) },
+      comparison: { ...earlier.comparison, endDistanceM: Math.max(earlier.comparison.endDistanceM, stretch.comparison.endDistanceM) },
+    };
+  }
+  return joined;
+}
+
+/** How far the two run together from these two samples, until the comparison leaves the reference's route for good. */
+function sharedFrom(reference: TrackPoint[], referenceIndex: number, comparison: TrackPoint[], comparisonIndex: number): SharedStretch | null {
+  const referenceTail = reference.slice(referenceIndex);
+  const comparisonTail = comparison.slice(comparisonIndex);
+  const positionsM = projectOntoCourse(referenceTail, comparisonTail, ON_ROUTE_M, MAX_UNMATCHED_M);
+  if (positionsM[0] == null) return null;
+  let lastMatch = 0;
+  for (let index = 1; index < positionsM.length; index++) {
+    if (positionsM[index] == null) continue;
+    if (comparisonTail[index].distanceM - comparisonTail[lastMatch].distanceM > MAX_UNMATCHED_M) break;
+    lastMatch = index;
+  }
+  if (lastMatch === 0) return null;
+  return {
+    reference: { startDistanceM: referenceTail[0].distanceM, endDistanceM: positionsM[lastMatch]! },
+    comparison: { startDistanceM: comparisonTail[0].distanceM, endDistanceM: comparisonTail[lastMatch].distanceM },
+  };
+}
+
+/** For each time the track passes within the on-route distance of `point`, the index of its closest sample. */
+function passesNear(track: TrackPoint[], searchIndices: number[], point: TrackPoint & { lat: number; lon: number }): number[] {
   const closest: number[] = [];
   let passIndex = -1;
   let passGapM = Infinity;
-  for (let index = 0; index <= track.length; index++) {
+  for (let search = 0; search <= searchIndices.length; search++) {
+    const index = searchIndices[search];
     const sample = track[index];
     const gapM = sample && hasPosition(sample) ? haversineM(sample, point) : Infinity;
-    if (gapM <= SAME_START_M) {
+    if (gapM <= ON_ROUTE_M) {
       if (gapM < passGapM) [passIndex, passGapM] = [index, gapM];
     } else if (passIndex >= 0) {
       closest.push(passIndex);
@@ -59,6 +137,29 @@ function passesNear(track: TrackPoint[], point: TrackPoint & { lat: number; lon:
   }
   return closest;
 }
+
+/** Indices of samples with GPS, at least `stepM` apart along the track. */
+function locatedEvery(track: TrackPoint[], stepM: number): number[] {
+  const indices: number[] = [];
+  let lastM = -Infinity;
+  track.forEach((point, index) => {
+    if (hasPosition(point) && point.distanceM - lastM >= stepM) {
+      indices.push(index);
+      lastM = point.distanceM;
+    }
+  });
+  return indices;
+}
+
+/** The range to crop to, or null when it would trim next to nothing off either end. */
+function trimOrNull(track: TrackPoint[], range: DistanceRange): DistanceRange | null {
+  const trimsStart = range.startDistanceM - track[0].distanceM >= MIN_TRIM_M;
+  const trimsEnd = track[track.length - 1].distanceM - range.endDistanceM >= MIN_TRIM_M;
+  return trimsStart || trimsEnd ? range : null;
+}
+
+const spanM = (range: DistanceRange) => range.endDistanceM - range.startDistanceM;
+const trackSpanM = (track: TrackPoint[]) => track[track.length - 1].distanceM - track[0].distanceM;
 
 function hasPosition(point: TrackPoint): point is TrackPoint & { lat: number; lon: number } {
   return point.lat != null && point.lon != null;

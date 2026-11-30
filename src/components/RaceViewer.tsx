@@ -22,7 +22,7 @@ import { buildComparison, differentCourseMessage, type Comparison, type Comparis
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
-import { cropToSharedStretch, type CropPlan, type CropSide } from "@/lib/compare/crop";
+import { cropToSharedStretch, type CropPlan } from "@/lib/compare/crop";
 import { isReversedCourse } from "@/lib/compare/reverse";
 import { cropRace } from "@/lib/cropRace";
 import { reversedTrack } from "@/lib/reverseTrack";
@@ -175,16 +175,29 @@ function ComparisonSuggestionPrompt({
     );
     acceptLabel = "Yes, compare it reversed";
   } else {
-    const { side, range } = suggestion.crop;
-    const [shorterName, longerName] = side === "comparison" ? [referenceName, race.name] : [race.name, referenceName];
-    const stretch = `${formatDistance(range.startDistanceM, units)}–${formatDistance(range.endDistanceM, units)} ${units}`;
-    message = (
-      <>
-        {shorterName} looks like part of {longerName}: it covers {stretch} of it.{" "}
-        <span className="font-semibold">Crop {longerName} to the same stretch and compare the two?</span>
-      </>
-    );
-    acceptLabel = "Yes, crop and compare";
+    const { reference, comparison } = suggestion.crop;
+    const stretch = (range: DistanceRange) =>
+      `${formatDistance(range.startDistanceM, units)}–${formatDistance(range.endDistanceM, units)} ${units}`;
+    if (reference && comparison) {
+      const sharedM = Math.min(reference.endDistanceM - reference.startDistanceM, comparison.endDistanceM - comparison.startDistanceM);
+      message = (
+        <>
+          {referenceName} and {race.name} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
+          {stretch(reference)} of {referenceName} and {stretch(comparison)} of {race.name}.{" "}
+          <span className="font-semibold">Crop both to the shared stretch and compare them?</span>
+        </>
+      );
+      acceptLabel = "Yes, crop both and compare";
+    } else {
+      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, comparison] : [race.name, referenceName, reference!];
+      message = (
+        <>
+          {shorterName} looks like part of {longerName}: it covers {stretch(range)} of it.{" "}
+          <span className="font-semibold">Crop {longerName} to the same stretch and compare the two?</span>
+        </>
+      );
+      acceptLabel = "Yes, crop and compare";
+    }
   }
   return (
     <div
@@ -277,8 +290,8 @@ export function RaceViewer() {
    * whether it should. Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
    */
   const [comparisonSuggestion, setComparisonSuggestion] = useState<ComparisonSuggestion | null>(null);
-  /** Which race was cropped to the stretch both ran, once the user agreed to it. */
-  const [croppedSide, setCroppedSide] = useState<CropSide | null>(null);
+  /** How the two races were cropped to the stretch both ran, once the user agreed to it. */
+  const [cropPlan, setCropPlan] = useState<CropPlan | null>(null);
   /** This race as loaded, while it's shown cropped to match a shorter comparison; stopping the comparison restores it. */
   const [uncroppedRace, setUncroppedRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
@@ -433,14 +446,14 @@ export function RaceViewer() {
           isComparisonReversed,
         );
     const noted =
-      croppedSide && !ghostPlan
+      cropPlan && !ghostPlan
         ? {
             ...built,
             note: `Cropped to the stretch both races ran. ${built.note ?? (built.alignment === "course" ? "Lined up by GPS position" : "Lined up by watch distance")}`,
           }
         : built;
     return isChartSmoothed ? { ...noted, samples: smoothSamples(noted.samples, SMOOTHING_RADIUS) } : noted;
-  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, croppedSide, ghostPlan, isChartSmoothed, isCourseMode, course]);
+  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, cropPlan, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -551,7 +564,7 @@ export function RaceViewer() {
   function startComparison(race: LoadedRace, isReversed: boolean) {
     setComparisonRace(race);
     setIsComparisonReversed(isReversed);
-    setCroppedSide(null);
+    setCropPlan(null);
     setComparisonSuggestion(null);
     setGhostPlan(null);
     setComparisonError(null);
@@ -563,19 +576,18 @@ export function RaceViewer() {
   }
 
   /**
-   * Compares `race` with this one after cropping whichever is longer to the stretch both ran, as `crop`
-   * says. Cropping this race shows its shared stretch as the race, keeping the original for `stopComparing`.
+   * Compares `race` with this one after cropping either or both to the stretch both ran, as `plan` says.
+   * Cropping this race shows its shared stretch as the race, keeping the original for `stopComparing`.
    */
-  function startCroppedComparison(race: LoadedRace, { side, range }: CropPlan) {
-    if (side === "comparison") {
-      startComparison(cropRace(race, range), false);
-    } else {
+  function startCroppedComparison(race: LoadedRace, plan: CropPlan) {
+    const compared = plan.comparison ? cropRace(race, plan.comparison) : race;
+    if (plan.reference) {
       const original = uncroppedRace ?? loadedRace!;
-      showRace(cropRace(loadedRace!, range), original.name, original.stravaActivityId);
-      startComparison(race, false);
+      showRace(cropRace(loadedRace!, plan.reference), original.name, original.stravaActivityId);
       setUncroppedRace(original);
     }
-    setCroppedSide(side);
+    startComparison(compared, false);
+    setCropPlan(plan);
   }
 
   /** Ends any comparison or ghost, putting this race back as loaded if it was cropped to match. */
@@ -586,7 +598,7 @@ export function RaceViewer() {
     }
     setComparisonRace(null);
     setGhostPlan(null);
-    setCroppedSide(null);
+    setCropPlan(null);
   }
 
   async function handleComparisonFile(file: File) {
@@ -685,7 +697,7 @@ export function RaceViewer() {
     setComparisonError(null);
     setGhostPlan(null);
     setComparisonSuggestion(null);
-    setCroppedSide(null);
+    setCropPlan(null);
     setUncroppedRace(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
@@ -823,7 +835,7 @@ export function RaceViewer() {
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
         isReversed={isComparingRace && isComparisonReversed}
-        croppedSide={isComparingRace ? croppedSide : null}
+        cropped={{ reference: isComparingRace && cropPlan?.reference != null, comparison: isComparingRace && cropPlan?.comparison != null }}
         onStartGhost={() => {
           setComparisonRace(null);
           setComparisonError(null);

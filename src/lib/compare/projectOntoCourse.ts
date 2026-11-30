@@ -29,10 +29,17 @@ type CourseMatch = { vertexIndex: number; positionM: number; offsetM: number };
 /**
  * Where along the reference course each sample of `other` was, in the reference's own `distanceM`
  * so it can be passed straight to `timeAtDistance(reference, …)`. Positions never decrease;
- * samples without GPS or more than `offRouteM` off the route are null.
+ * samples without GPS or more than `offRouteM` off the route are null. With `giveUpAfterM`, matching
+ * stops once `other` has gone that far without touching the route, leaving the rest null; searching
+ * on would cost more with every sample, since the window widens to let a long detour rejoin.
  */
-export function projectOntoCourse(reference: TrackPoint[], other: TrackPoint[], offRouteM = OFF_ROUTE_M): (number | null)[] {
-  return matchToCourse(buildCourse(reference), other, offRouteM).map((match) =>
+export function projectOntoCourse(
+  reference: TrackPoint[],
+  other: TrackPoint[],
+  offRouteM = OFF_ROUTE_M,
+  giveUpAfterM = Infinity,
+): (number | null)[] {
+  return matchToCourse(buildCourse(reference), other, offRouteM, giveUpAfterM).map((match) =>
     match && match.offsetM <= offRouteM ? match.positionM : null,
   );
 }
@@ -90,7 +97,7 @@ function buildCourse(reference: TrackPoint[]): Course {
  * Walks `other` forward along the course, matching each GPS sample to the nearest segment
  * a little ahead of the previous match. Null for samples without GPS.
  */
-function matchToCourse(course: Course, other: TrackPoint[], offRouteM: number): (CourseMatch | null)[] {
+function matchToCourse(course: Course, other: TrackPoint[], offRouteM: number, giveUpAfterM = Infinity): (CourseMatch | null)[] {
   const { vertices } = course;
   if (vertices.length < 2) return other.map(() => null);
   let anchor = { vertexIndex: 0, positionM: vertices[0].positionM, otherDistanceM: other[0].distanceM };
@@ -98,6 +105,7 @@ function matchToCourse(course: Course, other: TrackPoint[], offRouteM: number): 
   return other.map((point) => {
     if (!hasPosition(point)) return null;
     const coveredM = point.distanceM - anchor.otherDistanceM;
+    if (coveredM > giveUpAfterM) return null;
     const searchEnd = Math.min(
       anchor.vertexIndex + Math.ceil((SEARCH_AHEAD_M + coveredM) / VERTEX_SPACING_M),
       vertices.length - 1,
