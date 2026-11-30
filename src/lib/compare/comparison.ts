@@ -21,6 +21,8 @@ export type Comparison = ComparisonNames & {
   /** Positive where the other race was behind the reference. */
   delta: CourseDeltaPoint[];
   samples: ChartSample[];
+  /** Where the reference race's own clock and distance start, for running gaps measured from the gun. */
+  referenceStart: { distanceM: number; elapsedSec: number };
   /** Replaces the chart's default explanation of how the two were lined up. */
   note?: string;
 };
@@ -39,7 +41,16 @@ export function buildComparison(
   const alignment: Alignment = forcedAlignment ?? (isSameCourse(reference, other) ? "course" : "distance");
   const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
-  return { ...names, alignment, aligned, track: other, delta, samples: aligned.length >= 2 ? chartSamples(aligned) : [] };
+  const { distanceM, elapsedSec } = reference[0];
+  return {
+    ...names,
+    alignment,
+    aligned,
+    track: other,
+    delta,
+    samples: aligned.length >= 2 ? chartSamples(aligned) : [],
+    referenceStart: { distanceM, elapsedSec },
+  };
 }
 
 /**
@@ -77,6 +88,16 @@ export function comparisonTimeForSpan(comparison: Comparison, startDistanceM: nu
     return null;
   }
   return timeAtDistance(aligned, endDistanceM) - timeAtDistance(aligned, startDistanceM);
+}
+
+/**
+ * How many seconds the reference race was ahead on reaching `distanceM`, given its own clock time
+ * there; negative when behind, null where the other race has no data.
+ */
+export function aheadAt(comparison: Comparison, distanceM: number, referenceElapsedSec: number): number | null {
+  const { referenceStart } = comparison;
+  const otherSec = comparisonTimeForSpan(comparison, referenceStart.distanceM, distanceM);
+  return otherSec == null ? null : otherSec - (referenceElapsedSec - referenceStart.elapsedSec);
 }
 
 function alignByDistance(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {

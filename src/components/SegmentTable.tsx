@@ -3,7 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import { aheadAt, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import type { StopTimes } from "@/lib/compare/matchStops";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
@@ -210,6 +210,12 @@ export function SegmentTable({
                   <th className="whitespace-nowrap py-2 pl-4 font-medium">
                     <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
                   </th>
+                  <th
+                    title={`How far ${comparison.referenceLabel} led (+) or trailed (−) ${comparison.label} at the end of each row`}
+                    className="whitespace-nowrap py-2 pl-3 text-right font-medium"
+                  >
+                    Lead
+                  </th>
                 </>
               ) : (
                 <th className="py-2 pl-3 text-right font-medium">Time</th>
@@ -258,6 +264,9 @@ export function SegmentTable({
                               label={comparison.label}
                             />
                           </td>
+                          <td className="whitespace-nowrap py-2 pl-3 text-right">
+                            <RunningGap aheadSec={segment.group === "stops" ? null : aheadAt(comparison, segment.endDistanceM, segment.endSec)} />
+                          </td>
                         </>
                       )}
                       {columns.map((column) => (
@@ -289,6 +298,20 @@ function RaceTimeHeader({ colorVar, label }: { colorVar: string; label: string }
       <span className="mr-1.5 inline-block h-0.5 w-3 align-middle" style={{ background: `var(${colorVar})` }} />
       {label}
     </th>
+  );
+}
+
+/** Coloured like the comparison bars: the reference's colour while it leads, the other race's while it trails. */
+function RunningGap({ aheadSec }: { aheadSec: number | null }) {
+  if (aheadSec == null) return "–";
+  const roundedSec = Math.round(aheadSec);
+  if (roundedSec === 0) return <span className="text-zinc-500">0:00</span>;
+  const colorVar = roundedSec > 0 ? "--chart-series" : "--chart-series-2";
+  return (
+    <span className="font-medium" style={{ color: `var(${colorVar})` }}>
+      {roundedSec > 0 ? "+" : "−"}
+      {formatDuration(Math.abs(roundedSec))}
+    </span>
   );
 }
 

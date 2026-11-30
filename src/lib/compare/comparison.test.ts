@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { buildComparison, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
+import { aheadAt, buildComparison, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
@@ -25,6 +25,18 @@ describe("buildComparison", () => {
 
     expect(comparisonTimeForSpan(comparison, 0, 1000)).toBeCloseTo(290, 6);
     expect(comparisonTimeForSpan(comparison, 3000, 4500)).toBeNull();
+  });
+});
+
+describe("aheadAt", () => {
+  it("gives the running gap from the start, positive where the reference leads", () => {
+    const reference = trackFromPace(5000, () => 300);
+    const other = trackFromPace(5000, (d) => (d < 2000 ? 290 : 310));
+    const comparison = buildComparison(reference, other, { name: "Other", label: "Other", referenceLabel: "This" });
+
+    // At 2000 m the other race is 20 s up; by 4000 m it has given those back.
+    expect(aheadAt(comparison, 2000, 600)).toBeCloseTo(-20, 6);
+    expect(aheadAt(comparison, 4000, 1200)).toBeCloseTo(0, 6);
   });
 });
 
