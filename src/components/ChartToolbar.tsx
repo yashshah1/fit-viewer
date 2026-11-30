@@ -2,10 +2,13 @@
 
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { formatDistance, type Units } from "@/lib/units";
-import { PANEL_LABELS, type PanelKey } from "./RaceChart";
+import { PANEL_LABELS, type ChartStyle, type PanelKey } from "./RaceChart";
+import { SegmentedControl } from "./RaceControls";
 
 type Props = {
   units: Units;
+  chartStyle: ChartStyle;
+  onChartStyleChange: (chartStyle: ChartStyle) => void;
   selection: DistanceRange | null;
   isZoomed: boolean;
   onToggleZoom: () => void;
@@ -19,6 +22,9 @@ type Props = {
   smoothingWindowM: number;
   onShowShortcuts: () => void;
 };
+
+const CHART_STYLES: readonly ChartStyle[] = ["line", "bars"];
+const chartStyleLabel = (style: ChartStyle) => (style === "line" ? "Line" : "Bars");
 
 export function ChartToolbar(props: Props) {
   const { units, selection, hiddenPanels } = props;
@@ -63,15 +69,19 @@ export function ChartToolbar(props: Props) {
             "Drag on the chart to select a stretch"
           )}
         </p>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={props.isSmoothed}
-            onChange={(event) => props.onSmoothedChange(event.target.checked)}
-            className="accent-zinc-900 dark:accent-zinc-100"
-          />
-          Smooth ({props.smoothingWindowM} m)
-        </label>
+        <SegmentedControl options={CHART_STYLES} value={props.chartStyle} onChange={props.onChartStyleChange} label={chartStyleLabel} />
+        {/* Bars already average each row, so there's nothing to smooth. */}
+        {props.chartStyle === "line" && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={props.isSmoothed}
+              onChange={(event) => props.onSmoothedChange(event.target.checked)}
+              className="accent-zinc-900 dark:accent-zinc-100"
+            />
+            Smooth ({props.smoothingWindowM} m)
+          </label>
+        )}
         <button
           type="button"
           onClick={props.onShowShortcuts}

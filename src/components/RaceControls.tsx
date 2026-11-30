@@ -97,10 +97,12 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  label = (option) => option,
 }: {
   options: readonly T[];
   value: T;
   onChange: (value: T) => void;
+  label?: (option: T) => string;
 }) {
   return (
     <div role="radiogroup" className="flex rounded-md border border-zinc-300 p-0.5 dark:border-zinc-700">
@@ -113,7 +115,7 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(option)}
           className={optionClassName(value === option)}
         >
-          {option}
+          {label(option)}
         </button>
       ))}
     </div>

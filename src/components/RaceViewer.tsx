@@ -29,7 +29,7 @@ import { courseEndingWhereRunStopped, snapToCourse } from "@/lib/course/snapToCo
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
-import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
+import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
 import { HalvesSummary } from "./HalvesSummary";
@@ -140,7 +140,11 @@ const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name)
 /** A track is flat, so grade and elevation only show the altimeter drifting. */
 const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
+/** Rows that cover the race end to end without overlapping, so each can be a bar. */
+const BAR_TAB_IDS = ["splits", "laps"];
+
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const isChartStyle = (value: unknown): value is ChartStyle => value === "line" || value === "bars";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
   Array.isArray(value) && value.every((key) => PANEL_LABELS.some((panel) => panel.key === key));
 
@@ -153,6 +157,9 @@ export function RaceViewer() {
   const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
   const [isChartSmoothed, setIsChartSmoothed] = useStoredState("smooth", false, isBoolean);
   const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
+  // On a track the pace of each lap matters more than the swings within it, so track races start with bars.
+  const [roadChartStyle, setRoadChartStyle] = useStoredState<ChartStyle>("chartStyle", "line", isChartStyle);
+  const [trackChartStyle, setTrackChartStyle] = useStoredState<ChartStyle>("trackChartStyle", "bars", isChartStyle);
   const [trackSplitName, setTrackSplitName] = useStoredState<TrackSplitName>("trackSplit", "400 m", isTrackSplitName);
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
   /** Null shows the first tab, which differs between race types. */
@@ -245,6 +252,7 @@ export function RaceViewer() {
 
   useGlobalShortcuts({
     s: () => setIsChartSmoothed((isSmoothed) => !isSmoothed),
+    b: () => setChartStyle((style) => (style === "bars" ? "line" : "bars")),
     z: toggleZoom,
     "?": () => setIsShortcutHelpOpen((isOpen) => !isOpen),
     Escape: () => (isShortcutHelpOpen ? setIsShortcutHelpOpen(false) : changeSelection(null)),
@@ -362,6 +370,11 @@ export function RaceViewer() {
   }, [analysis, loadedRace, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const trackHiddenPanels: PanelKey[] = isTrackRace(raceType) ? ["elevation"] : [];
+  const chartStyle = isTrackRace(raceType) ? trackChartStyle : roadChartStyle;
+  const setChartStyle = isTrackRace(raceType) ? setTrackChartStyle : setRoadChartStyle;
+  // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
+  const barTab = BAR_TAB_IDS.includes(activeTab?.id ?? "") ? activeTab : tabs.find((tab) => tab.id === "splits");
+  const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -671,6 +684,8 @@ export function RaceViewer() {
             <>
               <ChartToolbar
                 units={units}
+                chartStyle={chartStyle}
+                onChartStyleChange={setChartStyle}
                 unavailablePanels={trackHiddenPanels}
                 selection={selection}
                 isZoomed={zoomRange != null}
@@ -697,6 +712,8 @@ export function RaceViewer() {
                   raceName={loadedRace.name}
                   hoveredDistanceM={hoveredDistanceM}
                   onHoverDistance={setHoveredDistanceM}
+                  bars={bars}
+                  onHoverSegment={setHoveredSegmentId}
                 />
               </div>
             </>

@@ -6,6 +6,7 @@ const SHORTCUTS: [keys: string, action: string][] = [
   ["z", "Zoom to the selection, or back out"],
   ["Esc", "Clear the selection"],
   ["s", "Smooth the chart"],
+  ["b", "Switch the chart between lines and bars"],
   ["1 – 4", "Show or hide pace, elevation, heart rate, power"],
   ["← →", "Move along the course (chart focused)"],
   ["Shift + ← →", "Jump a whole km or mile"],

@@ -15,7 +15,7 @@ import {
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
-import type { Comparison } from "@/lib/compare/comparison";
+import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
@@ -34,9 +34,13 @@ type Props = {
   raceName: string;
   hoveredDistanceM: number | null;
   onHoverDistance: (distanceM: number | null) => void;
+  /** Rows to draw as one bar each instead of lines, such as laps; null draws lines. */
+  bars: Segment[] | null;
+  onHoverSegment: (segmentId: string | null) => void;
 };
 
 export type PanelKey = "pace" | "elevation" | "heartRate" | "power";
+export type ChartStyle = "line" | "bars";
 
 /** In display order; keys 1–4 toggle them in this order. Elevation is the grey backdrop behind every panel. */
 export const PANEL_LABELS: { key: PanelKey; label: string }[] = [
@@ -50,6 +54,8 @@ type Panel = {
   key: PanelKey | "delta";
   title: string;
   value: (sample: ChartSample) => number | undefined;
+  /** The bar's height in bar mode; panels without one keep their line. */
+  barValue?: (segment: Segment) => number | undefined;
   format: (value: number) => string;
   /** Pace reads faster-is-higher, the opposite of its numeric order. */
   inverted?: boolean;
@@ -64,6 +70,7 @@ const panelsFor = (units: Units): Panel[] => [
     key: "pace",
     title: `Pace /${units}`,
     value: (s) => paceInUnits(s.paceSecPerKm, units),
+    barValue: (segment) => paceInUnits(segment.paceSecPerKm, units),
     format: formatDuration,
     inverted: true,
     comparable: true,
@@ -74,6 +81,7 @@ const panelsFor = (units: Units): Panel[] => [
     key: "heartRate",
     title: "Heart rate bpm",
     value: (s) => s.heartRateBpm,
+    barValue: (segment) => segment.avgHeartRateBpm,
     format: (v) => `${Math.round(v)} bpm`,
     comparable: true,
     extent: (values) => pad(robustExtent(values, 0.005), 0.08),
@@ -83,6 +91,7 @@ const panelsFor = (units: Units): Panel[] => [
     key: "power",
     title: "Power W",
     value: (s) => s.powerW,
+    barValue: (segment) => segment.avgPowerW,
     format: (v) => `${Math.round(v)} W`,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
     ticks: (min, max) => niceTicks(min, max, 3),
@@ -126,6 +135,10 @@ const MAX_PANEL_HEIGHT = 220;
 const PANEL_GAP = 30;
 
 const TRANSITION_MS = 350;
+/** Space between neighbouring bars so each lap reads as its own block. */
+const BAR_GAP_PX = 2;
+/** How far below the lowest bar the panel extends, as a share of the bars' own range. */
+const BAR_FLOOR_SHARE = 0.4;
 /** Below this, a press-and-release is a click on the chart, not a drag. */
 const MIN_DRAG_PX = 4;
 
@@ -142,6 +155,8 @@ export function RaceChart({
   raceName,
   hoveredDistanceM,
   onHoverDistance,
+  bars,
+  onHoverSegment,
 }: Props) {
   const allSamples = useTweenedSamples(targetSamples, TRANSITION_MS);
   const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
@@ -180,6 +195,15 @@ export function RaceChart({
   const hoveredComparisonSample =
     hoveredSample && comparisonSamples?.length ? nearestSample(comparisonSamples, hoveredSample.distanceM) : null;
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
+  const visibleBars = bars?.filter((bar) => bar.endDistanceM > firstM && bar.startDistanceM < lastM) ?? null;
+  const barAt = (distanceM: number) =>
+    visibleBars?.find((bar) => distanceM >= bar.startDistanceM && distanceM <= bar.endDistanceM) ?? null;
+  const hoveredBar = hoveredSample ? barAt(hoveredSample.distanceM) : null;
+  /** The comparison's pace over the bar's stretch, marked on each pace bar. */
+  const comparisonPace = (bar: Segment): number | undefined => {
+    const otherSec = comparison && comparisonTimeForSpan(comparison, bar.startDistanceM, bar.endDistanceM);
+    return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), units);
+  };
 
   function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -195,6 +219,7 @@ export function RaceChart({
   function handlePointerMove(event: PointerEvent<SVGRectElement>) {
     const distanceM = distanceAtPointer(event);
     onHoverDistance(distanceM);
+    if (bars) onHoverSegment(barAt(distanceM)?.id ?? null);
     const start = dragStart.current;
     if (start && Math.abs(event.clientX - start.clientX) >= MIN_DRAG_PX) {
       setDraftSelection(orderedRange(start.distanceM, distanceM));
@@ -262,9 +287,11 @@ export function RaceChart({
         >
           {panels.map((panel, panelIndex) => {
             const top = panelTop(panelIndex);
-            const overlaySamples = panel.comparable && comparisonSamples ? comparisonSamples : [];
-            const values = [...samples, ...overlaySamples].map(panel.value).filter((v): v is number => v != null);
-            const [min, max] = panel.extent(values);
+            const panelBars = panel.barValue && visibleBars ? visibleBars : null;
+            const overlaySamples = panel.comparable && comparisonSamples && !panelBars ? comparisonSamples : [];
+            const barValues = panelBars?.flatMap((bar) => [panel.barValue!(bar), panel.key === "pace" ? comparisonPace(bar) : undefined]);
+            const values = (barValues ?? [...samples, ...overlaySamples].map(panel.value)).filter((v): v is number => v != null);
+            const [min, max] = panelBars ? withBarFloor(panel.extent(values), panel.inverted) : panel.extent(values);
             const y = (value: number) => {
               const fraction = (value - min) / (max - min);
               return top + (panel.inverted ? fraction : 1 - fraction) * panelHeight;
@@ -338,12 +365,26 @@ export function RaceChart({
                   {panel.key === "delta" && (
                     <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(0)} y2={y(0)} style={{ stroke: "var(--chart-text)" }} />
                   )}
-                  {overlayPath && (
-                    <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                  {panelBars ? (
+                    <Bars
+                      bars={panelBars}
+                      value={panel.barValue!}
+                      markerValue={panel.key === "pace" ? comparisonPace : undefined}
+                      x={x}
+                      y={y}
+                      bottom={top + panelHeight}
+                      highlightedId={hoveredBar?.id ?? highlightedSegment?.id}
+                    />
+                  ) : (
+                    <>
+                      {overlayPath && (
+                        <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                      )}
+                      <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                    </>
                   )}
-                  <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 </g>
-                {hoveredSample && panel.value(hoveredSample) != null && (
+                {!panelBars && hoveredSample && panel.value(hoveredSample) != null && (
                   <circle
                     cx={x(hoveredSample.distanceM)}
                     cy={Math.min(top + panelHeight, Math.max(top, y(panel.value(hoveredSample)!)))}
@@ -391,12 +432,25 @@ export function RaceChart({
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
             onPointerMove={handlePointerMove}
-            onPointerLeave={() => onHoverDistance(null)}
+            onPointerLeave={() => {
+              onHoverDistance(null);
+              if (bars) onHoverSegment(null);
+            }}
             onDoubleClick={handleDoubleClick}
           />
         </svg>
 
-        {hoveredSample && (
+        {hoveredBar && hoveredSample && (
+          <BarTooltip
+            bar={hoveredBar}
+            panels={panels}
+            comparisonPace={comparison ? comparisonPace(hoveredBar) : undefined}
+            comparisonLabel={comparison?.label}
+            left={x(hoveredSample.distanceM)}
+            containerWidth={width}
+          />
+        )}
+        {!hoveredBar && hoveredSample && (
           <ChartTooltip
             sample={hoveredSample}
             comparisonSample={hoveredComparisonSample}
@@ -478,6 +532,89 @@ function ChartTooltip({
   );
 }
 
+/** One bar per row, from the bottom of the panel, with the comparison's value marked across it. */
+function Bars({
+  bars,
+  value,
+  markerValue,
+  x,
+  y,
+  bottom,
+  highlightedId,
+}: {
+  bars: Segment[];
+  value: (segment: Segment) => number | undefined;
+  markerValue?: (segment: Segment) => number | undefined;
+  x: (distanceM: number) => number;
+  y: (value: number) => number;
+  bottom: number;
+  highlightedId: string | undefined;
+}) {
+  return bars.map((bar) => {
+    const barValue = value(bar);
+    if (barValue == null) return null;
+    const left = x(bar.startDistanceM) + BAR_GAP_PX / 2;
+    const width = Math.max(1, x(bar.endDistanceM) - x(bar.startDistanceM) - BAR_GAP_PX);
+    const top = Math.min(bottom, y(barValue));
+    const marker = markerValue?.(bar);
+    return (
+      <g key={bar.id}>
+        <rect
+          x={left}
+          y={top}
+          width={width}
+          height={bottom - top}
+          style={{ fill: "var(--chart-series)" }}
+          opacity={bar.id === highlightedId ? 1 : 0.7}
+        />
+        {marker != null && (
+          <line x1={left} x2={left + width} y1={y(marker)} y2={y(marker)} style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2.5} />
+        )}
+      </g>
+    );
+  });
+}
+
+function BarTooltip({
+  bar,
+  panels,
+  comparisonPace,
+  comparisonLabel,
+  left,
+  containerWidth,
+}: {
+  bar: Segment;
+  panels: Panel[];
+  comparisonPace: number | undefined;
+  comparisonLabel: string | undefined;
+  left: number;
+  containerWidth: number;
+}) {
+  const flipToLeft = left > containerWidth - 180;
+  return (
+    <div
+      className="pointer-events-none absolute top-2 rounded-md border border-zinc-200 bg-white/95 px-3 py-2 text-xs shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
+    >
+      <p className="mb-1 tabular-nums text-zinc-500">
+        {bar.label} · {formatDuration(bar.durationSec)}
+      </p>
+      {panels.map((panel) => {
+        const value = panel.barValue?.(bar);
+        const label = panel.title.replace(/ \S+$/, "");
+        return (
+          <Fragment key={panel.title}>
+            {value != null && <TooltipRow colorVar="--chart-series" value={panel.format(value)} label={label} />}
+            {panel.key === "pace" && comparisonPace != null && (
+              <TooltipRow colorVar="--chart-series-2" value={panel.format(comparisonPace)} label={`${comparisonLabel} pace`} />
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 function pathFor(
   samples: ChartSample[],
   value: (sample: ChartSample) => number | undefined,
@@ -516,6 +653,12 @@ function sampleSpacingM(samples: ChartSample[]): number {
 function nearestSample(samples: ChartSample[], distanceM: number): ChartSample {
   const index = Math.round((distanceM - samples[0].distanceM) / sampleSpacingM(samples));
   return samples[Math.min(samples.length - 1, Math.max(0, index))];
+}
+
+/** Bars grow from the bottom of the panel, so the lowest needs room below it or it reads as zero. */
+function withBarFloor([min, max]: [number, number], isInverted = false): [number, number] {
+  const room = (max - min) * BAR_FLOOR_SHARE;
+  return isInverted ? [min, max + room] : [min - room, max];
 }
 
 function pad([min, max]: [number, number], fraction: number, minimumSpan = 1): [number, number] {
