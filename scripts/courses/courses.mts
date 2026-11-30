@@ -110,12 +110,11 @@ export const COURSE_SPECS: CourseSpec[] = [
     city: "Victoria",
     courseYear: 2022,
     officialDistanceM: 21_097.5,
-    // Drawn in RideWithGPS; the user's 2023, 2025 and 2026 races all snap onto it with every sample matched.
+    // Drawn in RideWithGPS.
     routePlannerUrl: "https://ridewithgps.com/routes/39900609",
     attribution: "Route drawn on RideWithGPS (route 39900609)",
-    // Where the user's 2026 half started moving and where the watch stopped, independent of the file.
-    start: { label: "Menzies St start, recorded 2026", lat: 48.419434, lon: -123.371722 },
-    finish: { label: "Belleville St finish, recorded 2026", lat: 48.420939, lon: -123.371546 },
+    start: { label: "Menzies St start", lat: 48.419434, lon: -123.371722 },
+    finish: { label: "Belleville St finish", lat: 48.420939, lon: -123.371546 },
     turnarounds: [],
   },
   {
@@ -125,26 +124,25 @@ export const COURSE_SPECS: CourseSpec[] = [
     courseYear: 2022,
     routePlannerUrl: "https://ridewithgps.com/routes/40898812",
     attribution: "Route drawn on RideWithGPS (route 40898812)",
-    // The marathon shares the half's start and finish, so the same recorded points serve as landmarks.
-    start: { label: "Menzies St start, recorded 2026", lat: 48.419434, lon: -123.371722 },
-    finish: { label: "Belleville St finish, recorded 2026", lat: 48.420939, lon: -123.371546 },
-    // Confirmed by the user: the course U-turns on Beach Drive at about 24.9 km.
+    // The marathon shares the half's start and finish.
+    start: { label: "Menzies St start", lat: 48.419434, lon: -123.371722 },
+    finish: { label: "Belleville St finish", lat: 48.420939, lon: -123.371546 },
+    // The course U-turns on Beach Drive at about 24.9 km.
     turnarounds: [{ label: "Beach Drive turnaround", lat: 48.449597, lon: -123.295288 }],
   },
   {
     id: "bmo-vancouver-marathon",
     name: "BMO Vancouver Marathon",
     city: "Vancouver",
-    // The file is titled "2015 Full Marathon Route"; the user's 2023 race matches it with every sample within 30 m.
+    // The file is titled "2015 Full Marathon Route".
     courseYear: 2015,
-    // Supplied by the user as the race's own route and credited to the race, which the GPX's metadata links to.
+    // The race's own route line, credited to the race, which the GPX's metadata links to.
     // Like a route planner's line it isn't built from OSM ways, so check 2 doesn't apply; check 5 still does.
     routePlannerUrl: "https://bmovanmarathon.ca/",
     attribution: "Route from the BMO Vancouver Marathon",
-    // Where the user's 2023 race started moving and where the watch stopped, independent of the file.
-    start: { label: "Ontario St start, Queen Elizabeth Park, recorded 2023", lat: 49.243326, lon: -123.109541 },
-    finish: { label: "West Pender St finish, recorded 2023", lat: 49.288169, lon: -123.122661 },
-    // The user's 2023 race U-turns here at about 13.3 km, retracing the 300 m either side of it.
-    turnarounds: [{ label: "Spanish Banks turnaround, recorded 2023", lat: 49.263316, lon: -123.215392 }],
+    start: { label: "Ontario St start, Queen Elizabeth Park", lat: 49.243326, lon: -123.109541 },
+    finish: { label: "West Pender St finish", lat: 49.288169, lon: -123.122661 },
+    // The course U-turns at Spanish Banks at about 13.3 km.
+    turnarounds: [{ label: "Spanish Banks turnaround", lat: 49.263316, lon: -123.215392 }],
   },
 ];
