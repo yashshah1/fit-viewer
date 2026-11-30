@@ -33,6 +33,7 @@ import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
+import { ConditionsSummary } from "./ConditionsSummary";
 import { CourseNotice } from "./CourseNotice";
 import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
@@ -550,6 +551,12 @@ export function RaceViewer() {
         />
         {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
       </div>
+      <ConditionsSummary
+        race={loadedRace}
+        comparison={
+          comparisonRace && comparison ? { race: comparisonRace, label: comparison.label, referenceLabel: comparison.referenceLabel } : null
+        }
+      />
       <CourseNotice
         units={units}
         distanceError={watchDistanceError(raceType, watchDistanceM)}

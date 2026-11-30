@@ -8,7 +8,7 @@ Drop a Garmin `.fit` or `.gpx` export of a half or full marathon into the page t
 
 Each split can be measured on the watch's recorded distance or scaled to the official race distance. Hovering a split highlights that part of the course on an OpenStreetMap map.
 
-Files are decoded in the browser: `.fit` with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk), `.gpx` with the browser's XML parser. GPX files carry no distance field, so distance is summed from GPS points and reads a little higher than the watch's own figure. Nothing is uploaded or stored.
+Files are decoded in the browser: `.fit` with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk), `.gpx` with the browser's XML parser. GPX files carry no distance field, so distance is summed from GPS points and reads a little higher than the watch's own figure. Nothing is uploaded or stored, except that the race's start and finish, rounded to about a kilometre, and its date and time are sent to [Open-Meteo](https://open-meteo.com/) to look up the weather during the race.
 
 ## Development
 
