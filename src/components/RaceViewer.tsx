@@ -143,6 +143,15 @@ const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
 /** Rows that cover the race end to end without overlapping, so each can be a bar. */
 
+/** The distance mode a newly loaded race opens in, carrying over the previous race's where it applies. */
+function defaultDistanceMode(raceType: RaceType, previous: DistanceMode): DistanceMode {
+  // Watch distance on a track drifts by a lap or more, so a track race opens measured in laps.
+  if (isTrackRace(raceType)) return "official";
+  // A trail race has no official distance to measure against.
+  if (raceType === "trail" && previous === "official") return "watch";
+  return previous;
+}
+
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isChartStyle = (value: unknown): value is ChartStyle => value === "line" || value === "bars";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
@@ -509,9 +518,11 @@ export function RaceViewer() {
     const savedView = hasReadViewFromUrl.current ? {} : decodeViewState(window.location.hash);
     hasReadViewFromUrl.current = true;
     setLoadedRace({ ...parsedRace, name, stravaActivityId });
-    // A comparison was checked against the previous race's course, which this one may not share.
+    // A comparison was checked against the previous race's course, which this one may not share,
+    // and a ghost's target time was set for the previous race's distance.
     setComparisonRace(null);
     setComparisonError(null);
+    setGhostPlan(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
     setActiveTabId(null);
@@ -519,8 +530,7 @@ export function RaceViewer() {
     setLoadedCourse(null);
     setCourseProblem(null);
     setIsCourseNoticeDismissed(false);
-    // Watch distance on a track drifts by a lap or more, so a track race opens measured in laps.
-    const nextDistanceMode = savedView.distanceMode ?? (isTrackRace(nextRaceType) ? "official" : distanceMode);
+    const nextDistanceMode = savedView.distanceMode ?? defaultDistanceMode(nextRaceType, distanceMode);
     courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
     // Only a library course can be fetched again; an uploaded one went with the page, and a selection
     // measured along it would point elsewhere on watch distance.
