@@ -34,7 +34,7 @@ import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceC
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
 import { HalvesSummary, LapSpreadSummary } from "./HalvesSummary";
-import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
+import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
 import { CourseNotice } from "./CourseNotice";
@@ -142,7 +142,6 @@ const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name)
 const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
 /** Rows that cover the race end to end without overlapping, so each can be a bar. */
-const BAR_TAB_IDS = ["splits", "laps"];
 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isChartStyle = (value: unknown): value is ChartStyle => value === "line" || value === "bars";
@@ -346,6 +345,8 @@ export function RaceViewer() {
             id: "highlights",
             label: "Highlights",
             segments: analysis.segments,
+            // Rows run from 400 m to half the race, so a pace per lap doesn't compare them.
+            columnOrder: isTrackRace(raceType) ? DEFAULT_COLUMN_ORDER.filter((key) => key !== "pace") : undefined,
             footer: (
               <>
                 <HalvesSummary halves={analysis.halves} />
@@ -356,7 +357,7 @@ export function RaceViewer() {
         ]
       : [];
     // A single lap is just the whole race.
-    const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps }] : [];
+    const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps, isSequential: true }] : [];
     const climbTabs: SegmentTab[] =
       analysis.climbs.length + analysis.descents.length > 0
         ? [
@@ -378,9 +379,10 @@ export function RaceViewer() {
             id: "splits",
             label: "Splits",
             segments: trackSplitRows,
+            isSequential: true,
             toolbar: <SegmentedControl options={TRACK_SPLIT_NAMES} value={trackSplitName} onChange={setTrackSplitName} />,
           }
-        : { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits },
+        : { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits, isSequential: true },
       ...laps,
       ...climbTabs,
       ...stopTabs,
@@ -390,7 +392,7 @@ export function RaceViewer() {
     return allTabs.map((tab) =>
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
-  }, [analysis, loadedRace, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
+  }, [analysis, loadedRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const trackHiddenPanels: PanelKey[] = isTrackRace(raceType) ? ["elevation"] : [];
   const chartStyle = isTrackRace(raceType) ? trackChartStyle : roadChartStyle;
@@ -398,7 +400,7 @@ export function RaceViewer() {
   const paceUnit: PaceUnit = isTrackRace(raceType) ? "400" : units;
   const setChartStyle = isTrackRace(raceType) ? setTrackChartStyle : setRoadChartStyle;
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
-  const barTab = BAR_TAB_IDS.includes(activeTab?.id ?? "") ? activeTab : tabs.find((tab) => tab.id === "splits");
+  const barTab = activeTab?.isSequential ? activeTab : tabs.find((tab) => tab.id === "splits");
   const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
   // Bars are hovered a whole row at a time, so there's no single point to mark.
   const cursorDistanceM = bars ? null : hoveredDistanceM;

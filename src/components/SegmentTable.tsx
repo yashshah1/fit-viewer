@@ -13,6 +13,8 @@ export type SegmentTab = {
   id: string;
   label: string;
   segments: Segment[];
+  /** Rows follow one another from start to finish, so a running lead means something at each row's end. */
+  isSequential?: boolean;
   /** Controls for this tab's rows, shown beside the tab names. */
   toolbar?: ReactNode;
   footer?: ReactNode;
@@ -48,7 +50,7 @@ const STICKY_CELL = "sticky left-0 z-10 bg-inherit pr-3 shadow-[inset_-1px_0_0_v
 export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "elevation" | "grade" | "verticalRate";
 
 /** Every tab's columns unless it sets its own; distance only means something for uneven sections like Terrain. */
-const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate"];
+export const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate"];
 
 type Column = {
   key: ColumnKey;
@@ -128,6 +130,7 @@ export function SegmentTable({
     .filter((key) => !hiddenColumns.includes(key))
     .map((key) => columnsByKey.get(key)!)
     .filter((column) => segments.some((segment) => column.value(segment) != null));
+  const showsLead = activeTab.isSequential === true;
   const groups = [...new Set(segments.map((segment) => segment.group))];
   // A stop's label already says where it was, and its start and end are the same spot.
   const showsDistanceRange = segments.some((segment) => segment.group !== "stops");
@@ -212,12 +215,14 @@ export function SegmentTable({
                   <th className="whitespace-nowrap py-2 pl-4 font-medium">
                     <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
                   </th>
-                  <th
-                    title={`How far ${comparison.referenceLabel} led (+) or trailed (−) ${comparison.label} at the end of each row`}
-                    className="whitespace-nowrap py-2 pl-3 text-right font-medium"
-                  >
-                    Lead
-                  </th>
+                  {showsLead && (
+                    <th
+                      title={`How far ${comparison.referenceLabel} led (+) or trailed (−) ${comparison.label} at the end of each row`}
+                      className="whitespace-nowrap py-2 pl-3 text-right font-medium"
+                    >
+                      Lead
+                    </th>
+                  )}
                 </>
               ) : (
                 <th className="py-2 pl-3 text-right font-medium">Time</th>
@@ -266,9 +271,11 @@ export function SegmentTable({
                               label={comparison.label}
                             />
                           </td>
-                          <td className="whitespace-nowrap py-2 pl-3 text-right">
-                            <RunningGap aheadSec={segment.group === "stops" ? null : aheadAt(comparison, segment.endDistanceM, segment.endSec)} />
-                          </td>
+                          {showsLead && (
+                            <td className="whitespace-nowrap py-2 pl-3 text-right">
+                              <RunningGap aheadSec={aheadAt(comparison, segment.endDistanceM, segment.endSec)} />
+                            </td>
+                          )}
                         </>
                       )}
                       {columns.map((column) => (
