@@ -2,12 +2,12 @@
 
 import type { ReactNode } from "react";
 
-type Props = { accept: string; onFile: (file: File) => void; className?: string; children: ReactNode };
+type Props = { accept: string; onFile: (file: File) => void; className?: string; title?: string; children: ReactNode };
 
 /** A link- or button-styled label that opens the file picker. */
-export function FileInputLabel({ accept, onFile, className, children }: Props) {
+export function FileInputLabel({ accept, onFile, className, title, children }: Props) {
   return (
-    <label className={`cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-zinc-500 ${className ?? ""}`}>
+    <label title={title} className={`cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-zinc-500 ${className ?? ""}`}>
       {children}
       <input
         type="file"
