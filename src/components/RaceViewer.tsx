@@ -613,7 +613,7 @@ export function RaceViewer() {
           setGhostPlan(null);
         }}
       />
-      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} />}
+      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={analysis.profile != null} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
       {comparisonError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -666,6 +666,7 @@ export function RaceViewer() {
             <>
               <ChartToolbar
                 units={units}
+                unavailablePanels={raceType === "track-5000" ? ["elevation"] : []}
                 selection={selection}
                 isZoomed={zoomRange != null}
                 onToggleZoom={toggleZoom}

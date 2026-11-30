@@ -102,7 +102,7 @@ export function analyzeRace(
     totalDistanceM: finish.distanceM - start.distanceM,
     totalSec: finish.elapsedSec - start.elapsedSec,
     movingSec: movingSec(measuredTrack),
-    ...elevationChange(runningTrack),
+    ...elevationChange(measuredTrack),
   };
   const profile = gradeProfile(measuredTrack);
   const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
@@ -169,8 +169,13 @@ function measure(track: TrackPoint[], raceType: RaceType, distanceMode: Distance
   if (raceType === "trail" || distanceMode === "course") return track;
   const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
   const located = raceType === "track-5000" ? locateOnTrack(track, officialDistanceM) : null;
-  if (located) return distanceMode === "official" ? inTrackMetres(located) : located.track;
+  if (located) return withoutAltitude(distanceMode === "official" ? inTrackMetres(located) : located.track);
   return distanceMode === "official" ? scaleToDistance(track, officialDistanceM) : track;
+}
+
+/** A track is flat, so the altimeter's drift would only show up as false climbs and skew grade-adjusted pace. */
+function withoutAltitude(track: TrackPoint[]): TrackPoint[] {
+  return track.map((point) => ({ ...point, altitudeM: undefined }));
 }
 
 function scaleToDistance(track: TrackPoint[], targetDistanceM: number): TrackPoint[] {

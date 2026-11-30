@@ -11,6 +11,8 @@ type Props = {
   onToggleZoom: () => void;
   onClearSelection: () => void;
   hiddenPanels: PanelKey[];
+  /** Panels this race has nothing to show in, like elevation on a flat track. */
+  unavailablePanels: PanelKey[];
   onTogglePanel: (panel: PanelKey) => void;
   isSmoothed: boolean;
   onSmoothedChange: (isSmoothed: boolean) => void;
@@ -20,15 +22,19 @@ type Props = {
 
 export function ChartToolbar(props: Props) {
   const { units, selection, hiddenPanels } = props;
+  // Shortcut keys follow the full panel list, so they don't shift when a pill is left out.
+  const panels = PANEL_LABELS.map((panel, index) => ({ ...panel, shortcutKey: index + 1 })).filter(
+    ({ key }) => !props.unavailablePanels.includes(key),
+  );
   return (
     <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
       <div className="flex flex-wrap gap-1" aria-label="Chart panels">
-        {PANEL_LABELS.map(({ key, label }, index) => (
+        {panels.map(({ key, label, shortcutKey }) => (
           <button
             key={key}
             type="button"
             aria-pressed={!hiddenPanels.includes(key)}
-            title={`Show or hide ${label.toLowerCase()} (${index + 1})`}
+            title={`Show or hide ${label.toLowerCase()} (${shortcutKey})`}
             onClick={() => props.onTogglePanel(key)}
             className={`rounded-full border px-2.5 py-0.5 ${
               hiddenPanels.includes(key)

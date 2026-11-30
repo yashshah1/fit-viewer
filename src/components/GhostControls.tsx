@@ -19,16 +19,22 @@ export function ghostName(plan: GhostPlan): string {
   return `Ghost ${formatDuration(plan.targetSec)} (${strategy})`;
 }
 
-type Props = { plan: GhostPlan; onPlanChange: (plan: GhostPlan) => void };
+type Props = {
+  plan: GhostPlan;
+  onPlanChange: (plan: GhostPlan) => void;
+  /** Even effort needs grades; a flat track or a file without altitude has none. */
+  canPaceByEffort: boolean;
+};
 
 /**
  * Typed times apply on Enter or when leaving the field: half-typed values like "1:2" are valid
  * durations and would briefly send the ghost off at a 62-second pace.
  */
-export function GhostControls({ plan, onPlanChange }: Props) {
+export function GhostControls({ plan, onPlanChange, canPaceByEffort }: Props) {
   const [targetText, setTargetText] = useState(formatDuration(plan.targetSec));
   const [marginText, setMarginText] = useState(formatDuration(plan.negativeSplitSec));
   const isTargetValid = parseDuration(targetText) != null;
+  const strategies = Object.entries(STRATEGY_LABELS).filter(([value]) => canPaceByEffort || value !== "even-effort");
 
   function applyTarget() {
     const targetSec = parseDuration(targetText);
@@ -61,7 +67,7 @@ export function GhostControls({ plan, onPlanChange }: Props) {
           onChange={(event) => onPlanChange({ ...plan, strategy: event.target.value as PacingStrategy })}
           className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
         >
-          {Object.entries(STRATEGY_LABELS).map(([value, label]) => (
+          {strategies.map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
