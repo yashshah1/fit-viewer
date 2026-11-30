@@ -2,6 +2,7 @@
 
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { formatDistance, type Units } from "@/lib/units";
+import { ZOOM_STEP } from "@/lib/chart/zoom";
 import { PANEL_LABELS, type ChartStyle, type PanelKey } from "./RaceChart";
 import { SegmentedControl } from "./RaceControls";
 
@@ -12,6 +13,8 @@ type Props = {
   selection: DistanceRange | null;
   isZoomed: boolean;
   onToggleZoom: () => void;
+  /** Scales the visible stretch: below 1 zooms in, above 1 out. */
+  onZoomBy: (factor: number) => void;
   onClearSelection: () => void;
   hiddenPanels: PanelKey[];
   /** Panels this race has nothing to show in, like elevation on a flat track. */
@@ -69,6 +72,27 @@ export function ChartToolbar(props: Props) {
             "Drag on the chart to select a stretch"
           )}
         </p>
+        <div className="flex gap-1" role="group" aria-label="Zoom chart">
+          <button
+            type="button"
+            aria-label="Zoom chart out"
+            title="Zoom out (-)"
+            disabled={!props.isZoomed}
+            onClick={() => props.onZoomBy(1 / ZOOM_STEP)}
+            className="h-6 w-6 rounded-full border border-zinc-300 leading-none disabled:opacity-40 dark:border-zinc-700"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom chart in"
+            title="Zoom in (+)"
+            onClick={() => props.onZoomBy(ZOOM_STEP)}
+            className="h-6 w-6 rounded-full border border-zinc-300 leading-none dark:border-zinc-700"
+          >
+            +
+          </button>
+        </div>
         <SegmentedControl options={CHART_STYLES} value={props.chartStyle} onChange={props.onChartStyleChange} label={chartStyleLabel} />
         {/* Bars already average each row, so there's nothing to smooth. */}
         {props.chartStyle === "line" && (

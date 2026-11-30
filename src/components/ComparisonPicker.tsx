@@ -18,20 +18,28 @@ type Props = {
   weather: { reference: ReactNode; other: ReactNode } | null;
 };
 
+const STRAVA_LABEL = "Compare with a Strava activity";
+const GHOST_LABEL = "Race a ghost";
+
+/** Outlined so they read as buttons; on narrow screens they share the row and shorten with an ellipsis, the title giving the full text. */
+const ACTION_BUTTON =
+  "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
+
 export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, weather }: Props) {
   if (!totals) {
+    const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
-      <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-400">
+      <div className="flex flex-wrap gap-2 text-sm">
         {onCompareStrava && (
-          <button type="button" onClick={onCompareStrava} className="underline underline-offset-2">
-            Compare with a Strava activity…
+          <button type="button" onClick={onCompareStrava} title={STRAVA_LABEL} className={ACTION_BUTTON}>
+            {STRAVA_LABEL}
           </button>
         )}
-        <FileInputLabel accept=".fit,.gpx" onFile={onFile} className="underline underline-offset-2">
-          {onCompareStrava ? "Compare with a file…" : "Compare with another race…"}
+        <FileInputLabel accept=".fit,.gpx" onFile={onFile} title={fileLabel} className={ACTION_BUTTON}>
+          {fileLabel}
         </FileInputLabel>
-        <button type="button" onClick={onStartGhost} className="underline underline-offset-2">
-          Race a ghost…
+        <button type="button" onClick={onStartGhost} title={GHOST_LABEL} className={ACTION_BUTTON}>
+          {GHOST_LABEL}
         </button>
       </div>
     );

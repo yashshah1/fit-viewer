@@ -40,7 +40,7 @@ export function CourseNotice(props: Props) {
       <div role="alert" className={`${ROW} border-red-400 dark:border-red-500`}>
         <p className="text-red-700 dark:text-red-400">{problem}</p>
         <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
-          Upload another course GPX…
+          Upload another course GPX
         </FileInputLabel>
         <DismissButton onDismiss={onDismiss} />
       </div>
@@ -92,12 +92,12 @@ export function CourseNotice(props: Props) {
             Snap to {libraryCourseName} course
           </button>
           <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
-            Upload a course GPX…
+            Upload a course GPX
           </FileInputLabel>
         </>
       ) : (
         <FileInputLabel accept=".gpx" onFile={onCourseFile} className={PRIMARY_BUTTON}>
-          Upload a course GPX…
+          Upload a course GPX
         </FileInputLabel>
       )}
       <DismissButton onDismiss={onDismiss} />

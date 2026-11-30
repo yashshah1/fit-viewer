@@ -26,6 +26,7 @@ import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/cour
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
 import { courseEndingWhereRunStopped, snapToCourse } from "@/lib/course/snapToCourse";
+import { zoomedRange, ZOOM_STEP } from "@/lib/chart/zoom";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
@@ -288,6 +289,23 @@ export function RaceViewer() {
     const rawSamples = chartSamples(analysis.measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
+
+  /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
+  function zoomChart(factor: number) {
+    if (!samples || samples.length < 2) return;
+    const full = { startDistanceM: samples[0].distanceM, endDistanceM: samples[samples.length - 1].distanceM };
+    const view = zoomRange ?? full;
+    const isCursorInView = hoveredDistanceM != null && hoveredDistanceM >= view.startDistanceM && hoveredDistanceM <= view.endDistanceM;
+    const anchorM = isCursorInView ? hoveredDistanceM : (view.startDistanceM + view.endDistanceM) / 2;
+    setZoomRange(zoomedRange(zoomRange, full, factor, anchorM));
+  }
+
+  useGlobalShortcuts({
+    "+": () => zoomChart(ZOOM_STEP),
+    "=": () => zoomChart(ZOOM_STEP),
+    "-": () => zoomChart(1 / ZOOM_STEP),
+  });
+
   const comparison = useMemo(() => {
     if (!analysis || (!comparisonRace && !ghostPlan)) return null;
     const built = ghostPlan
@@ -700,6 +718,7 @@ export function RaceViewer() {
                 selection={selection}
                 isZoomed={zoomRange != null}
                 onToggleZoom={toggleZoom}
+                onZoomBy={zoomChart}
                 onClearSelection={() => changeSelection(null)}
                 hiddenPanels={hiddenPanels}
                 onTogglePanel={togglePanel}

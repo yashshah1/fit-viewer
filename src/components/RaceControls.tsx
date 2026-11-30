@@ -79,7 +79,7 @@ export function RaceControls({
           ))}
           {!course && (
             <FileInputLabel accept=".gpx" onFile={onCourseFile} className={optionClassName(false)}>
-              Course…
+              Course
             </FileInputLabel>
           )}
         </div>
