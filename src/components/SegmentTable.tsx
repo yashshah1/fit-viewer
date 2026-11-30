@@ -6,7 +6,7 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { aheadAt, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import type { StopTimes } from "@/lib/compare/matchStops";
 import { formatDuration } from "@/lib/format";
-import { formatDistance, paceInUnits, type Units } from "@/lib/units";
+import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
 
 export type SegmentTab = {
@@ -27,6 +27,7 @@ type Props = {
   activeTab: SegmentTab;
   onActiveTabChange: (tabId: string) => void;
   units: Units;
+  paceUnit: PaceUnit;
   comparison: Comparison | null;
   /** Columns that mean nothing for this race, like GAP and elevation on a flat track. */
   hiddenColumns: ColumnKey[];
@@ -57,7 +58,7 @@ type Column = {
   value: (segment: Segment) => string | null;
 };
 
-const statColumns = (units: Units): Column[] => [
+const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
   {
     key: "distance",
     header: `Dist ${units}`,
@@ -66,15 +67,15 @@ const statColumns = (units: Units): Column[] => [
   },
   {
     key: "pace",
-    header: `Pace /${units}`,
+    header: `Pace /${paceUnit}`,
     // A stop covers a few metres of drift, so its pace is meaningless.
-    value: (s) => (s.group === "stops" ? null : formatDuration(paceInUnits(s.paceSecPerKm, units))),
+    value: (s) => (s.group === "stops" ? null : formatPace(paceInUnits(s.paceSecPerKm, paceUnit), paceUnit)),
   },
   {
     key: "gap",
-    header: `GAP /${units}`,
+    header: `GAP /${paceUnit}`,
     title: "Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)",
-    value: (s) => (s.gapPaceSecPerKm == null ? null : formatDuration(paceInUnits(s.gapPaceSecPerKm, units))),
+    value: (s) => (s.gapPaceSecPerKm == null ? null : formatPace(paceInUnits(s.gapPaceSecPerKm, paceUnit), paceUnit)),
   },
   { key: "heartRate", header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
   // Standing still, power, cadence and climbing read near zero and say nothing.
@@ -110,6 +111,7 @@ export function SegmentTable({
   activeTab,
   onActiveTabChange,
   units,
+  paceUnit,
   comparison,
   hiddenColumns,
   isCollapsed,
@@ -121,7 +123,7 @@ export function SegmentTable({
 }: Props) {
   const tableId = useId();
   const { segments } = activeTab;
-  const columnsByKey = new Map(statColumns(units).map((column) => [column.key, column]));
+  const columnsByKey = new Map(statColumns(units, paceUnit).map((column) => [column.key, column]));
   const columns = (activeTab.columnOrder ?? DEFAULT_COLUMN_ORDER)
     .filter((key) => !hiddenColumns.includes(key))
     .map((key) => columnsByKey.get(key)!)

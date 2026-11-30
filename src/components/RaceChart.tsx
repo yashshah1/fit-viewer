@@ -18,11 +18,12 @@ import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { formatDuration } from "@/lib/format";
-import { formatDistance, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
+import { formatDistance, formatPace, METRES_PER_UNIT, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 
 type Props = {
   samples: ChartSample[];
   units: Units;
+  paceUnit: PaceUnit;
   highlightedSegment: Segment | null;
   selection: DistanceRange | null;
   onSelectionChange: (selection: DistanceRange | null) => void;
@@ -65,13 +66,13 @@ type Panel = {
   comparable?: boolean;
 };
 
-const panelsFor = (units: Units): Panel[] => [
+const panelsFor = (paceUnit: PaceUnit): Panel[] => [
   {
     key: "pace",
-    title: `Pace /${units}`,
-    value: (s) => paceInUnits(s.paceSecPerKm, units),
-    barValue: (segment) => paceInUnits(segment.paceSecPerKm, units),
-    format: formatDuration,
+    title: `Pace /${paceUnit}`,
+    value: (s) => paceInUnits(s.paceSecPerKm, paceUnit),
+    barValue: (segment) => paceInUnits(segment.paceSecPerKm, paceUnit),
+    format: (v) => formatPace(v, paceUnit),
     inverted: true,
     comparable: true,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
@@ -145,6 +146,7 @@ const MIN_DRAG_PX = 4;
 export function RaceChart({
   samples: targetSamples,
   units,
+  paceUnit,
   highlightedSegment,
   selection,
   onSelectionChange,
@@ -166,7 +168,7 @@ export function RaceChart({
   const clipIdPrefix = useId();
 
   const comparisonSamples = comparison && zoomRange ? samplesInRange(comparison.samples, zoomRange) : comparison?.samples;
-  const panels = [...(comparison ? [deltaPanel(comparison)] : []), ...panelsFor(units)].filter(
+  const panels = [...(comparison ? [deltaPanel(comparison)] : []), ...panelsFor(paceUnit)].filter(
     (panel) =>
       !(panel.key !== "delta" && hiddenPanels.includes(panel.key)) &&
       samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2,
@@ -203,7 +205,7 @@ export function RaceChart({
   /** The comparison's pace over the bar's stretch, marked on each pace bar. */
   const comparisonPace = (bar: Segment): number | undefined => {
     const otherSec = comparison && comparisonTimeForSpan(comparison, bar.startDistanceM, bar.endDistanceM);
-    return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), units);
+    return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), paceUnit);
   };
 
   function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
@@ -345,7 +347,8 @@ export function RaceChart({
                   <g key={tick}>
                     <line x1={MARGIN.left} x2={MARGIN.left + plotWidth} y1={y(tick)} y2={y(tick)} style={{ stroke: "var(--chart-grid)" }} />
                     <text x={MARGIN.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
-                      {panel.format(tick).replace(/ \w+$/, "")}
+                      {/* Ticks fall on round values, so the unit and a trailing ".0" are clutter. */}
+                      {panel.format(tick).replace(/ \w+$/, "").replace(/\.0$/, "")}
                     </text>
                   </g>
                 ))}

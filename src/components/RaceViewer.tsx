@@ -11,7 +11,7 @@ import { stopSegments } from "@/lib/analysis/stops";
 import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName } from "@/lib/analysis/unitSplits";
 import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
-import { formatDistance, isUnits, type Units } from "@/lib/units";
+import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
 import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
@@ -376,6 +376,8 @@ export function RaceViewer() {
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const trackHiddenPanels: PanelKey[] = isTrackRace(raceType) ? ["elevation"] : [];
   const chartStyle = isTrackRace(raceType) ? trackChartStyle : roadChartStyle;
+  // On a track pace is called per lap.
+  const paceUnit: PaceUnit = isTrackRace(raceType) ? "400" : units;
   const setChartStyle = isTrackRace(raceType) ? setTrackChartStyle : setRoadChartStyle;
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
   const barTab = BAR_TAB_IDS.includes(activeTab?.id ?? "") ? activeTab : tabs.find((tab) => tab.id === "splits");
@@ -660,6 +662,7 @@ export function RaceViewer() {
             activeTab={activeTab}
             onActiveTabChange={setActiveTabId}
             units={units}
+            paceUnit={paceUnit}
             comparison={comparison}
             hiddenColumns={isTrackRace(raceType) ? TRACK_HIDDEN_COLUMNS : []}
             isCollapsed={isTableCollapsed}
@@ -709,6 +712,7 @@ export function RaceViewer() {
                 <RaceChart
                   samples={samples}
                   units={units}
+                  paceUnit={paceUnit}
                   highlightedSegment={highlightedSegment}
                   selection={selection}
                   onSelectionChange={changeSelection}
