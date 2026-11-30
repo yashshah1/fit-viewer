@@ -1,5 +1,7 @@
 "use client";
 
+import { faWind } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Fragment, Suspense, use, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ParsedRace } from "@/lib/track";
 import { describeConditions, fetchRaceConditions, openMeteoUrl, raceWindow, type RaceConditions, type RaceWindow } from "@/lib/weather/raceWeather";
@@ -74,8 +76,10 @@ function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
       >
         <span>{description.temperature}</span>
         <span className="inline-flex items-baseline gap-1">
-          {description.windTowardDeg != null && <WindArrow towardDeg={description.windTowardDeg} />}
+          <FontAwesomeIcon icon={faWind} className="self-center text-zinc-400 dark:text-zinc-500" />
+          <span className="sr-only">Wind</span>
           {description.windSpeed}
+          {description.windTowardDeg != null && <WindArrow towardDeg={description.windTowardDeg} />}
         </span>
         {description.isRainy && <span>rain</span>}
       </button>
