@@ -375,6 +375,8 @@ export function RaceViewer() {
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
   const barTab = BAR_TAB_IDS.includes(activeTab?.id ?? "") ? activeTab : tabs.find((tab) => tab.id === "splits");
   const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
+  // Bars are hovered a whole row at a time, so there's no single point to mark.
+  const cursorDistanceM = bars ? null : hoveredDistanceM;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -675,7 +677,7 @@ export function RaceViewer() {
             // A ghost runs this race's own route, so there's no second line to draw.
             comparisonRoute={comparisonRace && comparison ? comparison.track : null}
             comparison={comparisonRace ? comparison : null}
-            hoveredDistanceM={hoveredDistanceM}
+            hoveredDistanceM={cursorDistanceM}
             focusRange={mapFocusRange ?? zoomRange}
           />
         }
@@ -710,7 +712,7 @@ export function RaceViewer() {
                   hiddenPanels={[...hiddenPanels, ...trackHiddenPanels]}
                   comparison={comparison}
                   raceName={loadedRace.name}
-                  hoveredDistanceM={hoveredDistanceM}
+                  hoveredDistanceM={cursorDistanceM}
                   onHoverDistance={setHoveredDistanceM}
                   bars={bars}
                   onHoverSegment={setHoveredSegmentId}

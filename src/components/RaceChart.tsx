@@ -198,7 +198,8 @@ export function RaceChart({
   const visibleBars = bars?.filter((bar) => bar.endDistanceM > firstM && bar.startDistanceM < lastM) ?? null;
   const barAt = (distanceM: number) =>
     visibleBars?.find((bar) => distanceM >= bar.startDistanceM && distanceM <= bar.endDistanceM) ?? null;
-  const hoveredBar = hoveredSample ? barAt(hoveredSample.distanceM) : null;
+  // In bar mode the hovered row stands in for a cursor, from the chart or from the table.
+  const hoveredBar = visibleBars?.find((bar) => bar.id === highlightedSegment?.id) ?? null;
   /** The comparison's pace over the bar's stretch, marked on each pace bar. */
   const comparisonPace = (bar: Segment): number | undefined => {
     const otherSec = comparison && comparisonTimeForSpan(comparison, bar.startDistanceM, bar.endDistanceM);
@@ -218,8 +219,8 @@ export function RaceChart({
 
   function handlePointerMove(event: PointerEvent<SVGRectElement>) {
     const distanceM = distanceAtPointer(event);
-    onHoverDistance(distanceM);
     if (bars) onHoverSegment(barAt(distanceM)?.id ?? null);
+    else onHoverDistance(distanceM);
     const start = dragStart.current;
     if (start && Math.abs(event.clientX - start.clientX) >= MIN_DRAG_PX) {
       setDraftSelection(orderedRange(start.distanceM, distanceM));
@@ -241,12 +242,19 @@ export function RaceChart({
   }
 
   function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
-    const cursorM = hoveredSample?.distanceM;
+    // A bar's selection edges are its own ends, so [ and ] select whole rows.
+    const startCursorM = hoveredBar?.startDistanceM ?? hoveredSample?.distanceM;
+    const endCursorM = hoveredBar?.endDistanceM ?? hoveredSample?.distanceM;
     // Escape is handled page-wide so it can close dialogs before clearing the selection.
-    if (event.key === "[" && cursorM != null) {
-      onSelectionChange(orderedRange(cursorM, selection?.endDistanceM ?? lastM));
-    } else if (event.key === "]" && cursorM != null) {
-      onSelectionChange(orderedRange(selection?.startDistanceM ?? firstM, cursorM));
+    if (event.key === "[" && startCursorM != null) {
+      onSelectionChange(orderedRange(startCursorM, selection?.endDistanceM ?? lastM));
+    } else if (event.key === "]" && endCursorM != null) {
+      onSelectionChange(orderedRange(selection?.startDistanceM ?? firstM, endCursorM));
+    } else if (visibleBars) {
+      const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+      if (direction === 0) return;
+      const index = hoveredBar ? visibleBars.indexOf(hoveredBar) + direction : 0;
+      onHoverSegment(visibleBars[Math.min(visibleBars.length - 1, Math.max(0, index))].id);
     } else {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       // Shift jumps a whole km or mile.
@@ -282,7 +290,7 @@ export function RaceChart({
           role="img"
           aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
           onKeyDown={handleKeyDown}
-          onBlur={() => onHoverDistance(null)}
+          onBlur={() => (bars ? onHoverSegment(null) : onHoverDistance(null))}
           className="block outline-none"
         >
           {panels.map((panel, panelIndex) => {
@@ -373,7 +381,7 @@ export function RaceChart({
                       x={x}
                       y={y}
                       bottom={top + panelHeight}
-                      highlightedId={hoveredBar?.id ?? highlightedSegment?.id}
+                      highlightedId={hoveredBar?.id}
                     />
                   ) : (
                     <>
@@ -411,7 +419,7 @@ export function RaceChart({
             ),
           )}
 
-          {hoveredSample && (
+          {!bars && hoveredSample && (
             <line
               x1={x(hoveredSample.distanceM)}
               x2={x(hoveredSample.distanceM)}
@@ -432,25 +440,22 @@ export function RaceChart({
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
             onPointerMove={handlePointerMove}
-            onPointerLeave={() => {
-              onHoverDistance(null);
-              if (bars) onHoverSegment(null);
-            }}
+            onPointerLeave={() => (bars ? onHoverSegment(null) : onHoverDistance(null))}
             onDoubleClick={handleDoubleClick}
           />
         </svg>
 
-        {hoveredBar && hoveredSample && (
+        {hoveredBar && (
           <BarTooltip
             bar={hoveredBar}
             panels={panels}
             comparisonPace={comparison ? comparisonPace(hoveredBar) : undefined}
             comparisonLabel={comparison?.label}
-            left={x(hoveredSample.distanceM)}
+            left={x((hoveredBar.startDistanceM + hoveredBar.endDistanceM) / 2)}
             containerWidth={width}
           />
         )}
-        {!hoveredBar && hoveredSample && (
+        {!bars && hoveredSample && (
           <ChartTooltip
             sample={hoveredSample}
             comparisonSample={hoveredComparisonSample}
