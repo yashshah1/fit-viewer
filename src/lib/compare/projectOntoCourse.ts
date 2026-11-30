@@ -17,7 +17,8 @@ const SEARCH_AHEAD_M = 1500;
  */
 const OVERSHOOT_COST_PER_M = 0.5;
 
-const SAME_START_M = 200;
+/** Two watches started at the same mats are within this of each other. */
+export const SAME_START_M = 200;
 const SAME_ROUTE_M = 25;
 const SAME_ROUTE_SHARE = 0.8;
 
