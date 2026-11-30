@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
@@ -22,7 +22,9 @@ import { buildComparison, differentCourseMessage, type Comparison, type Comparis
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
+import { cropToSharedStretch, type CropPlan } from "@/lib/compare/crop";
 import { isReversedCourse } from "@/lib/compare/reverse";
+import { cropRace } from "@/lib/cropRace";
 import { reversedTrack } from "@/lib/reverseTrack";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
@@ -144,6 +146,85 @@ function buildRaceComparison(
   return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
 }
 
+/** A refused comparison that would fit run the other way round, or cropped to the stretch both races ran. */
+type ComparisonSuggestion = { race: LoadedRace; mismatch: string } & ({ kind: "reverse" } | { kind: "crop"; crop: CropPlan });
+
+/** Asks whether a refused comparison should be lined up reversed or cropped, rather than doing either unasked. */
+function ComparisonSuggestionPrompt({
+  suggestion,
+  referenceName,
+  units,
+  onAccept,
+  onDecline,
+}: {
+  suggestion: ComparisonSuggestion;
+  referenceName: string;
+  units: Units;
+  onAccept: () => void;
+  onDecline: () => void;
+}) {
+  const { race } = suggestion;
+  let message: ReactNode;
+  let acceptLabel: string;
+  if (suggestion.kind === "reverse") {
+    message = (
+      <>
+        {race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
+        <span className="font-semibold">Is this route reversed?</span>
+      </>
+    );
+    acceptLabel = "Yes, compare it reversed";
+  } else {
+    const { reference, comparison } = suggestion.crop;
+    const stretch = (range: DistanceRange) =>
+      `${formatDistance(range.startDistanceM, units)}–${formatDistance(range.endDistanceM, units)} ${units}`;
+    if (reference && comparison) {
+      const sharedM = Math.min(reference.endDistanceM - reference.startDistanceM, comparison.endDistanceM - comparison.startDistanceM);
+      message = (
+        <>
+          {referenceName} and {race.name} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
+          {stretch(reference)} of {referenceName} and {stretch(comparison)} of {race.name}.{" "}
+          <span className="font-semibold">Crop both to the shared stretch and compare them?</span>
+        </>
+      );
+      acceptLabel = "Yes, crop both and compare";
+    } else {
+      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, comparison] : [race.name, referenceName, reference!];
+      message = (
+        <>
+          {shorterName} looks like part of {longerName}: it covers {stretch(range)} of it.{" "}
+          <span className="font-semibold">Crop {longerName} to the same stretch and compare the two?</span>
+        </>
+      );
+      acceptLabel = "Yes, crop and compare";
+    }
+  }
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+    >
+      <p className="min-w-0 flex-1 basis-64">{message}</p>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onAccept}
+          className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
+        >
+          {acceptLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onDecline}
+          className="rounded-md border border-amber-400 px-3 py-1 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/50"
+        >
+          No
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
 function isSameRange(a: DistanceRange, b: DistanceRange): boolean {
   return Math.abs(a.startDistanceM - b.startDistanceM) < 0.5 && Math.abs(a.endDistanceM - b.endDistanceM) < 0.5;
@@ -205,10 +286,14 @@ export function RaceViewer() {
   /** Why the last race picked for comparison wasn't shown: unreadable, or not the same course. */
   const [comparisonError, setComparisonError] = useState<string | null>(null);
   /**
-   * A race refused as a different course that matches this one run the other way round, waiting for
-   * the user to say whether it was. Asked rather than assumed, so a wrong file isn't quietly flipped.
+   * A race refused as a different course that would fit reversed or cropped, waiting for the user to say
+   * whether it should. Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
    */
-  const [reversalSuggestion, setReversalSuggestion] = useState<{ race: LoadedRace; mismatch: string } | null>(null);
+  const [comparisonSuggestion, setComparisonSuggestion] = useState<ComparisonSuggestion | null>(null);
+  /** How the two races were cropped to the stretch both ran, once the user agreed to it. */
+  const [cropPlan, setCropPlan] = useState<CropPlan | null>(null);
+  /** This race as loaded, while it's shown cropped to match a shorter comparison; stopping the comparison restores it. */
+  const [uncroppedRace, setUncroppedRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
@@ -360,8 +445,15 @@ export function RaceViewer() {
           isCourseMode ? course : null,
           isComparisonReversed,
         );
-    return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, ghostPlan, isChartSmoothed, isCourseMode, course]);
+    const noted =
+      cropPlan && !ghostPlan
+        ? {
+            ...built,
+            note: `Cropped to the stretch both races ran. ${built.note ?? (built.alignment === "course" ? "Lined up by GPS position" : "Lined up by watch distance")}`,
+          }
+        : built;
+    return isChartSmoothed ? { ...noted, samples: smoothSamples(noted.samples, SMOOTHING_RADIUS) } : noted;
+  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, cropPlan, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -444,30 +536,69 @@ export function RaceViewer() {
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
   /**
-   * Comparing different courses gives a meaningless gap, so a mismatched race is refused. One that
-   * matches this course run the other way round is held back with a question instead.
+   * Comparing different courses gives a meaningless gap, so a mismatched race is refused. One that matches
+   * this course run the other way round, or one that covers only part of the other, is held back with a
+   * question instead.
    */
   function showComparison(race: LoadedRace) {
-    setReversalSuggestion(null);
+    setComparisonSuggestion(null);
     const mismatch = loadedRace && differentCourseMessage(loadedRace.track, race.track, race.name);
-    if (mismatch) {
-      if (isReversedCourse(loadedRace!.track, race.track)) {
-        setReversalSuggestion({ race, mismatch });
-        setComparisonError(null);
-      } else {
-        setComparisonError(mismatch);
-      }
+    if (!mismatch) {
+      startComparison(race, false);
       return;
     }
-    startComparison(race, false);
+    // Only worth cropping for if it isn't simply this course run the other way.
+    const isReversed = isReversedCourse(loadedRace!.track, race.track);
+    const crop = isReversed ? null : cropToSharedStretch(loadedRace!.track, race.track);
+    if (isReversed) {
+      setComparisonSuggestion({ kind: "reverse", race, mismatch });
+      setComparisonError(null);
+    } else if (crop) {
+      setComparisonSuggestion({ kind: "crop", race, mismatch, crop });
+      setComparisonError(null);
+    } else {
+      setComparisonError(mismatch);
+    }
   }
 
   function startComparison(race: LoadedRace, isReversed: boolean) {
     setComparisonRace(race);
     setIsComparisonReversed(isReversed);
-    setReversalSuggestion(null);
+    setCropPlan(null);
+    setComparisonSuggestion(null);
     setGhostPlan(null);
     setComparisonError(null);
+  }
+
+  function acceptSuggestion(suggestion: ComparisonSuggestion) {
+    if (suggestion.kind === "reverse") startComparison(suggestion.race, true);
+    else startCroppedComparison(suggestion.race, suggestion.crop);
+  }
+
+  /**
+   * Compares `race` with this one after cropping either or both to the stretch both ran, as `plan` says.
+   * Cropping this race shows its shared stretch as the race, keeping the original for `stopComparing`.
+   */
+  function startCroppedComparison(race: LoadedRace, plan: CropPlan) {
+    const compared = plan.comparison ? cropRace(race, plan.comparison) : race;
+    if (plan.reference) {
+      const original = uncroppedRace ?? loadedRace!;
+      showRace(cropRace(loadedRace!, plan.reference), original.name, original.stravaActivityId);
+      setUncroppedRace(original);
+    }
+    startComparison(compared, false);
+    setCropPlan(plan);
+  }
+
+  /** Ends any comparison or ghost, putting this race back as loaded if it was cropped to match. */
+  function stopComparing() {
+    if (uncroppedRace) {
+      showRace(uncroppedRace, uncroppedRace.name, uncroppedRace.stravaActivityId);
+      return;
+    }
+    setComparisonRace(null);
+    setGhostPlan(null);
+    setCropPlan(null);
   }
 
   async function handleComparisonFile(file: File) {
@@ -565,7 +696,9 @@ export function RaceViewer() {
     setComparisonRace(null);
     setComparisonError(null);
     setGhostPlan(null);
-    setReversalSuggestion(null);
+    setComparisonSuggestion(null);
+    setCropPlan(null);
+    setUncroppedRace(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
     setActiveTabId(null);
@@ -702,49 +835,29 @@ export function RaceViewer() {
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
         isReversed={isComparingRace && isComparisonReversed}
+        cropped={{ reference: isComparingRace && cropPlan?.reference != null, comparison: isComparingRace && cropPlan?.comparison != null }}
         onStartGhost={() => {
           setComparisonRace(null);
           setComparisonError(null);
-          setReversalSuggestion(null);
+          setComparisonSuggestion(null);
           // Start from the actual time rounded down to the minute: a target just ahead of this run.
           setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
         }}
-        onRemove={() => {
-          setComparisonRace(null);
-          setGhostPlan(null);
-        }}
+        onRemove={stopComparing}
       />
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
-      {reversalSuggestion && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
-        >
-          <p className="min-w-0 flex-1 basis-64">
-            {reversalSuggestion.race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
-            <span className="font-semibold">Is this route reversed?</span>
-          </p>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => startComparison(reversalSuggestion.race, true)}
-              className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
-            >
-              Yes, compare it reversed
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setComparisonError(reversalSuggestion.mismatch);
-                setReversalSuggestion(null);
-              }}
-              className="rounded-md border border-amber-400 px-3 py-1 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/50"
-            >
-              No
-            </button>
-          </div>
-        </div>
+      {comparisonSuggestion && (
+        <ComparisonSuggestionPrompt
+          suggestion={comparisonSuggestion}
+          referenceName={loadedRace.name}
+          units={units}
+          onAccept={() => acceptSuggestion(comparisonSuggestion)}
+          onDecline={() => {
+            setComparisonError(comparisonSuggestion.mismatch);
+            setComparisonSuggestion(null);
+          }}
+        />
       )}
       {comparisonError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
