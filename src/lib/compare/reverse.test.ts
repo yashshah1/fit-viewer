@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildComparison, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
-import { isReversedCourse, reversedTrack } from "./reverse";
+import { reversedTrack } from "@/lib/reverseTrack";
+import { isReversedCourse } from "./reverse";
 import { trackAlong, type RoutePoint } from "./testRoutes";
 
 /** An L-shaped 10 km course: 6 km east, then 4 km north. */
@@ -11,26 +12,6 @@ const OUT: RoutePoint[] = [
 ];
 const BACK = OUT.toReversed();
 const names = { name: "Other", label: "Other", referenceLabel: "This" };
-
-describe("reversedTrack", () => {
-  it("plays the race backwards, counting distance and time back from the finish", () => {
-    const track = [
-      { elapsedSec: 10, distanceM: 5, heartRateBpm: 120 },
-      { elapsedSec: 70, distanceM: 205, heartRateBpm: 150 },
-      { elapsedSec: 110, distanceM: 305, heartRateBpm: 170 },
-    ];
-
-    expect(reversedTrack(track)).toEqual([
-      { elapsedSec: 10, distanceM: 5, heartRateBpm: 170 },
-      { elapsedSec: 50, distanceM: 105, heartRateBpm: 150 },
-      { elapsedSec: 110, distanceM: 305, heartRateBpm: 120 },
-    ]);
-  });
-
-  it("leaves an empty track alone", () => {
-    expect(reversedTrack([])).toEqual([]);
-  });
-});
 
 describe("isReversedCourse", () => {
   it("recognises the same course run the other way", () => {
