@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
@@ -24,6 +24,8 @@ export type SegmentTab = {
 
 type Props = {
   tabs: SegmentTab[];
+  activeTab: SegmentTab;
+  onActiveTabChange: (tabId: string) => void;
   units: Units;
   comparison: Comparison | null;
   isCollapsed: boolean;
@@ -103,6 +105,8 @@ const statColumns = (units: Units): Column[] => [
 
 export function SegmentTable({
   tabs,
+  activeTab,
+  onActiveTabChange,
   units,
   comparison,
   isCollapsed,
@@ -112,11 +116,7 @@ export function SegmentTable({
   selection,
   onSelectSegment,
 }: Props) {
-  const [activeTabId, setActiveTabId] = useState(tabs[0]?.id);
   const tableId = useId();
-  const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
-  if (!activeTab) return null;
-
   const { segments } = activeTab;
   const columnsByKey = new Map(statColumns(units).map((column) => [column.key, column]));
   const columns = (activeTab.columnOrder ?? DEFAULT_COLUMN_ORDER)
@@ -178,7 +178,7 @@ export function SegmentTable({
                 role="tab"
                 aria-selected={tab.id === activeTab.id}
                 onClick={() => {
-                  setActiveTabId(tab.id);
+                  onActiveTabChange(tab.id);
                   onCollapsedChange(false);
                 }}
                 className={`rounded-md px-3 py-1 ${

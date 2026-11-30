@@ -152,6 +152,8 @@ export function RaceViewer() {
   const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
   const [trackSplitName, setTrackSplitName] = useStoredState<TrackSplitName>("trackSplit", "400 m", isTrackSplitName);
   const [isTableCollapsed, setIsTableCollapsed] = useState(false);
+  /** Null shows the first tab, which differs between race types. */
+  const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [selection, setSelection] = useState<DistanceRange | null>(null);
   const [zoomRange, setZoomRange] = useState<DistanceRange | null>(null);
   /** A table row the user clicked; the map frames it without zooming the chart. */
@@ -355,6 +357,7 @@ export function RaceViewer() {
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
   }, [analysis, loadedRace, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -465,6 +468,7 @@ export function RaceViewer() {
     setComparisonError(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
+    setActiveTabId(null);
     // A course belongs to the race it was picked for.
     setLoadedCourse(null);
     setCourseProblem(null);
@@ -629,6 +633,8 @@ export function RaceViewer() {
           <SegmentTable
             key={raceKey(loadedRace)}
             tabs={tabs}
+            activeTab={activeTab}
+            onActiveTabChange={setActiveTabId}
             units={units}
             comparison={comparison}
             isCollapsed={isTableCollapsed}
