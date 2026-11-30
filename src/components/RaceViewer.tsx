@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { analyzeRace, detectRaceType, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { analyzeRace, detectRaceType, isTrackRace, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
@@ -136,6 +136,9 @@ function raceStart(track: TrackPoint[]): Position | null {
 
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
 const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
+
+/** A track is flat, so grade and elevation only show the altimeter drifting. */
+const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
@@ -300,7 +303,7 @@ export function RaceViewer() {
   }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const trackSplitRows = useMemo(
     () =>
-      analysis && raceType === "track-5000"
+      analysis && isTrackRace(raceType)
         ? withStats(trackSplits(analysis.measuredTrack, trackSplitName), analysis.measuredTrack, analysis.profile)
         : null,
     [analysis, raceType, trackSplitName],
@@ -358,6 +361,7 @@ export function RaceViewer() {
     );
   }, [analysis, loadedRace, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
+  const trackHiddenPanels: PanelKey[] = isTrackRace(raceType) ? ["elevation"] : [];
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -474,7 +478,7 @@ export function RaceViewer() {
     setCourseProblem(null);
     setIsCourseNoticeDismissed(false);
     // Watch distance on a track drifts by a lap or more, so a track race opens measured in laps.
-    const nextDistanceMode = savedView.distanceMode ?? (nextRaceType === "track-5000" ? "official" : distanceMode);
+    const nextDistanceMode = savedView.distanceMode ?? (isTrackRace(nextRaceType) ? "official" : distanceMode);
     courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
     // Only a library course can be fetched again; an uploaded one went with the page, and a selection
     // measured along it would point elsewhere on watch distance.
@@ -555,7 +559,7 @@ export function RaceViewer() {
         <p className="text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
           {formatDuration(analysis.totalSec)}
           {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
-          {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
+          {analysis.ascentM > 0 && !isTrackRace(raceType) && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
         {/* When comparing, each race's weather sits beside its finish time instead. */}
         {!isComparingRace && <RaceWeather race={loadedRace} />}
@@ -613,7 +617,7 @@ export function RaceViewer() {
           setGhostPlan(null);
         }}
       />
-      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={analysis.profile != null} />}
+      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
       {comparisonError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
@@ -637,6 +641,7 @@ export function RaceViewer() {
             onActiveTabChange={setActiveTabId}
             units={units}
             comparison={comparison}
+            hiddenColumns={isTrackRace(raceType) ? TRACK_HIDDEN_COLUMNS : []}
             isCollapsed={isTableCollapsed}
             onCollapsedChange={setIsTableCollapsed}
             hoveredSegmentId={hoveredSegmentId}
@@ -666,7 +671,7 @@ export function RaceViewer() {
             <>
               <ChartToolbar
                 units={units}
-                unavailablePanels={raceType === "track-5000" ? ["elevation"] : []}
+                unavailablePanels={trackHiddenPanels}
                 selection={selection}
                 isZoomed={zoomRange != null}
                 onToggleZoom={toggleZoom}
@@ -687,7 +692,7 @@ export function RaceViewer() {
                   onSelectionChange={changeSelection}
                   zoomRange={zoomRange}
                   onZoomChange={setZoomRange}
-                  hiddenPanels={hiddenPanels}
+                  hiddenPanels={[...hiddenPanels, ...trackHiddenPanels]}
                   comparison={comparison}
                   raceName={loadedRace.name}
                   hoveredDistanceM={hoveredDistanceM}

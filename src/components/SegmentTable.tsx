@@ -28,6 +28,8 @@ type Props = {
   onActiveTabChange: (tabId: string) => void;
   units: Units;
   comparison: Comparison | null;
+  /** Columns that mean nothing for this race, like GAP and elevation on a flat track. */
+  hiddenColumns: ColumnKey[];
   isCollapsed: boolean;
   onCollapsedChange: (isCollapsed: boolean) => void;
   hoveredSegmentId: string | null;
@@ -109,6 +111,7 @@ export function SegmentTable({
   onActiveTabChange,
   units,
   comparison,
+  hiddenColumns,
   isCollapsed,
   onCollapsedChange,
   hoveredSegmentId,
@@ -120,6 +123,7 @@ export function SegmentTable({
   const { segments } = activeTab;
   const columnsByKey = new Map(statColumns(units).map((column) => [column.key, column]));
   const columns = (activeTab.columnOrder ?? DEFAULT_COLUMN_ORDER)
+    .filter((key) => !hiddenColumns.includes(key))
     .map((key) => columnsByKey.get(key)!)
     .filter((column) => segments.some((segment) => column.value(segment) != null));
   const groups = [...new Set(segments.map((segment) => segment.group))];

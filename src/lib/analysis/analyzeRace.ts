@@ -14,7 +14,8 @@ import { inTrackMetres, locateOnTrack } from "./trackRace";
 import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
-export type RaceType = RoadRaceType | "track-5000" | "trail";
+export type TrackRaceType = "track-5000";
+export type RaceType = RoadRaceType | TrackRaceType | "trail";
 /** `course` measures along a course line the race was snapped onto; the caller passes the snapped track. */
 export type DistanceMode = "watch" | "official" | "course";
 
@@ -26,6 +27,10 @@ export const OFFICIAL_DISTANCE_M: Record<Exclude<RaceType, "trail">, number> = {
   "track-5000": 5000,
 };
 const ROAD_RACE_TYPES: RoadRaceType[] = ["5k", "10k", "half", "full"];
+const TRACK_RACE_TYPES: TrackRaceType[] = ["track-5000"];
+
+export const isTrackRace = (raceType: RaceType): raceType is TrackRaceType =>
+  TRACK_RACE_TYPES.some((type) => type === raceType);
 
 /** GPS on a track reads a few percent long; anything further off is a different race. */
 const TRACK_DISTANCE_TOLERANCE = 0.15;
@@ -102,7 +107,7 @@ export function analyzeRace(
     totalDistanceM: finish.distanceM - start.distanceM,
     totalSec: finish.elapsedSec - start.elapsedSec,
     movingSec: movingSec(measuredTrack),
-    ...elevationChange(measuredTrack),
+    ...elevationChange(runningTrack),
   };
   const profile = gradeProfile(measuredTrack);
   const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
@@ -168,15 +173,11 @@ export function trimStationaryEnds(track: TrackPoint[]): TrackPoint[] {
 function measure(track: TrackPoint[], raceType: RaceType, distanceMode: DistanceMode): TrackPoint[] {
   if (raceType === "trail" || distanceMode === "course") return track;
   const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
-  const located = raceType === "track-5000" ? locateOnTrack(track, officialDistanceM) : null;
-  if (located) return withoutAltitude(distanceMode === "official" ? inTrackMetres(located) : located.track);
+  const located = isTrackRace(raceType) ? locateOnTrack(track, officialDistanceM) : null;
+  if (located) return distanceMode === "official" ? inTrackMetres(located) : located.track;
   return distanceMode === "official" ? scaleToDistance(track, officialDistanceM) : track;
 }
 
-/** A track is flat, so the altimeter's drift would only show up as false climbs and skew grade-adjusted pace. */
-function withoutAltitude(track: TrackPoint[]): TrackPoint[] {
-  return track.map((point) => ({ ...point, altitudeM: undefined }));
-}
 
 function scaleToDistance(track: TrackPoint[], targetDistanceM: number): TrackPoint[] {
   const start = track[0].distanceM;

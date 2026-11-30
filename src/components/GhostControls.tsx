@@ -22,7 +22,7 @@ export function ghostName(plan: GhostPlan): string {
 type Props = {
   plan: GhostPlan;
   onPlanChange: (plan: GhostPlan) => void;
-  /** Even effort needs grades; a flat track or a file without altitude has none. */
+  /** Even effort only differs from even pace where the course climbs, which a track doesn't. */
   canPaceByEffort: boolean;
 };
 
