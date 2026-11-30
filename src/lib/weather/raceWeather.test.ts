@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrackPoint } from "@/lib/track";
 import {
   compassPoint,
-  formatConditions,
+  describeConditions,
   isOpenMeteoResponse,
   openMeteoUrl,
   raceWindow,
@@ -138,22 +138,53 @@ describe("isOpenMeteoResponse", () => {
   });
 });
 
-describe("formatConditions", () => {
-  it("rounds to whole units and leaves out a change too small to show", () => {
-    expect(
-      formatConditions({ startTempC: 8.2, finishTempC: 7.9, dewPointC: 5.6, windMps: 4.6, windFromDeg: 225, precipitationMm: 0.04 }),
-    ).toBe("8 °C · dew point 6 °C · wind 5 m/s from SW · dry");
+describe("describeConditions", () => {
+  const conditions = { startTempC: 8.2, finishTempC: 7.9, dewPointC: 5.6, windMps: 4.6, windFromDeg: 225, precipitationMm: 0.04 };
+
+  it("rounds to whole units and shows one temperature when start and finish round alike", () => {
+    const description = describeConditions(conditions);
+
+    expect(description.temperature).toBe("8 °C");
+    expect(description.windSpeed).toBe("5 m/s");
+    expect(description.isRainy).toBe(false);
+    expect(description.details).toEqual([
+      { label: "Start", value: "8 °C" },
+      { label: "Finish", value: "8 °C" },
+      { label: "Dew point", value: "6 °C" },
+      { label: "Wind", value: "5 m/s from the SW" },
+      { label: "Rain", value: "None" },
+    ]);
   });
 
-  it("shows a warming race, a shifting wind and rain", () => {
-    expect(
-      formatConditions({ startTempC: 8, finishTempC: 13, dewPointC: 6, windMps: 3, windFromDeg: null, precipitationMm: 2.34 }),
-    ).toBe("8 → 13 °C · dew point 6 °C · wind 3 m/s variable · 2.3 mm rain");
+  it("points the arrow the way the wind blew", () => {
+    expect(describeConditions(conditions).windTowardDeg).toBe(45);
+  });
+
+  it("gives a cooling race as a range from coolest to warmest; the details keep the order", () => {
+    const description = describeConditions({ ...conditions, startTempC: 16, finishTempC: 12 });
+
+    expect(description.temperature).toBe("12–16 °C");
+    expect(description.details.slice(0, 2).map(({ value }) => value)).toEqual(["16 °C", "12 °C"]);
+  });
+
+  it("names no direction for a shifting wind and draws no arrow", () => {
+    const description = describeConditions({ ...conditions, windMps: 3, windFromDeg: null });
+
+    expect(description.windTowardDeg).toBeNull();
+    expect(description.details[3].value).toBe("3 m/s, shifting direction");
   });
 
   it("calls a wind under half a metre per second calm", () => {
-    expect(formatConditions({ startTempC: 8, finishTempC: 8, dewPointC: 6, windMps: 0.3, windFromDeg: 90, precipitationMm: 0 })).toContain(
-      "calm",
-    );
+    const description = describeConditions({ ...conditions, windMps: 0.3 });
+
+    expect(description.windSpeed).toBe("calm");
+    expect(description.windTowardDeg).toBeNull();
+  });
+
+  it("flags rain from a tenth of a millimetre", () => {
+    const description = describeConditions({ ...conditions, precipitationMm: 3.66 });
+
+    expect(description.isRainy).toBe(true);
+    expect(description.details[4].value).toBe("3.7 mm");
   });
 });

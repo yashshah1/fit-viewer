@@ -195,19 +195,43 @@ export function compassPoint(degrees: number): string {
   return COMPASS_POINTS[Math.round(((degrees % 360) + 360) % 360 / 45) % COMPASS_POINTS.length];
 }
 
+/** The short form shown beside the race's stats, and the details behind it. */
+export type ConditionsDescription = {
+  temperature: string;
+  windSpeed: string;
+  /** The bearing the wind blew toward, for an arrow; null when calm or shifting. */
+  windTowardDeg: number | null;
+  isRainy: boolean;
+  details: { label: string; value: string }[];
+};
+
 /** Whole degrees and metres per second: the model's 9 km grid can't support more precision. */
-export function formatConditions(conditions: RaceConditions): string {
-  const degrees = (celsius: number) => `${Math.round(celsius)} °C`;
+export function describeConditions(conditions: RaceConditions): ConditionsDescription {
   const startTemp = Math.round(conditions.startTempC);
   const finishTemp = Math.round(conditions.finishTempC);
-  const temperature = startTemp === finishTemp ? degrees(startTemp) : `${startTemp} → ${degrees(finishTemp)}`;
+  const coolest = Math.min(startTemp, finishTemp);
+  const warmest = Math.max(startTemp, finishTemp);
   const windMps = Math.round(conditions.windMps);
-  const wind =
-    windMps === 0
-      ? "calm"
-      : `wind ${windMps} m/s ${conditions.windFromDeg == null ? "variable" : `from ${compassPoint(conditions.windFromDeg)}`}`;
-  const rain = conditions.precipitationMm < 0.1 ? "dry" : `${conditions.precipitationMm.toFixed(1)} mm rain`;
-  return [temperature, `dew point ${degrees(conditions.dewPointC)}`, wind, rain].join(" · ");
+  const isCalm = windMps === 0;
+  const isRainy = conditions.precipitationMm >= 0.1;
+  const windDetail = isCalm
+    ? "Calm"
+    : conditions.windFromDeg == null
+      ? `${windMps} m/s, shifting direction`
+      : `${windMps} m/s from the ${compassPoint(conditions.windFromDeg)}`;
+  return {
+    temperature: coolest === warmest ? `${coolest} °C` : `${coolest}–${warmest} °C`,
+    windSpeed: isCalm ? "calm" : `${windMps} m/s`,
+    windTowardDeg: isCalm || conditions.windFromDeg == null ? null : (conditions.windFromDeg + 180) % 360,
+    isRainy,
+    details: [
+      { label: "Start", value: `${startTemp} °C` },
+      { label: "Finish", value: `${finishTemp} °C` },
+      { label: "Dew point", value: `${Math.round(conditions.dewPointC)} °C` },
+      { label: "Wind", value: windDetail },
+      { label: "Rain", value: isRainy ? `${conditions.precipitationMm.toFixed(1)} mm` : "None" },
+    ],
+  };
 }
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;

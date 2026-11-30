@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { formatDuration } from "@/lib/format";
 import { FileInputLabel } from "./FileInputLabel";
 
@@ -13,9 +14,11 @@ type Props = {
   onCompareStrava?: () => void;
   onStartGhost: () => void;
   onRemove: () => void;
+  /** Each race's weather beside its time; null for a ghost, which has no weather of its own. */
+  weather: { reference: ReactNode; other: ReactNode } | null;
 };
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove }: Props) {
+export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, weather }: Props) {
   if (!totals) {
     return (
       <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-400">
@@ -37,8 +40,14 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
   const marginSec = Math.abs(totals.otherSec - totals.referenceSec);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-      <RaceTotal colorVar="--chart-series" label={totals.referenceLabel} seconds={totals.referenceSec} />
-      <RaceTotal colorVar="--chart-series-2" label={totals.label} seconds={totals.otherSec} />
+      <div className="flex items-baseline gap-3">
+        <RaceTotal colorVar="--chart-series" label={totals.referenceLabel} seconds={totals.referenceSec} />
+        {weather?.reference}
+      </div>
+      <div className="flex items-baseline gap-3">
+        <RaceTotal colorVar="--chart-series-2" label={totals.label} seconds={totals.otherSec} />
+        {weather?.other}
+      </div>
       <span className="text-zinc-600 dark:text-zinc-400">
         {marginSec < 1 ? (
           "Same finish time"

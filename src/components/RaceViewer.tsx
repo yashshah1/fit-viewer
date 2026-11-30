@@ -29,11 +29,11 @@ import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type PanelKey } from "./RaceChart";
 import { RaceControls } from "./RaceControls";
+import { RaceWeather } from "./RaceWeather";
 import { HalvesSummary } from "./HalvesSummary";
 import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
-import { ConditionsSummary } from "./ConditionsSummary";
 import { CourseNotice } from "./CourseNotice";
 import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
@@ -513,6 +513,7 @@ export function RaceViewer() {
   }
 
   const watchDistanceM = loadedRace.track[loadedRace.track.length - 1].distanceM;
+  const isComparingRace = comparisonRace != null && comparison != null;
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -533,6 +534,8 @@ export function RaceViewer() {
           {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
           {analysis.ascentM > 0 && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
+        {/* When comparing, each race's weather sits beside its finish time instead. */}
+        {!isComparingRace && <RaceWeather race={loadedRace} />}
         <button type="button" onClick={() => setIsChooserOpen(true)} className="ml-auto text-sm text-zinc-600 underline underline-offset-2 dark:text-zinc-400">
           Load another race
         </button>
@@ -551,12 +554,6 @@ export function RaceViewer() {
         />
         {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
       </div>
-      <ConditionsSummary
-        race={loadedRace}
-        comparison={
-          comparisonRace && comparison ? { race: comparisonRace, label: comparison.label, referenceLabel: comparison.referenceLabel } : null
-        }
-      />
       <CourseNotice
         units={units}
         distanceError={watchDistanceError(raceType, watchDistanceM)}
@@ -579,6 +576,7 @@ export function RaceViewer() {
       />
       <ComparisonPicker
         totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
+        weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
         onStartGhost={() => {
