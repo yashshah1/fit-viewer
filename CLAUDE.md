@@ -1,0 +1,92 @@
+@AGENTS.md
+
+# fit-viewer
+
+A Next.js 16 app that analyses a race recording. The recording comes from a `.fit`/`.gpx` file dropped in the browser or from a Strava activity. The app shows fastest/slowest windows, halves, km/mile splits, watch laps, trail terrain and stops, plus a chart, an OSM map, a comparison against another race or a "ghost" pace plan, and the race-day weather. Files are parsed in the browser. The only server code is the Strava proxy and the course listing. There is no database.
+
+Read this file before exploring. It should be enough to find where a change goes without listing the tree.
+
+## Commands
+
+```bash
+npm run dev            # http://localhost:3000
+npm test               # vitest; only src/**/*.test.ts
+npm run lint
+npx tsc --noEmit       # no typecheck script; `npm run build` also typechecks
+npm run courses:build  # see scripts/courses/README.md
+npm run courses:verify
+```
+
+`fixtures/` holds personal race files and is gitignored. Fixture-based tests (`src/lib/fixtures.test.ts`, `src/lib/compare/compareFixtures.test.ts`) skip any file that's missing. Other tests build synthetic tracks with `src/lib/analysis/testTracks.ts` and `src/lib/compare/testRoutes.ts`.
+
+## Data flow
+
+```
+.fit/.gpx file ─┐                                     ┌─> SegmentTable (tabs of Segment rows)
+                ├─> lib/parse/* ─> ParsedRace ─> RaceViewer ─> analyzeRace ─> RaceAnalysis ─┼─> chartSamples ─> RaceChart
+Strava activity ┘   (track.ts)     (state hub)    ▲                          └─> RouteMap
+                                                  └ course mode: snapToCourse(track, course) first
+comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (aligned track, delta, samples) ─> table, chart, map
+```
+
+- **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans` and `hrZoneBoundariesBpm`. Every parser returns this type.
+- **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`): the single entry point for all stats. `measuredTrack` is the trimmed track, scaled to the official distance in `official` mode.
+- **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
+- **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~700 lines): owns all page state and wires every feature together. Most UI features touch it.
+
+## Where code lives
+
+| Path | Contents |
+|---|---|
+| `src/lib/parse/` | `parseTrackFile` dispatches to `parseFitFile` (Garmin SDK) or `parseGpxFile`. `parseStravaActivity` converts Strava streams. `buildTrack` turns timed samples into a `TrackPoint[]`. |
+| `src/lib/analysis/` | Pure stats. `analyzeRace` calls `extremeWindow`, `halves`, `unitSplits`, `lapSegments`, `climbs`, `stops`, `gap` (grade-adjusted pace, Minetti), `segmentStats`, `selection`, `hrZones` and `gait`. |
+| `src/lib/compare/` | Lining up two races. `comparison.ts` (`buildComparison`, same-course check), `projectOntoCourse`/`courseDelta` (GPS alignment), `matchStops` (pairs aid-station stops), `ghost.ts` (synthetic pace-plan track), `raceLabels` (year labels). |
+| `src/lib/course/` | Course mode. `parseCourseGpx` (parse, then stretch to the official distance), `snapToCourse`, `courseLibrary` (matches a race to a library course), `courseSuggestion` (notice wording). `library.ts` is **generated**. |
+| `src/lib/chart/` | `chartSamples` resamples onto a 50 m grid and smooths. `scale.ts` computes axis ticks. |
+| `src/lib/strava/` | Server-side OAuth (`oauth.ts`), the sealed-cookie session (`session.ts`), the API client (`api.ts`: `stravaGet`, `stravaJson`), activity search and filtering, and `sameRace` (finds the same race in other years). |
+| `src/lib/weather/raceWeather.ts` | Open-Meteo lookup and its summary text. |
+| `src/lib/viewState.ts` | Encodes and decodes the URL hash (`type`, `mode`, `sel`, `zoom`, `course`). |
+| `src/lib/{format,units,geo,mean}.ts` | Small shared helpers. Search these before writing a new formatter or distance function. |
+| `src/components/` | React. `Cockpit` lays out the full-window header/table/map/chart. `RaceChart` (~580 lines) draws the SVG chart panels. `RouteMap` is Leaflet, loaded through `dynamic(..., { ssr: false })`. `SegmentTable` renders tabs and columns. Header pieces: `RaceControls`, `CourseNotice`, `ComparisonPicker`, `GhostControls`, `RaceWeather`, `TrailSummary`. The Strava search page uses `StravaSearch*`. |
+| `src/app/` | `page.tsx` (the viewer, wrapped in Suspense because it reads search params), `strava/page.tsx` (activity search), `api/strava/*` (login, callback, logout, me, activities, activities/[id]), `api/courses` (the library listing, prerendered). |
+| `scripts/courses/` | Node scripts that build and verify `public/courses/<id>.gpx` and regenerate `src/lib/course/library.ts`. Their README covers the acceptance checks and how to add a course. |
+
+## Where a change goes
+
+- **New stat column** (e.g. stride length): add the field to `SegmentStats` in `segment.ts`, compute it in `segmentStats.ts`, then add a `ColumnKey` and a column in `SegmentTable.tsx`. A column is hidden automatically when no row has a value.
+- **New sensor field from the watch**: add it to `TrackPoint` in `track.ts`, then fill it in `parseFitFile`, `parseGpxFile` and `parseStravaActivity`. For Strava, also add the stream to `STREAM_KEYS` in `src/app/api/strava/activities/[id]/route.ts` and to `StravaStreams` in `strava/types.ts`.
+- **New chart panel**: add the field to `ChartSample`/`SENSOR_KEYS` in `chartSamples.ts`, add a `PanelKey` and a `PANEL_LABELS` entry in `RaceChart.tsx` (number keys toggle panels in that order), and update the `1 – 4` row in `ShortcutHelp.tsx`.
+- **New table tab or segment kind**: produce the segments in `analyzeRace` (add them to `RaceAnalysis`, and a `SegmentGroup` if needed), then add the tab in the `tabs` `useMemo` in `RaceViewer`.
+- **New race type or distance mode**: change `RaceType`/`OFFICIAL_DISTANCE_M`/`DistanceMode` in `analyzeRace.ts`, the `RACE_TYPES`/`DISTANCE_MODES` lists in `viewState.ts`, and `RaceControls.tsx`.
+- **View state that survives a reload**: if it should be shareable in the URL, change `viewState.ts`, the `replaceState` effect in `RaceViewer`, and `showRace` (which restores it). If it's a per-browser preference, use `useStoredState(key, fallback, validator)`, which prefixes `localStorage` keys with `race-splits:`.
+- **Keyboard shortcut**: add it to the `useGlobalShortcuts` map in `RaceViewer` and to `SHORTCUTS` in `ShortcutHelp.tsx`.
+- **New Strava endpoint**: add a route under `src/app/api/strava/` that wraps its work in `stravaJson(async () => ...)` and calls `stravaGet`. Those two handle token refresh, reconnect, the rate limit and `unstable_rethrow`. The client reads errors as `StravaApiError`.
+- **New library course**: follow `scripts/courses/README.md`. Never hand-edit `src/lib/course/library.ts`.
+- **Anything that sends data off the browser** (a new external API): update the privacy sentence in `README.md`, which lists exactly what leaves the browser.
+
+## Conventions
+
+- **Units in names.** Every numeric name carries its unit: `distanceM`, `elapsedSec`, `startMs`, `paceSecPerKm`, `heartRateBpm`, `powerW`, `cadenceSpm`. Store everything internally in metres and sec/km. `Units` (`km` | `mi`) only affects display, through `lib/units.ts`.
+- **Logic in `src/lib`, React in `src/components`.** New calculations go in a pure function in `src/lib` with a colocated `*.test.ts`. Components have no tests.
+- **Comments say why**, usually as a one-line JSDoc above the declaration (see `RaceViewer.tsx` and `analyzeRace.ts`).
+- **Validate anything a user can edit.** The URL hash, query params, `localStorage`, cookies and Strava JSON are checked and fall back quietly; they never throw (see `decodeViewState`, `parseActivityId`, `openSession`).
+- **Parse failures** throw `TrackParseError` with a user-facing message. Callers show `error.message` for that type and a generic message otherwise.
+- **Strava allows 100 reads per 15 minutes.** Cache scans and lookups per page, as `StravaCompareDialog` and `RaceWeather` do. Strava brand guidelines forbid restyling the Connect button and the "Powered by Strava" marks.
+- **Next 16 config** sets `cacheComponents: true`. A component that reads search params needs a Suspense boundary. Route handlers that read the request must let `unstable_rethrow` through. Check `node_modules/next/dist/docs/` before using any Next API.
+- **Styling** is Tailwind v4 utility classes with `zinc` greys and `dark:` variants. The only CSS files are `globals.css`, `RouteMap.css` and `chart.css`.
+- **Commits** use a subject that describes the user-visible change in the imperative ("Show the race's weather under the race controls") and a body that explains why. PRs stay small.
+
+## Env
+
+`.env.development` is committed with empty Strava values and a localhost-only `SESSION_SECRET`. Real values go in `.env.development.local`. The code reads `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `SESSION_SECRET`.
+
+## Keeping this file current
+
+This file only saves tokens if it's accurate. When a change does any of the following, update this file in the same commit:
+
+- adds, renames, moves or deletes a file or folder named above, or adds a new folder under `src/lib`, `src/components` or `src/app`;
+- adds a feature that needs a new "Where a change goes" entry, or changes the files an existing entry lists;
+- changes a core type named in "Data flow" (`ParsedRace`, `TrackPoint`, `RaceAnalysis`, `Segment`, `Comparison`) enough that its description here is wrong;
+- adds a command, env var, external service or convention.
+
+Edit the relevant line instead of appending a changelog, and keep the file short: name files and say what goes in them, and leave the details in the code. If you find a statement here that's wrong while working, fix it, even when your task is unrelated.
