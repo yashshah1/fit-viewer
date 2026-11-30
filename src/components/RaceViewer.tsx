@@ -22,6 +22,8 @@ import { buildComparison, differentCourseMessage, type Comparison, type Comparis
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
+import { isReversedCourse } from "@/lib/compare/reverse";
+import { reversedTrack } from "@/lib/reverseTrack";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
 import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
@@ -115,7 +117,24 @@ function comparisonTotals(comparison: Comparison, referenceSec: number): Compari
  * On a course both races are snapped onto the same line, so their distances already agree and lining up by
  * distance is exact. A race that doesn't fit the course falls back to matching GPS positions against this race.
  */
-function buildRaceComparison(reference: TrackPoint[], race: LoadedRace, names: ComparisonNames, course: CourseRoute | null): Comparison {
+function buildRaceComparison(
+  reference: TrackPoint[],
+  race: LoadedRace,
+  names: ComparisonNames,
+  course: CourseRoute | null,
+  isReversed: boolean,
+): Comparison {
+  if (isReversed) {
+    // Played backwards, it runs this race's direction, so everything below lines it up as usual.
+    const reversedNames = { ...names, name: `${names.name} (reversed)` };
+    const comparison = buildRaceComparison(reference, { ...race, track: reversedTrack(race.track) }, reversedNames, course, false);
+    const lineUp =
+      comparison.note ??
+      (comparison.alignment === "course"
+        ? "lined up by GPS position"
+        : "it doesn't follow this course that way round, so it's lined up by watch distance");
+    return { ...comparison, note: `Reversed to run this race's direction: ${lineUp}` };
+  }
   const snapped = course && snapToCourse(race.track, course);
   if (!course || !snapped || !("track" in snapped)) {
     const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
@@ -181,8 +200,15 @@ export function RaceViewer() {
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
+  /** The comparison race ran this course the other way round, so it's played backwards to line up. */
+  const [isComparisonReversed, setIsComparisonReversed] = useState(false);
   /** Why the last race picked for comparison wasn't shown: unreadable, or not the same course. */
   const [comparisonError, setComparisonError] = useState<string | null>(null);
+  /**
+   * A race refused as a different course that matches this one run the other way round, waiting for
+   * the user to say whether it was. Asked rather than assumed, so a wrong file isn't quietly flipped.
+   */
+  const [reversalSuggestion, setReversalSuggestion] = useState<{ race: LoadedRace; mismatch: string } | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
@@ -332,9 +358,10 @@ export function RaceViewer() {
           comparisonRace!,
           { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
           isCourseMode ? course : null,
+          isComparisonReversed,
         );
     return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [analysis, loadedRace, comparisonRace, ghostPlan, isChartSmoothed, isCourseMode, course]);
+  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, ghostPlan, isChartSmoothed, isCourseMode, course]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -416,14 +443,29 @@ export function RaceViewer() {
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
-  /** Comparing different courses gives a meaningless gap, so a mismatched race is refused. */
+  /**
+   * Comparing different courses gives a meaningless gap, so a mismatched race is refused. One that
+   * matches this course run the other way round is held back with a question instead.
+   */
   function showComparison(race: LoadedRace) {
+    setReversalSuggestion(null);
     const mismatch = loadedRace && differentCourseMessage(loadedRace.track, race.track, race.name);
     if (mismatch) {
-      setComparisonError(mismatch);
+      if (isReversedCourse(loadedRace!.track, race.track)) {
+        setReversalSuggestion({ race, mismatch });
+        setComparisonError(null);
+      } else {
+        setComparisonError(mismatch);
+      }
       return;
     }
+    startComparison(race, false);
+  }
+
+  function startComparison(race: LoadedRace, isReversed: boolean) {
     setComparisonRace(race);
+    setIsComparisonReversed(isReversed);
+    setReversalSuggestion(null);
     setGhostPlan(null);
     setComparisonError(null);
   }
@@ -523,6 +565,7 @@ export function RaceViewer() {
     setComparisonRace(null);
     setComparisonError(null);
     setGhostPlan(null);
+    setReversalSuggestion(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
     setActiveTabId(null);
@@ -658,9 +701,11 @@ export function RaceViewer() {
         weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
+        isReversed={isComparingRace && isComparisonReversed}
         onStartGhost={() => {
           setComparisonRace(null);
           setComparisonError(null);
+          setReversalSuggestion(null);
           // Start from the actual time rounded down to the minute: a target just ahead of this run.
           setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
         }}
@@ -671,6 +716,36 @@ export function RaceViewer() {
       />
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
+      {reversalSuggestion && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+        >
+          <p className="min-w-0 flex-1 basis-64">
+            {reversalSuggestion.race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
+            <span className="font-semibold">Is this route reversed?</span>
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => startComparison(reversalSuggestion.race, true)}
+              className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
+            >
+              Yes, compare it reversed
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setComparisonError(reversalSuggestion.mismatch);
+                setReversalSuggestion(null);
+              }}
+              className="rounded-md border border-amber-400 px-3 py-1 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/50"
+            >
+              No
+            </button>
+          </div>
+        </div>
+      )}
       {comparisonError && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
           {comparisonError}
