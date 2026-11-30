@@ -210,7 +210,8 @@ describe("selectionSegment", () => {
 describe("track race highlights", () => {
   // 200 m at 3:20/km, then 12 laps alternating 88 s and 92 s.
   const track = trackFromPace(5000, (d) => (d < 200 ? 200 : Math.floor((d - 200) / 400) % 2 === 0 ? 220 : 230), 5);
-  const analysis = analyzeRace(track, "track-5000", "watch");
+  // Official mode, though without GPS it falls back to the watch's distance stretched to 5000 m.
+  const analysis = analyzeRace(track, "track-5000", "official");
 
   it("finds the fastest and slowest 400, 1k and mile, and the last lap", () => {
     const ids = analysis.segments.map((segment) => segment.id);
@@ -225,7 +226,8 @@ describe("track race highlights", () => {
     expect(analysis.lapSpread!.stdDevSec).toBeCloseTo(2, 6);
   });
 
-  it("leaves road races without a lap spread", () => {
-    expect(analyzeRace(trackFromPace(5000, () => 220), "5k", "watch").lapSpread).toBeNull();
+  it("leaves road races, and track races on watch distance, without a lap spread", () => {
+    expect(analyzeRace(trackFromPace(5000, () => 220), "5k", "official").lapSpread).toBeNull();
+    expect(analyzeRace(track, "track-5000", "watch").lapSpread).toBeNull();
   });
 });

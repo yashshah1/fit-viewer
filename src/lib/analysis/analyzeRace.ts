@@ -159,7 +159,8 @@ export function analyzeRace(
   const lastLap = isTrack ? [lastStretch(measuredTrack, LAST_LAP_M)] : [];
 
   const segments = withStats([...fastest, ...slowest, ...lastLap, halves.first, halves.second], measuredTrack, profile);
-  const spread = isTrack ? lapSpread(trackSplits(measuredTrack, "400 m")) : null;
+  // In watch mode a "400 m" split is 400 m of the watch's distance, which drifts too far on a track to count as a lap.
+  const spread = isTrack && distanceMode === "official" ? lapSpread(trackSplits(measuredTrack, "400 m")) : null;
   return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], terrain: [], stops: [], segments, halves, lapSpread: spread };
 }
 
