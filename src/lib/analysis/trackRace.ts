@@ -1,13 +1,16 @@
 import type { TrackPoint } from "@/lib/track";
-import { fitTrackOval, unwrapTrackDistance } from "./trackOval";
+import { fillPositionsOnOval, fitTrackOval, unwrapTrackDistance } from "./trackOval";
+
+/** A run on a 400 m track, with a position at every sample and how far around the track each one was. */
+export type LocatedRun = { track: TrackPoint[]; trackDistancesM: number[] };
 
 /**
- * The race re-measured in track metres, reaching `raceDistanceM` where the watch stopped.
- * Stretches without GPS keep the shape of the watch's own distance, stretched to meet the GPS on
- * either side; a run that starts without GPS is taken to start on the line when the watch started.
+ * Places the run on its track, reaching `raceDistanceM` where the watch stopped. Stretches without
+ * GPS keep the shape of the watch's own distance, stretched to meet the GPS on either side; a run
+ * that starts without GPS is taken to start on the line when the watch started.
  * Null when the run wasn't on a 400 m track.
  */
-export function measureOnTrack(track: TrackPoint[], raceDistanceM: number): TrackPoint[] | null {
+export function locateOnTrack(track: TrackPoint[], raceDistanceM: number): LocatedRun | null {
   const oval = fitTrackOval(track);
   if (!oval) return null;
 
@@ -20,12 +23,17 @@ export function measureOnTrack(track: TrackPoint[], raceDistanceM: number): Trac
   const anchorsM = lapDistancesM.map((distanceM) => (distanceM == null ? undefined : distanceM + offsetM));
   anchorsM[0] ??= 0;
   anchorsM[finishIndex] = raceDistanceM;
+  const trackDistancesM = fillBetweenAnchors(track, anchorsM);
+  return { track: fillPositionsOnOval(oval, track, trackDistancesM), trackDistancesM };
+}
 
+/** The located run measured in track metres instead of the watch's distance. */
+export function inTrackMetres({ track, trackDistancesM }: LocatedRun): TrackPoint[] {
   // GPS scatter can step backwards while the runner slows; distances elsewhere assume they never do.
   let furthestM = -Infinity;
-  return fillBetweenAnchors(track, anchorsM).flatMap((distanceM, index) => {
-    furthestM = Math.max(furthestM, distanceM);
-    return furthestM < 0 ? [] : [{ ...track[index], distanceM: furthestM }];
+  return track.flatMap((point, index) => {
+    furthestM = Math.max(furthestM, trackDistancesM[index]);
+    return furthestM < 0 ? [] : [{ ...point, distanceM: furthestM }];
   });
 }
 

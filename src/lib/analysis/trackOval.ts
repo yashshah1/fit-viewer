@@ -1,4 +1,4 @@
-import { toPlanar, type PlanarPoint } from "@/lib/geo";
+import { fromPlanar, toPlanar, type PlanarPoint } from "@/lib/geo";
 import { mean } from "@/lib/mean";
 import type { TrackPoint } from "@/lib/track";
 import type { LatLon } from "./interpolate";
@@ -57,7 +57,7 @@ export function fitTrackOval(track: TrackPoint[]): TrackOval | null {
  * which is how the race distance is measured too.
  */
 export function unwrapTrackDistance(oval: TrackOval, track: TrackPoint[]): (number | undefined)[] {
-  const positionsM = track.map((point) => (hasPosition(point) ? lapPositionM(toOvalPoint(oval, toPlanar([point.lat, point.lon], oval.origin))) : undefined));
+  const positionsM = lapPositions(oval, track);
   const direction = travelDirection(positionsM);
   let previous: { index: number; positionM: number } | undefined;
   let totalM = 0;
@@ -73,6 +73,29 @@ export function unwrapTrackDistance(oval: TrackOval, track: TrackPoint[]): (numb
     previous = { index, positionM };
     return totalM;
   });
+}
+
+/**
+ * Puts samples recorded without GPS where the runner must have been, given how far around the
+ * track they'd run, so every stretch of the race can be shown on the map.
+ */
+export function fillPositionsOnOval(oval: TrackOval, track: TrackPoint[], trackDistancesM: number[]): TrackPoint[] {
+  const positionsM = lapPositions(oval, track);
+  const direction = travelDirection(positionsM);
+  const firstFixIndex = positionsM.findIndex((positionM) => positionM != null);
+  return track.map((point, index) => {
+    if (hasPosition(point)) return point;
+    const metresFromFirstFix = trackDistancesM[index] - trackDistancesM[firstFixIndex];
+    const lapPosition = positionsM[firstFixIndex]! + direction * metresFromFirstFix;
+    const [lat, lon] = fromPlanar(fromOvalPoint(oval, pointOnLaneOne(lapPosition)), oval.origin);
+    return { ...point, lat, lon };
+  });
+}
+
+function lapPositions(oval: TrackOval, track: TrackPoint[]): (number | undefined)[] {
+  return track.map((point) =>
+    hasPosition(point) ? lapPositionM(toOvalPoint(oval, toPlanar([point.lat, point.lon], oval.origin))) : undefined,
+  );
 }
 
 /** Most tracks are run anticlockwise, but warm-down laps and some meets go the other way. */
@@ -130,6 +153,12 @@ function toOvalPoint(oval: TrackOval, point: PlanarPoint): OvalPoint {
   return { u: dx * cos + dy * sin, v: -dx * sin + dy * cos };
 }
 
+function fromOvalPoint(oval: TrackOval, { u, v }: OvalPoint): PlanarPoint {
+  const cos = Math.cos(oval.headingRad);
+  const sin = Math.sin(oval.headingRad);
+  return { x: oval.centre.x + u * cos - v * sin, y: oval.centre.y + u * sin + v * cos };
+}
+
 /** How far outside the lane-1 line a point is; negative on the infield. */
 function sideOffsetM({ u, v }: OvalPoint): number {
   const halfStraightM = STRAIGHT_M / 2;
@@ -148,6 +177,23 @@ function lapPositionM({ u, v }: OvalPoint): number {
   }
   if (v >= 0) return bendM + (halfStraightM - u);
   return 2 * bendM + STRAIGHT_M + (u + halfStraightM);
+}
+
+/** The inverse of lapPositionM: the point on the lane-1 line that far around the lap. */
+function pointOnLaneOne(positionM: number): OvalPoint {
+  const halfStraightM = STRAIGHT_M / 2;
+  const bendM = Math.PI * BEND_RADIUS_M;
+  const intoLapM = ((positionM % LAP_M) + LAP_M) % LAP_M;
+  if (intoLapM < bendM) {
+    const angle = intoLapM / BEND_RADIUS_M - Math.PI / 2;
+    return { u: halfStraightM + BEND_RADIUS_M * Math.cos(angle), v: BEND_RADIUS_M * Math.sin(angle) };
+  }
+  if (intoLapM < bendM + STRAIGHT_M) return { u: halfStraightM - (intoLapM - bendM), v: BEND_RADIUS_M };
+  if (intoLapM < 2 * bendM + STRAIGHT_M) {
+    const angle = (intoLapM - bendM - STRAIGHT_M) / BEND_RADIUS_M + Math.PI / 2;
+    return { u: -halfStraightM + BEND_RADIUS_M * Math.cos(angle), v: BEND_RADIUS_M * Math.sin(angle) };
+  }
+  return { u: -halfStraightM + (intoLapM - 2 * bendM - STRAIGHT_M), v: -BEND_RADIUS_M };
 }
 
 function wrapToHalfLap(metres: number): number {

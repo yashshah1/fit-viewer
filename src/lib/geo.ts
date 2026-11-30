@@ -25,3 +25,12 @@ export function toPlanar([lat, lon]: LatLon, [originLat, originLon]: LatLon): Pl
     y: (lat - originLat) * radiansPerDegree * EARTH_RADIUS_M,
   };
 }
+
+/** The inverse of toPlanar. */
+export function fromPlanar({ x, y }: PlanarPoint, [originLat, originLon]: LatLon): LatLon {
+  const degreesPerRadian = 180 / Math.PI;
+  return [
+    originLat + (y / EARTH_RADIUS_M) * degreesPerRadian,
+    originLon + (x / (EARTH_RADIUS_M * Math.cos(originLat / degreesPerRadian))) * degreesPerRadian,
+  ];
+}

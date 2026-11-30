@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
 import { gaitTotals } from "@/lib/analysis/gait";
+import { distanceAtTime } from "@/lib/analysis/interpolate";
 import { zoneTimesByTerrain } from "@/lib/analysis/hrZones";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 
@@ -141,10 +142,11 @@ it.skipIf(!existsSync(`fixtures/${TWILIGHT}`))("measures the Twilight 5000 in tr
   expect(measured[0].distanceM).toBe(0);
   expect(measured.at(-1)!.distanceM).toBe(5000);
   expect(measured.every((point, index) => index === 0 || point.distanceM >= measured[index - 1].distanceM)).toBe(true);
-  // GPS arrives 222 s in, a little over 1000 m into the race.
-  const atFirstFix = measured.find((point) => point.lat != null)!;
-  expect(atFirstFix.distanceM).toBeGreaterThan(1030);
-  expect(atFirstFix.distanceM).toBeLessThan(1100);
+  // GPS arrives 222 s in, a little over 1000 m into the race; before that the run is placed on the track.
+  const atFirstFixM = distanceAtTime(measured, 222);
+  expect(atFirstFixM).toBeGreaterThan(1030);
+  expect(atFirstFixM).toBeLessThan(1100);
+  expect(measured.every((point) => point.lat != null)).toBe(true);
 });
 
 it.skipIf(!existsSync(`fixtures/${VICTORIA}`))("keeps the Victoria half a road race", () => {

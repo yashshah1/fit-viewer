@@ -10,7 +10,7 @@ import { makeSegment, type Segment } from "./segment";
 import { withStats } from "./segmentStats";
 import { movingSec, stopSegments } from "./stops";
 import { fitTrackOval } from "./trackOval";
-import { measureOnTrack } from "./trackRace";
+import { inTrackMetres, locateOnTrack } from "./trackRace";
 import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
@@ -94,8 +94,7 @@ export function analyzeRace(
   laps: TimeSpan[] = [],
 ): RaceAnalysis {
   const runningTrack = trimStationaryEnds(track);
-  const measuredTrack =
-    raceType !== "trail" && distanceMode === "official" ? officialTrack(runningTrack, raceType) : runningTrack;
+  const measuredTrack = measure(runningTrack, raceType, distanceMode);
   const start = measuredTrack[0];
   const finish = measuredTrack[measuredTrack.length - 1];
   const totals = {
@@ -162,11 +161,16 @@ export function trimStationaryEnds(track: TrackPoint[]): TrackPoint[] {
   return track.slice(Math.max(firstMovingIndex - 1, 0), finishIndex + 1);
 }
 
-/** A track race is measured lap by lap where GPS allows; otherwise the whole run is stretched to the official distance. */
-function officialTrack(track: TrackPoint[], raceType: Exclude<RaceType, "trail">): TrackPoint[] {
+/**
+ * A track race is measured lap by lap where GPS allows, and gets a position on the track wherever
+ * the watch had no GPS. Other races are stretched to the official distance in official mode.
+ */
+function measure(track: TrackPoint[], raceType: RaceType, distanceMode: DistanceMode): TrackPoint[] {
+  if (raceType === "trail" || distanceMode === "course") return track;
   const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
-  const onTrack = raceType === "track-5000" ? measureOnTrack(track, officialDistanceM) : null;
-  return onTrack ?? scaleToDistance(track, officialDistanceM);
+  const located = raceType === "track-5000" ? locateOnTrack(track, officialDistanceM) : null;
+  if (located) return distanceMode === "official" ? inTrackMetres(located) : located.track;
+  return distanceMode === "official" ? scaleToDistance(track, officialDistanceM) : track;
 }
 
 function scaleToDistance(track: TrackPoint[], targetDistanceM: number): TrackPoint[] {
