@@ -32,7 +32,7 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 - **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans` and `hrZoneBoundariesBpm`. Every parser returns this type.
 - **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`): the single entry point for all stats. `measuredTrack` is the trimmed track, scaled to the official distance in `official` mode.
 - **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
-- **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~700 lines): owns all page state and wires every feature together. Most UI features touch it.
+- **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~780 lines): owns all page state and wires every feature together. Most UI features touch it.
 
 ## Where code lives
 
@@ -42,12 +42,12 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 | `src/lib/analysis/` | Pure stats. `analyzeRace` calls `extremeWindow`, `halves`, `unitSplits`, `lapSegments`, `climbs`, `stops`, `gap` (grade-adjusted pace, Minetti), `segmentStats`, `selection`, `hrZones` and `gait`. |
 | `src/lib/compare/` | Lining up two races. `comparison.ts` (`buildComparison`, same-course check), `projectOntoCourse`/`courseDelta` (GPS alignment), `matchStops` (pairs aid-station stops), `ghost.ts` (synthetic pace-plan track), `raceLabels` (year labels). |
 | `src/lib/course/` | Course mode. `parseCourseGpx` (parse, then stretch to the official distance), `snapToCourse`, `courseLibrary` (matches a race to a library course), `courseSuggestion` (notice wording). `library.ts` is **generated**. |
-| `src/lib/chart/` | `chartSamples` resamples onto a 50 m grid and smooths. `scale.ts` computes axis ticks. |
+| `src/lib/chart/` | `chartSamples` resamples onto a 50 m grid and smooths. `scale.ts` computes axis ticks. `zoom.ts` zooms and pans the chart's visible range (`zoomedRange`, `pannedRange`). |
 | `src/lib/strava/` | Server-side OAuth (`oauth.ts`), the sealed-cookie session (`session.ts`), the API client (`api.ts`: `stravaGet`, `stravaJson`), activity search and filtering, and `sameRace` (finds the same race in other years). |
 | `src/lib/weather/raceWeather.ts` | Open-Meteo lookup and its summary text. |
-| `src/lib/viewState.ts` | Encodes and decodes the URL hash (`type`, `mode`, `sel`, `zoom`, `course`). |
+| `src/lib/viewState.ts` | Encodes and decodes the URL hash (`type`, `mode`, `sel`, `zoom`, `course`). `zoom` only means "zoomed to `sel`"; a free zoom from `+`/`−` or a pinch isn't saved. |
 | `src/lib/{format,units,geo,mean}.ts` | Small shared helpers. Search these before writing a new formatter or distance function. |
-| `src/components/` | React. `Cockpit` lays out the full-window header/table/map/chart. `RaceChart` (~580 lines) draws the SVG chart panels. `RouteMap` is Leaflet, loaded through `dynamic(..., { ssr: false })`. `SegmentTable` renders tabs and columns. Header pieces: `RaceControls`, `CourseNotice`, `ComparisonPicker`, `GhostControls`, `RaceWeather`, `TrailSummary`. The Strava search page uses `StravaSearch*`. |
+| `src/components/` | React. `Cockpit` lays out the full-window header/table/map/chart. `RaceChart` (~780 lines) draws the SVG chart panels. `RouteMap` is Leaflet, loaded through `dynamic(..., { ssr: false })`. `SegmentTable` renders tabs and columns. Header pieces: `RaceControls`, `CourseNotice`, `ComparisonPicker`, `GhostControls`, `RaceWeather`, `TrailSummary`. The Strava search page uses `StravaSearch*`. |
 | `src/app/` | `page.tsx` (the viewer, wrapped in Suspense because it reads search params), `strava/page.tsx` (activity search), `api/strava/*` (login, callback, logout, me, activities, activities/[id]), `api/courses` (the library listing, prerendered). |
 | `scripts/courses/` | Node scripts that build and verify `public/courses/<id>.gpx` and regenerate `src/lib/course/library.ts`. Their README covers the acceptance checks and how to add a course. |
 
@@ -59,7 +59,7 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 - **New table tab or segment kind**: produce the segments in `analyzeRace` (add them to `RaceAnalysis`, and a `SegmentGroup` if needed), then add the tab in the `tabs` `useMemo` in `RaceViewer`.
 - **New race type or distance mode**: change `RaceType`/`OFFICIAL_DISTANCE_M`/`DistanceMode` in `analyzeRace.ts`, the `RACE_TYPES`/`DISTANCE_MODES` lists in `viewState.ts`, and `RaceControls.tsx`.
 - **View state that survives a reload**: if it should be shareable in the URL, change `viewState.ts`, the `replaceState` effect in `RaceViewer`, and `showRace` (which restores it). If it's a per-browser preference, use `useStoredState(key, fallback, validator)`, which prefixes `localStorage` keys with `race-splits:`.
-- **Keyboard shortcut**: add it to the `useGlobalShortcuts` map in `RaceViewer` and to `SHORTCUTS` in `ShortcutHelp.tsx`.
+- **Keyboard shortcut**: add it to the main `useGlobalShortcuts` map in `RaceViewer` (the chart's `+`/`=`/`-` zoom keys have their own call next to `zoomChart`) and to `SHORTCUTS` in `ShortcutHelp.tsx`.
 - **New Strava endpoint**: add a route under `src/app/api/strava/` that wraps its work in `stravaJson(async () => ...)` and calls `stravaGet`. Those two handle token refresh, reconnect, the rate limit and `unstable_rethrow`. The client reads errors as `StravaApiError`.
 - **New library course**: follow `scripts/courses/README.md`. Never hand-edit `src/lib/course/library.ts`.
 - **Anything that sends data off the browser** (a new external API): update the privacy sentence in `README.md`, which lists exactly what leaves the browser.
