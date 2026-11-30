@@ -17,6 +17,7 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
+import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
 
@@ -162,7 +163,13 @@ export function RaceChart({
   const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
-  const { ref: containerRef, width, height: paneHeight } = useElementSize<HTMLDivElement>();
+  const { ref: containerRef, element: containerElement, width, height: paneHeight } = useElementSize<HTMLDivElement>();
+  const plotRef = useRef<SVGRectElement>(null);
+  const latestZoom = useRef({ allSamples, zoomRange, onZoomChange });
+  useEffect(() => {
+    latestZoom.current = { allSamples, zoomRange, onZoomChange };
+  });
+  useWheelZoom(containerElement, plotRef, latestZoom);
   const clipIdPrefix = useId();
 
   const comparisonSamples = comparison && zoomRange ? samplesInRange(comparison.samples, zoomRange) : comparison?.samples;
@@ -288,7 +295,7 @@ export function RaceChart({
           height={height}
           tabIndex={0}
           role="img"
-          aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it."
+          aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
           onKeyDown={handleKeyDown}
           onBlur={() => (bars ? onHoverSegment(null) : onHoverDistance(null))}
           className="block outline-none"
@@ -355,6 +362,7 @@ export function RaceChart({
                     y={top}
                     width={x(shadedSelection.endDistanceM) - x(shadedSelection.startDistanceM)}
                     height={panelHeight}
+                    clipPath={`url(#${clipId})`}
                     style={{ fill: "var(--chart-series)" }}
                     opacity={0.12}
                   />
@@ -365,6 +373,7 @@ export function RaceChart({
                     y={top}
                     width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
                     height={panelHeight}
+                    clipPath={`url(#${clipId})`}
                     style={{ fill: "var(--chart-text)" }}
                     opacity={0.12}
                   />
@@ -435,6 +444,7 @@ export function RaceChart({
             y={MARGIN.top}
             width={plotWidth}
             height={height - MARGIN.top - MARGIN.bottom}
+            ref={plotRef}
             fill="transparent"
             className="cursor-crosshair"
             onPointerDown={handlePointerDown}
@@ -721,5 +731,45 @@ function useElementSize<T extends HTMLElement>() {
     observer.observe(element);
     return () => observer.disconnect();
   }, [element]);
-  return { ref: setElement, ...size };
+  return { ref: setElement, element, ...size };
+}
+
+/** Pixels of pinch or Ctrl-scroll per doubling of the visible stretch, roughly; matches the map's pinch feel. */
+const WHEEL_ZOOM_RATE = 0.01;
+
+/**
+ * Pinch (or Ctrl and scroll) zooms the chart around the pointer; scrolling sideways, or Shift and scroll,
+ * pans a zoomed chart. Plain vertical scrolling is left to the page. A native listener, because React's
+ * wheel events are passive and can't stop the browser zooming the whole page on a pinch.
+ */
+function useWheelZoom(
+  element: HTMLElement | null,
+  plotRef: { current: SVGRectElement | null },
+  latest: { current: { allSamples: ChartSample[]; zoomRange: DistanceRange | null; onZoomChange: (range: DistanceRange | null) => void } },
+) {
+  useEffect(() => {
+    if (!element) return;
+    function handleWheel(event: WheelEvent) {
+      const { allSamples, zoomRange, onZoomChange } = latest.current;
+      const plot = plotRef.current?.getBoundingClientRect();
+      if (!plot || plot.width === 0 || allSamples.length < 2) return;
+      const full = { startDistanceM: allSamples[0].distanceM, endDistanceM: allSamples[allSamples.length - 1].distanceM };
+      const view = zoomRange ?? full;
+      const spanM = view.endDistanceM - view.startDistanceM;
+
+      if (event.ctrlKey) {
+        event.preventDefault();
+        const fraction = Math.min(1, Math.max(0, (event.clientX - plot.left) / plot.width));
+        onZoomChange(zoomedRange(zoomRange, full, Math.exp(event.deltaY * WHEEL_ZOOM_RATE), view.startDistanceM + fraction * spanM));
+        return;
+      }
+      const sidewaysPx = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      if (zoomRange && sidewaysPx !== 0) {
+        event.preventDefault();
+        onZoomChange(pannedRange(zoomRange, full, (sidewaysPx / plot.width) * spanM));
+      }
+    }
+    element.addEventListener("wheel", handleWheel, { passive: false });
+    return () => element.removeEventListener("wheel", handleWheel);
+  }, [element, plotRef, latest]);
 }
