@@ -4,14 +4,16 @@ import { climbsAndDescents, rollingSections } from "./climbs";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
 import { gradeProfile, type GradeProfile } from "./gap";
+import { timeAtDistance } from "./interpolate";
 import { lapSegments } from "./lapSegments";
+import { lapSpread, type LapSpread } from "./lapSpread";
 import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 import { withStats } from "./segmentStats";
 import { movingSec, stopSegments } from "./stops";
 import { fitTrackOval } from "./trackOval";
 import { inTrackMetres, locateOnTrack } from "./trackRace";
-import { unitSplits } from "./unitSplits";
+import { trackSplits, unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
 export type TrackRaceType = "track-5000";
@@ -54,6 +56,13 @@ const RACE_WINDOWS: WindowDistance[] = [
   { name: "15k", lengthM: 15000 },
 ];
 const HALF_WINDOW: WindowDistance = { name: "half", lengthM: OFFICIAL_DISTANCE_M.half };
+/** A lap, and the two distances runners split a track race by. */
+const TRACK_WINDOWS: WindowDistance[] = [
+  { name: "400", lengthM: 400 },
+  { name: "1k", lengthM: 1000 },
+  { name: "mile", lengthM: METRES_PER_UNIT.mi },
+];
+const LAST_LAP_M = 400;
 
 export type RaceAnalysis = {
   /** The track the segments were measured on: trimmed, and scaled in official mode. */
@@ -73,6 +82,8 @@ export type RaceAnalysis = {
   stops: Segment[];
   /** Null for trail races, where the two halves cover different terrain. */
   halves: Halves | null;
+  /** How evenly the laps were run; null except on a track. */
+  lapSpread: LapSpread | null;
   totalDistanceM: number;
   totalSec: number;
   /** Total time minus time standing still. */
@@ -131,19 +142,36 @@ export function analyzeRace(
       stops: withStats(stopSegments(measuredTrack, units), measuredTrack, null),
       segments: [],
       halves: null,
+      lapSpread: null,
     };
   }
 
+  const isTrack = isTrackRace(raceType);
   // A half-marathon window only says something new in a full; in a half it's the whole race.
-  const windows = [SHORT_WINDOW[units], ...RACE_WINDOWS, ...(raceType === "full" ? [HALF_WINDOW] : [])].filter(
+  const roadWindows = [SHORT_WINDOW[units], ...RACE_WINDOWS, ...(raceType === "full" ? [HALF_WINDOW] : [])];
+  const windows = (isTrack ? TRACK_WINDOWS : roadWindows).filter(
     ({ lengthM }) => lengthM <= MAX_WINDOW_SHARE_OF_RACE * OFFICIAL_DISTANCE_M[raceType],
   );
   const halves = splitHalves(measuredTrack);
   const fastest = windowSegments(measuredTrack, "fastest", windows);
   const slowest = windowSegments(measuredTrack, "slowest", windows);
+  // The last lap shows the kick, which a fastest-400 window often overlaps but doesn't always catch.
+  const lastLap = isTrack ? [lastStretch(measuredTrack, LAST_LAP_M)] : [];
 
-  const segments = withStats([...fastest, ...slowest, halves.first, halves.second], measuredTrack, profile);
-  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], terrain: [], stops: [], segments, halves };
+  const segments = withStats([...fastest, ...slowest, ...lastLap, halves.first, halves.second], measuredTrack, profile);
+  const spread = isTrack ? lapSpread(trackSplits(measuredTrack, "400 m")) : null;
+  return { ...totals, profile, splits, laps: lapRows, climbs: [], descents: [], terrain: [], stops: [], segments, halves, lapSpread: spread };
+}
+
+function lastStretch(track: TrackPoint[], lengthM: number): Segment {
+  const finish = track[track.length - 1];
+  const startDistanceM = Math.max(track[0].distanceM, finish.distanceM - lengthM);
+  return makeSegment(`last-${lengthM}`, `Last ${lengthM}`, "finish", {
+    startDistanceM,
+    endDistanceM: finish.distanceM,
+    startSec: timeAtDistance(track, startDistanceM),
+    endSec: finish.elapsedSec,
+  });
 }
 
 function windowSegments(track: TrackPoint[], extreme: Extreme, distances: WindowDistance[]): Segment[] {

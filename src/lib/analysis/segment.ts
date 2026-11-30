@@ -2,6 +2,7 @@ export type SegmentGroup =
   | "fastest"
   | "slowest"
   | "halves"
+  | "finish"
   | "splits"
   | "laps"
   | "selection"

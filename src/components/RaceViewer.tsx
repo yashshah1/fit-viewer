@@ -32,7 +32,7 @@ import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
-import { HalvesSummary } from "./HalvesSummary";
+import { HalvesSummary, LapSpreadSummary } from "./HalvesSummary";
 import { SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
@@ -328,7 +328,12 @@ export function RaceViewer() {
             id: "highlights",
             label: "Highlights",
             segments: analysis.segments,
-            footer: <HalvesSummary halves={analysis.halves} />,
+            footer: (
+              <>
+                <HalvesSummary halves={analysis.halves} />
+                {analysis.lapSpread && <LapSpreadSummary spread={analysis.lapSpread} />}
+              </>
+            ),
           },
         ]
       : [];

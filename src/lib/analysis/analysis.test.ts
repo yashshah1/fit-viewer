@@ -206,3 +206,26 @@ describe("selectionSegment", () => {
     expect(selection.group).toBe("selection");
   });
 });
+
+describe("track race highlights", () => {
+  // 200 m at 3:20/km, then 12 laps alternating 88 s and 92 s.
+  const track = trackFromPace(5000, (d) => (d < 200 ? 200 : Math.floor((d - 200) / 400) % 2 === 0 ? 220 : 230), 5);
+  const analysis = analyzeRace(track, "track-5000", "watch");
+
+  it("finds the fastest and slowest 400, 1k and mile, and the last lap", () => {
+    const ids = analysis.segments.map((segment) => segment.id);
+    expect(ids).toEqual(expect.arrayContaining(["fastest-400", "slowest-400", "fastest-1k", "fastest-mile", "last-400"]));
+    expect(ids).not.toContain("fastest-5k");
+    expect(analysis.segments.find((segment) => segment.id === "last-400")!.durationSec).toBeCloseTo(92, 6);
+  });
+
+  it("measures how evenly the full laps were run, leaving out the opening 200 m", () => {
+    expect(analysis.lapSpread!.fastest.durationSec).toBeCloseTo(88, 6);
+    expect(analysis.lapSpread!.slowest.durationSec).toBeCloseTo(92, 6);
+    expect(analysis.lapSpread!.stdDevSec).toBeCloseTo(2, 6);
+  });
+
+  it("leaves road races without a lap spread", () => {
+    expect(analyzeRace(trackFromPace(5000, () => 220), "5k", "watch").lapSpread).toBeNull();
+  });
+});
