@@ -446,12 +446,14 @@ export function RaceViewer() {
     // A comparison was checked against the previous race's course, which this one may not share.
     setComparisonRace(null);
     setComparisonError(null);
-    setRaceType(savedView.raceType ?? detectRaceType(parsedRace.track));
+    const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
+    setRaceType(nextRaceType);
     // A course belongs to the race it was picked for.
     setLoadedCourse(null);
     setCourseProblem(null);
     setIsCourseNoticeDismissed(false);
-    const nextDistanceMode = savedView.distanceMode ?? distanceMode;
+    // Watch distance on a track drifts by a lap or more, so a track race opens measured in laps.
+    const nextDistanceMode = savedView.distanceMode ?? (nextRaceType === "track-5000" ? "official" : distanceMode);
     courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
     // Only a library course can be fetched again; an uploaded one went with the page, and a selection
     // measured along it would point elsewhere on watch distance.

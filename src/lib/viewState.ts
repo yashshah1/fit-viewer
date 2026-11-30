@@ -11,7 +11,7 @@ export type ViewState = {
   courseId?: string;
 };
 
-const RACE_TYPES: RaceType[] = ["5k", "10k", "half", "full", "trail"];
+const RACE_TYPES: RaceType[] = ["5k", "10k", "half", "full", "track-5000", "trail"];
 const DISTANCE_MODES: DistanceMode[] = ["watch", "official", "course"];
 const COURSE_ID = /^[a-z0-9-]+$/;
 

@@ -131,3 +131,22 @@ it.skipIf(!existsSync(`fixtures/${TWILIGHT}`))("ends the Twilight 5000 when the 
   expect(analysis.totalSec).toBeLessThan(1110);
   expect(analysis.laps.at(-1)!.durationSec).toBeLessThan(210);
 });
+
+it.skipIf(!existsSync(`fixtures/${TWILIGHT}`))("measures the Twilight 5000 in track laps", () => {
+  const { track } = parseFixture(TWILIGHT);
+  const analysis = analyzeRace(track, detectRaceType(track), "official");
+  const measured = analysis.measuredTrack;
+
+  expect(detectRaceType(track)).toBe("track-5000");
+  expect(measured[0].distanceM).toBe(0);
+  expect(measured.at(-1)!.distanceM).toBe(5000);
+  expect(measured.every((point, index) => index === 0 || point.distanceM >= measured[index - 1].distanceM)).toBe(true);
+  // GPS arrives 222 s in, a little over 1000 m into the race.
+  const atFirstFix = measured.find((point) => point.lat != null)!;
+  expect(atFirstFix.distanceM).toBeGreaterThan(1030);
+  expect(atFirstFix.distanceM).toBeLessThan(1100);
+});
+
+it.skipIf(!existsSync(`fixtures/${VICTORIA}`))("keeps the Victoria half a road race", () => {
+  expect(detectRaceType(parseFixture(VICTORIA).track)).toBe("half");
+});

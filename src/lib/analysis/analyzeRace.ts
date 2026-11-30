@@ -9,19 +9,26 @@ import { splitHalves, type Halves } from "./halves";
 import { makeSegment, type Segment } from "./segment";
 import { withStats } from "./segmentStats";
 import { movingSec, stopSegments } from "./stops";
+import { fitTrackOval } from "./trackOval";
+import { measureOnTrack } from "./trackRace";
 import { unitSplits } from "./unitSplits";
 
 export type RoadRaceType = "5k" | "10k" | "half" | "full";
-export type RaceType = RoadRaceType | "trail";
+export type RaceType = RoadRaceType | "track-5000" | "trail";
 /** `course` measures along a course line the race was snapped onto; the caller passes the snapped track. */
 export type DistanceMode = "watch" | "official" | "course";
 
-export const OFFICIAL_DISTANCE_M: Record<RoadRaceType, number> = {
+export const OFFICIAL_DISTANCE_M: Record<Exclude<RaceType, "trail">, number> = {
   "5k": 5000,
   "10k": 10000,
   half: 21097.5,
   full: 42195,
+  "track-5000": 5000,
 };
+const ROAD_RACE_TYPES: RoadRaceType[] = ["5k", "10k", "half", "full"];
+
+/** GPS on a track reads a few percent long; anything further off is a different race. */
+const TRACK_DISTANCE_TOLERANCE = 0.15;
 
 // Road races in the sample files climb about 5 m per km; the Squamish 50k climbs 44.
 const TRAIL_CLIMB_M_PER_KM = 20;
@@ -72,10 +79,11 @@ export type RaceAnalysis = {
 export function detectRaceType(track: TrackPoint[]): RaceType {
   const distanceM = track[track.length - 1].distanceM - track[0].distanceM;
   if (elevationChange(track).ascentM / (distanceM / 1000) > TRAIL_CLIMB_M_PER_KM) return "trail";
+  const isNear5000 = Math.abs(distanceM / OFFICIAL_DISTANCE_M["track-5000"] - 1) <= TRACK_DISTANCE_TOLERANCE;
+  if (isNear5000 && fitTrackOval(track)) return "track-5000";
 
-  const roadTypes = Object.keys(OFFICIAL_DISTANCE_M) as RoadRaceType[];
   const ratioGap = (type: RoadRaceType) => Math.abs(Math.log(distanceM / OFFICIAL_DISTANCE_M[type]));
-  return roadTypes.reduce((closest, type) => (ratioGap(type) < ratioGap(closest) ? type : closest));
+  return ROAD_RACE_TYPES.reduce((closest, type) => (ratioGap(type) < ratioGap(closest) ? type : closest));
 }
 
 export function analyzeRace(
@@ -87,9 +95,7 @@ export function analyzeRace(
 ): RaceAnalysis {
   const runningTrack = trimStationaryEnds(track);
   const measuredTrack =
-    raceType !== "trail" && distanceMode === "official"
-      ? scaleToDistance(runningTrack, OFFICIAL_DISTANCE_M[raceType])
-      : runningTrack;
+    raceType !== "trail" && distanceMode === "official" ? officialTrack(runningTrack, raceType) : runningTrack;
   const start = measuredTrack[0];
   const finish = measuredTrack[measuredTrack.length - 1];
   const totals = {
@@ -154,6 +160,13 @@ export function trimStationaryEnds(track: TrackPoint[]): TrackPoint[] {
   const firstMovingIndex = track.findIndex((point) => point.distanceM > startDistanceM);
   const finishIndex = track.findIndex((point) => point.distanceM === finishDistanceM);
   return track.slice(Math.max(firstMovingIndex - 1, 0), finishIndex + 1);
+}
+
+/** A track race is measured lap by lap where GPS allows; otherwise the whole run is stretched to the official distance. */
+function officialTrack(track: TrackPoint[], raceType: Exclude<RaceType, "trail">): TrackPoint[] {
+  const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
+  const onTrack = raceType === "track-5000" ? measureOnTrack(track, officialDistanceM) : null;
+  return onTrack ?? scaleToDistance(track, officialDistanceM);
 }
 
 function scaleToDistance(track: TrackPoint[], targetDistanceM: number): TrackPoint[] {

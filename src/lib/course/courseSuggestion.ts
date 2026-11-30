@@ -13,7 +13,8 @@ export type DistanceError = { watchDistanceM: number; officialDistanceM: number 
 
 /** The watch's distance against the official one, when it's far enough off that a course would change the splits. */
 export function watchDistanceError(raceType: RaceType, watchDistanceM: number): DistanceError | null {
-  if (raceType === "trail") return null;
+  // A track race is measured lap by lap in Official mode; there's no course to load.
+  if (raceType === "trail" || raceType === "track-5000") return null;
   const officialDistanceM = OFFICIAL_DISTANCE_M[raceType];
   const errorShare = Math.abs(watchDistanceM / officialDistanceM - 1);
   return errorShare > NOTICEABLE_ERROR_SHARE && errorShare <= MAX_GPS_ERROR_SHARE ? { watchDistanceM, officialDistanceM } : null;
