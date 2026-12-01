@@ -17,11 +17,11 @@ export function niceTicks(min: number, max: number, targetCount: number): number
   return ticks;
 }
 
-/** Ticks for pace axes, stepped in whole seconds a runner would read off a watch. */
-export function paceTicks(minSecPerKm: number, maxSecPerKm: number, targetCount: number): number[] {
-  const roughStep = (maxSecPerKm - minSecPerKm) / Math.max(1, targetCount);
+/** Ticks for pace and clock axes, stepped in whole seconds a runner would read off a watch. */
+export function durationTicks(minSec: number, maxSec: number, targetCount: number): number[] {
+  const roughStep = (maxSec - minSec) / Math.max(1, targetCount);
   const step = [5, 10, 15, 20, 30, 60, 120, 300].find((candidate) => candidate >= roughStep) ?? 600;
   const ticks: number[] = [];
-  for (let tick = Math.ceil(minSecPerKm / step) * step; tick <= maxSecPerKm; tick += step) ticks.push(tick);
+  for (let tick = Math.ceil(minSec / step) * step; tick <= maxSec; tick += step) ticks.push(tick);
   return ticks;
 }

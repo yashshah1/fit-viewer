@@ -12,11 +12,12 @@ import {
   type MouseEvent,
   type PointerEvent,
 } from "react";
-import type { Segment } from "@/lib/analysis/segment";
+import type { Segment, Span } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
+import { distanceAtBarTime, timeAtBarDistance } from "@/lib/chart/barTimeline";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
-import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
+import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, formatPace, METRES_PER_UNIT, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
@@ -67,17 +68,20 @@ type Panel = {
   comparable?: boolean;
 };
 
+/** Standing still to drink says nothing about pace or power, so a beer's bar is a band showing its time instead. */
+const isBeer = (segment: Segment) => segment.beerMileLeg === "beer";
+
 const panelsFor = (paceUnit: PaceUnit): Panel[] => [
   {
     key: "pace",
     title: `Pace /${paceUnit}`,
     value: (s) => paceInUnits(s.paceSecPerKm, paceUnit),
-    barValue: (segment) => paceInUnits(segment.paceSecPerKm, paceUnit),
+    barValue: (segment) => (isBeer(segment) ? undefined : paceInUnits(segment.paceSecPerKm, paceUnit)),
     format: (v) => formatPace(v, paceUnit),
     inverted: true,
     comparable: true,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
-    ticks: (min, max) => paceTicks(min, max, 3),
+    ticks: (min, max) => durationTicks(min, max, 3),
   },
   {
     key: "heartRate",
@@ -93,7 +97,7 @@ const panelsFor = (paceUnit: PaceUnit): Panel[] => [
     key: "power",
     title: "Power W",
     value: (s) => s.powerW,
-    barValue: (segment) => segment.avgPowerW,
+    barValue: (segment) => (isBeer(segment) ? undefined : segment.avgPowerW),
     format: (v) => `${Math.round(v)} W`,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
     ticks: (min, max) => niceTicks(min, max, 3),
@@ -139,6 +143,8 @@ const PANEL_GAP = 30;
 const TRANSITION_MS = 350;
 /** Space between neighbouring bars so each lap reads as its own block. */
 const BAR_GAP_PX = 2;
+/** Narrower beer bands drop their time label rather than spill onto the laps beside them. */
+const BEER_LABEL_MIN_WIDTH_PX = 28;
 /** How far below the lowest bar the panel extends, as a share of the bars' own range. */
 const BAR_FLOOR_SHARE = 0.4;
 /** Below this, a press-and-release is a click on the chart, not a drag. */
@@ -198,27 +204,55 @@ export function RaceChart({
   const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
   const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
   const x = (distanceM: number) => MARGIN.left + ((distanceM - firstM) / (lastM - firstM)) * plotWidth;
+  // A beer takes time but covers no distance, so bars that include beers are laid out along the race clock.
+  const timeBars = bars?.some(isBeer) ? bars : null;
+  const [firstSec, lastSec] = timeBars ? clockRange(timeBars, zoomRange) : [0, 1];
+  const xAtSec = (elapsedSec: number) => MARGIN.left + ((elapsedSec - firstSec) / (lastSec - firstSec)) * plotWidth;
+  const sampleX = (sample: ChartSample) => (timeBars ? xAtSec(sample.elapsedSec) : x(sample.distanceM));
+  const spanX = (span: Span): [number, number] =>
+    timeBars ? [xAtSec(span.startSec), xAtSec(span.endSec)] : [x(span.startDistanceM), x(span.endDistanceM)];
+  const rangeX = (range: DistanceRange): [number, number] =>
+    timeBars
+      ? [xAtSec(timeAtBarDistance(timeBars, range.startDistanceM, "start")), xAtSec(timeAtBarDistance(timeBars, range.endDistanceM, "end"))]
+      : [x(range.startDistanceM), x(range.endDistanceM)];
   const panelTop = (index: number) => MARGIN.top + index * (panelHeight + PANEL_GAP);
 
   const hoveredSample = hoveredDistanceM == null ? null : nearestSample(samples, hoveredDistanceM);
   const hoveredComparisonSample =
     hoveredSample && comparisonSamples?.length ? nearestSample(comparisonSamples, hoveredSample.distanceM) : null;
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
-  const visibleBars = bars?.filter((bar) => bar.endDistanceM > firstM && bar.startDistanceM < lastM) ?? null;
-  const barAt = (distanceM: number) =>
-    visibleBars?.find((bar) => distanceM >= bar.startDistanceM && distanceM <= bar.endDistanceM) ?? null;
+  const visibleBars =
+    bars?.filter((bar) =>
+      timeBars ? bar.endSec > firstSec && bar.startSec < lastSec : bar.endDistanceM > firstM && bar.startDistanceM < lastM,
+    ) ?? null;
   // In bar mode the hovered row stands in for a cursor, from the chart or from the table.
   const hoveredBar = visibleBars?.find((bar) => bar.id === highlightedSegment?.id) ?? null;
   /** The comparison's pace over the bar's stretch, marked on each pace bar. */
   const comparisonPace = (bar: Segment): number | undefined => {
+    if (bar.endDistanceM <= bar.startDistanceM) return undefined;
     const otherSec = comparison && comparisonTimeForSpan(comparison, bar.startDistanceM, bar.endDistanceM);
     return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), paceUnit);
   };
 
-  function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
+  function pointerFraction(event: MouseEvent<SVGRectElement>): number {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    return Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+  }
+
+  function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
+    const fraction = pointerFraction(event);
+    if (timeBars) return distanceAtBarTime(timeBars, firstSec + fraction * (lastSec - firstSec));
     return nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM;
+  }
+
+  /** Found by time on a clock axis, since a beer and the laps either side of it meet at one distance. */
+  function barAtPointer(event: MouseEvent<SVGRectElement>): Segment | null {
+    if (timeBars) {
+      const elapsedSec = firstSec + pointerFraction(event) * (lastSec - firstSec);
+      return visibleBars?.find((bar) => elapsedSec >= bar.startSec && elapsedSec <= bar.endSec) ?? null;
+    }
+    const distanceM = distanceAtPointer(event);
+    return visibleBars?.find((bar) => distanceM >= bar.startDistanceM && distanceM <= bar.endDistanceM) ?? null;
   }
 
   function handlePointerDown(event: PointerEvent<SVGRectElement>) {
@@ -228,7 +262,7 @@ export function RaceChart({
 
   function handlePointerMove(event: PointerEvent<SVGRectElement>) {
     const distanceM = distanceAtPointer(event);
-    if (bars) onHoverSegment(barAt(distanceM)?.id ?? null);
+    if (bars) onHoverSegment(barAtPointer(event)?.id ?? null);
     else onHoverDistance(distanceM);
     const start = dragStart.current;
     if (start && Math.abs(event.clientX - start.clientX) >= MIN_DRAG_PX) {
@@ -310,8 +344,8 @@ export function RaceChart({
               const fraction = (value - min) / (max - min);
               return top + (panel.inverted ? fraction : 1 - fraction) * panelHeight;
             };
-            const linePath = pathFor(samples, panel.value, x, y);
-            const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, x, y) : null;
+            const linePath = pathFor(samples, panel.value, sampleX, y);
+            const overlayPath = overlaySamples.length > 0 ? pathFor(overlaySamples, panel.value, sampleX, y) : null;
             const clipId = `${clipIdPrefix}-${panelIndex}`;
             const elevationY = (altitudeM: number) =>
               top + (1 - (altitudeM - elevationMin) / (elevationMax - elevationMin)) * panelHeight;
@@ -327,7 +361,7 @@ export function RaceChart({
                 {showsElevation && (
                   <>
                     <path
-                      d={`${pathFor(samples, (s) => s.altitudeM, x, elevationY)} L${x(lastM)},${top + panelHeight} L${x(firstM)},${top + panelHeight} Z`}
+                      d={`${pathFor(samples, (s) => s.altitudeM, sampleX, elevationY)} L${MARGIN.left + plotWidth},${top + panelHeight} L${MARGIN.left},${top + panelHeight} Z`}
                       clipPath={`url(#${clipId})`}
                       style={{ fill: "var(--chart-elevation)" }}
                     />
@@ -358,9 +392,9 @@ export function RaceChart({
                 ))}
                 {shadedSelection && (
                   <rect
-                    x={x(shadedSelection.startDistanceM)}
+                    x={rangeX(shadedSelection)[0]}
                     y={top}
-                    width={x(shadedSelection.endDistanceM) - x(shadedSelection.startDistanceM)}
+                    width={Math.max(0, rangeX(shadedSelection)[1] - rangeX(shadedSelection)[0])}
                     height={panelHeight}
                     clipPath={`url(#${clipId})`}
                     style={{ fill: "var(--chart-series)" }}
@@ -369,9 +403,9 @@ export function RaceChart({
                 )}
                 {highlightedSegment && highlightedSegment.id !== "selection" && (
                   <rect
-                    x={x(highlightedSegment.startDistanceM)}
+                    x={spanX(highlightedSegment)[0]}
                     y={top}
-                    width={x(highlightedSegment.endDistanceM) - x(highlightedSegment.startDistanceM)}
+                    width={spanX(highlightedSegment)[1] - spanX(highlightedSegment)[0]}
                     height={panelHeight}
                     clipPath={`url(#${clipId})`}
                     style={{ fill: "var(--chart-text)" }}
@@ -387,8 +421,9 @@ export function RaceChart({
                       bars={panelBars}
                       value={panel.barValue!}
                       markerValue={panel.key === "pace" ? comparisonPace : undefined}
-                      x={x}
+                      spanX={spanX}
                       y={y}
+                      top={top}
                       bottom={top + panelHeight}
                       highlightedId={hoveredBar?.id}
                     />
@@ -403,7 +438,7 @@ export function RaceChart({
                 </g>
                 {!panelBars && hoveredSample && panel.value(hoveredSample) != null && (
                   <circle
-                    cx={x(hoveredSample.distanceM)}
+                    cx={sampleX(hoveredSample)}
                     cy={Math.min(top + panelHeight, Math.max(top, y(panel.value(hoveredSample)!)))}
                     r={4}
                     style={{ fill: "var(--chart-series)", stroke: "var(--chart-surface)" }}
@@ -414,24 +449,23 @@ export function RaceChart({
             );
           })}
 
-          {niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map(
-            (tick) => (
-              <text
-                key={tick}
-                x={x(tick * METRES_PER_UNIT[units])}
-                y={height - 8}
-                textAnchor="middle"
-                className="fill-[var(--chart-text)] text-[11px] tabular-nums"
-              >
-                {tick} {units}
-              </text>
-            ),
-          )}
+          {(timeBars
+            ? durationTicks(firstSec, lastSec, Math.max(2, Math.floor(plotWidth / 80))).map((tick) => ({ tick, tickX: xAtSec(tick), label: formatDuration(tick) }))
+            : niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map((tick) => ({
+                tick,
+                tickX: x(tick * METRES_PER_UNIT[units]),
+                label: `${tick} ${units}`,
+              }))
+          ).map(({ tick, tickX, label }) => (
+            <text key={tick} x={tickX} y={height - 8} textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+              {label}
+            </text>
+          ))}
 
           {!bars && hoveredSample && (
             <line
-              x1={x(hoveredSample.distanceM)}
-              x2={x(hoveredSample.distanceM)}
+              x1={sampleX(hoveredSample)}
+              x2={sampleX(hoveredSample)}
               y1={MARGIN.top}
               y2={height - MARGIN.bottom}
               style={{ stroke: "var(--chart-text)" }}
@@ -461,7 +495,7 @@ export function RaceChart({
             panels={panels}
             comparisonPace={comparison ? comparisonPace(hoveredBar) : undefined}
             comparisonLabel={comparison?.label}
-            left={x((hoveredBar.startDistanceM + hoveredBar.endDistanceM) / 2)}
+            left={(spanX(hoveredBar)[0] + spanX(hoveredBar)[1]) / 2}
             containerWidth={width}
           />
         )}
@@ -472,7 +506,7 @@ export function RaceChart({
             panels={panels}
             showsElevation={showsElevation}
             units={units}
-            left={x(hoveredSample.distanceM)}
+            left={sampleX(hoveredSample)}
             containerWidth={width}
           />
         )}
@@ -552,24 +586,31 @@ function Bars({
   bars,
   value,
   markerValue,
-  x,
+  spanX,
   y,
+  top: panelTop,
   bottom,
   highlightedId,
 }: {
   bars: Segment[];
   value: (segment: Segment) => number | undefined;
   markerValue?: (segment: Segment) => number | undefined;
-  x: (distanceM: number) => number;
+  spanX: (span: Span) => [number, number];
   y: (value: number) => number;
+  top: number;
   bottom: number;
   highlightedId: string | undefined;
 }) {
   return bars.map((bar) => {
     const barValue = value(bar);
-    if (barValue == null) return null;
-    const left = x(bar.startDistanceM) + BAR_GAP_PX / 2;
-    const width = Math.max(1, x(bar.endDistanceM) - x(bar.startDistanceM) - BAR_GAP_PX);
+    const [startX, endX] = spanX(bar);
+    const left = startX + BAR_GAP_PX / 2;
+    const width = Math.max(1, endX - startX - BAR_GAP_PX);
+    if (barValue == null) {
+      return isBeer(bar) ? (
+        <BeerBand key={bar.id} bar={bar} left={left} width={width} top={panelTop} bottom={bottom} isHighlighted={bar.id === highlightedId} />
+      ) : null;
+    }
     const top = Math.min(bottom, y(barValue));
     const marker = markerValue?.(bar);
     return (
@@ -579,7 +620,7 @@ function Bars({
           y={top}
           width={width}
           height={bottom - top}
-          style={{ fill: "var(--chart-series)" }}
+          style={{ fill: isBeer(bar) ? "var(--chart-beer)" : "var(--chart-series)" }}
           opacity={bar.id === highlightedId ? 1 : 0.7}
         />
         {marker != null && (
@@ -588,6 +629,21 @@ function Bars({
       </g>
     );
   });
+}
+
+/** Fills the panel's height, since a beer has no value to plot here, and carries the beer's time when it fits. */
+function BeerBand({ bar, left, width, top, bottom, isHighlighted }: { bar: Segment; left: number; width: number; top: number; bottom: number; isHighlighted: boolean }) {
+  const label = formatDuration(bar.durationSec);
+  return (
+    <g>
+      <rect x={left} y={top} width={width} height={bottom - top} style={{ fill: "var(--chart-beer)" }} opacity={isHighlighted ? 0.6 : 0.35} />
+      {width >= BEER_LABEL_MIN_WIDTH_PX && (
+        <text x={left + width / 2} y={(top + bottom) / 2} dy="0.32em" textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+          {label}
+        </text>
+      )}
+    </g>
+  );
 }
 
 function BarTooltip({
@@ -633,7 +689,7 @@ function BarTooltip({
 function pathFor(
   samples: ChartSample[],
   value: (sample: ChartSample) => number | undefined,
-  x: (distanceM: number) => number,
+  x: (sample: ChartSample) => number,
   y: (value: number) => number,
 ): string {
   let path = "";
@@ -644,7 +700,7 @@ function pathFor(
       penDown = false;
       continue;
     }
-    path += `${penDown ? "L" : "M"}${x(sample.distanceM).toFixed(1)},${y(v).toFixed(1)}`;
+    path += `${penDown ? "L" : "M"}${x(sample).toFixed(1)},${y(v).toFixed(1)}`;
     penDown = true;
   }
   return path;
@@ -655,6 +711,17 @@ function samplesInRange(samples: ChartSample[], range: DistanceRange): ChartSamp
   const firstInside = samples.findIndex((sample) => sample.distanceM >= range.startDistanceM);
   const lastInside = samples.findLastIndex((sample) => sample.distanceM <= range.endDistanceM);
   return samples.slice(Math.max(0, firstInside - 1), lastInside + 2);
+}
+
+/** The stretch of race clock a time axis shows: the whole race, or the zoomed distances read off the bars. */
+function clockRange(bars: Segment[], zoomRange: DistanceRange | null): [number, number] {
+  const wholeRace: [number, number] = [bars[0].startSec, bars[bars.length - 1].endSec];
+  if (!zoomRange) return wholeRace;
+  const zoomed: [number, number] = [
+    timeAtBarDistance(bars, zoomRange.startDistanceM, "start"),
+    timeAtBarDistance(bars, zoomRange.endDistanceM, "end"),
+  ];
+  return zoomed[1] > zoomed[0] ? zoomed : wholeRace;
 }
 
 function orderedRange(aM: number, bM: number): DistanceRange {

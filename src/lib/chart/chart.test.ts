@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import type { TrackPoint } from "@/lib/track";
 import { blendSamples, chartSamples, smoothSamples, type ChartSample } from "./chartSamples";
-import { niceTicks, paceTicks, robustExtent } from "./scale";
+import { niceTicks, durationTicks, robustExtent } from "./scale";
 
 describe("chartSamples", () => {
   it("puts samples on an even distance grid with windowed pace", () => {
@@ -69,7 +69,7 @@ describe("scale helpers", () => {
   it("picks round tick values", () => {
     expect(niceTicks(3, 97, 4)).toEqual([25, 50, 75]);
     expect(niceTicks(240, 330, 3)).toEqual([250, 300]);
-    expect(paceTicks(236, 331, 3)).toEqual([240, 300]);
-    expect(paceTicks(236, 331, 6)).toEqual([240, 260, 280, 300, 320]);
+    expect(durationTicks(236, 331, 3)).toEqual([240, 300]);
+    expect(durationTicks(236, 331, 6)).toEqual([240, 260, 280, 300, 320]);
   });
 });

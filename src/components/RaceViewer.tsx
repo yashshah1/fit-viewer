@@ -598,11 +598,7 @@ export function RaceViewer() {
   const setChartStyle = isTrackRace(raceType) ? setTrackChartStyle : setRoadChartStyle;
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
   const barTab = activeTab?.isSequential ? activeTab : tabs.find((tab) => tab.id === "splits");
-  // A beer covers no distance in official mode, so it has no width or pace to draw.
-  const bars =
-    chartStyle === "bars"
-      ? (barTab?.segments.filter((segment) => segment.id !== "selection" && segment.beerMileLeg !== "beer") ?? null)
-      : null;
+  const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
   // Bars are hovered a whole row at a time, so there's no single point to mark.
   const cursorDistanceM = bars ? null : hoveredDistanceM;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;

@@ -7,6 +7,7 @@
   --chart-text: #666666;
   --chart-highlight: #ea580c;
   --chart-elevation: #e2e2e2;
+  --chart-beer: #e0a526;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -18,5 +19,6 @@
     --chart-text: #9c9c9c;
     --chart-highlight: #f97316;
     --chart-elevation: #2a2a2a;
+    --chart-beer: #c98d14;
   }
 }
