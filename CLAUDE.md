@@ -29,7 +29,7 @@ Strava activity ┘   (track.ts)     (state hub)    ▲                         
 comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (aligned track, delta, samples) ─> table, chart, map
 ```
 
-- **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans` and `hrZoneBoundariesBpm`. Every parser returns this type.
+- **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans`, `hrZoneBoundariesBpm` and the watch's `totalKcal`. Every parser returns this type.
 - **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`): the single entry point for all stats. `measuredTrack` is the trimmed track, scaled to the official distance in `official` mode.
 - **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
 - **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~780 lines): owns all page state and wires every feature together. Most UI features touch it.
@@ -39,7 +39,7 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 | Path | Contents |
 |---|---|
 | `src/lib/parse/` | `parseTrackFile` dispatches to `parseFitFile` (Garmin SDK) or `parseGpxFile`. `parseStravaActivity` converts Strava streams. `buildTrack` turns timed samples into a `TrackPoint[]`. |
-| `src/lib/analysis/` | Pure stats. `analyzeRace` calls `extremeWindow`, `halves`, `unitSplits`, `lapSegments`, `climbs`, `stops`, `gap` (grade-adjusted pace, Minetti), `segmentStats`, `selection`, `hrZones` and `gait`. |
+| `src/lib/analysis/` | Pure stats. `analyzeRace` calls `extremeWindow`, `halves`, `unitSplits`, `lapSegments`, `climbs`, `stops`, `gap` (grade-adjusted pace, Minetti), `segmentStats`, `selection`, `hrZones` and `gait`. `calories` shares the watch's calorie total across trail splits and Terrain rows by power, falling back to grade-adjusted distance. |
 | `src/lib/compare/` | Lining up two races. `comparison.ts` (`buildComparison`: by GPS position on the same course, stretched to a shared finish across courses), `projectOntoCourse`/`courseDelta` (GPS alignment, `isSameCourse`), `matchStops` (pairs aid-station stops), `ghost.ts` (synthetic pace-plan track), `raceLabels` (year labels). |
 | `src/lib/course/` | Course mode. `parseCourseGpx` (parse, then stretch to the official distance), `snapToCourse`, `courseLibrary` (matches a race to a library course), `courseSuggestion` (notice wording). `library.ts` is **generated**. |
 | `src/lib/chart/` | `chartSamples` resamples onto a 50 m grid and smooths. `scale.ts` computes axis ticks. `zoom.ts` zooms and pans the chart's visible range (`zoomedRange`, `pannedRange`). |

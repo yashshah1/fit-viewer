@@ -47,10 +47,10 @@ type Props = {
  */
 const STICKY_CELL = "sticky left-0 z-10 bg-inherit pr-3 shadow-[inset_-1px_0_0_var(--chart-grid)]";
 
-export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "elevation" | "grade" | "verticalRate";
+export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "elevation" | "grade" | "verticalRate" | "calories";
 
 /** Every tab's columns unless it sets its own; distance only means something for uneven sections like Terrain. */
-export const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate"];
+export const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate", "calories"];
 
 type Column = {
   key: ColumnKey;
@@ -105,6 +105,12 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
     header: "m/h",
     title: "Vertical metres per hour: net climb (VAM) on climbs, net descent on descents",
     value: (s) => (isHill(s) ? rounded(netVerticalMPerHour(s)) : null),
+  },
+  {
+    key: "calories",
+    header: "kcal",
+    title: "Calories: the watch's total for the race, shared out by the power (or grade-adjusted distance) in each row",
+    value: (s) => rounded(s.caloriesKcal),
   },
 ];
 

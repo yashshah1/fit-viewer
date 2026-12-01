@@ -62,7 +62,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 });
 
 const SMOOTHING_WINDOW_M = 100;
-const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate"];
+const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate", "calories"];
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 
 type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
@@ -423,7 +423,16 @@ export function RaceViewer() {
       .catch(() => {});
   }, []);
   const analysis = useMemo(
-    () => loadedRace && analyzeRace(isCourseMode ? courseTrack : loadedRace.track, raceType, distanceMode, units, loadedRace.laps),
+    () =>
+      loadedRace &&
+      analyzeRace(
+        isCourseMode ? courseTrack : loadedRace.track,
+        raceType,
+        distanceMode,
+        units,
+        loadedRace.laps,
+        loadedRace.totalKcal,
+      ),
     [loadedRace, isCourseMode, courseTrack, raceType, distanceMode, units],
   );
   const samples = useMemo(() => {

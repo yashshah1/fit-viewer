@@ -31,4 +31,6 @@ export type ParsedRace = {
    * a reading equal to a boundary is in the zone above. Empty for GPX.
    */
   hrZoneBoundariesBpm: number[];
+  /** The watch's calorie estimate for the whole activity; missing for GPX or when the watch recorded none. */
+  totalKcal?: number;
 };

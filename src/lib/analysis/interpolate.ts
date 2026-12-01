@@ -16,6 +16,11 @@ export function timeAtDistance(track: TrackPoint[], distanceM: number): number {
 
 /** Distance covered at a clock time, for converting watch laps (recorded by time) into stretches of course. */
 export function distanceAtTime(track: TrackPoint[], elapsedSec: number): number {
+  return valueAtTime(track, (index) => track[index].distanceM, elapsedSec);
+}
+
+/** A running total kept alongside the track, read at a clock time that may fall between two samples. */
+export function valueAtTime(track: TrackPoint[], valueAt: (index: number) => number, elapsedSec: number): number {
   let low = 0;
   let high = track.length - 1;
   while (low < high) {
@@ -25,9 +30,9 @@ export function distanceAtTime(track: TrackPoint[], elapsedSec: number): number 
   }
   const after = track[low];
   const before = track[low - 1];
-  if (!before || after.elapsedSec <= elapsedSec) return after.distanceM;
+  if (!before || after.elapsedSec <= elapsedSec) return valueAt(low);
   const fraction = (elapsedSec - before.elapsedSec) / (after.elapsedSec - before.elapsedSec);
-  return before.distanceM + fraction * (after.distanceM - before.distanceM);
+  return valueAt(low - 1) + fraction * (valueAt(low) - valueAt(low - 1));
 }
 
 export type LatLon = [lat: number, lon: number];

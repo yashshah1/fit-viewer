@@ -1,5 +1,6 @@
 import type { TimeSpan, TrackPoint } from "@/lib/track";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
+import { withCalories } from "./calories";
 import { climbsAndDescents, rollingSections } from "./climbs";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
@@ -108,6 +109,7 @@ export function analyzeRace(
   distanceMode: DistanceMode,
   units: Units = "km",
   laps: TimeSpan[] = [],
+  totalKcal?: number,
 ): RaceAnalysis {
   const runningTrack = trimStationaryEnds(track);
   const measuredTrack = measure(runningTrack, raceType, distanceMode);
@@ -133,11 +135,16 @@ export function analyzeRace(
     return {
       ...totals,
       profile,
-      splits,
+      splits: withCalories(splits, measuredTrack, profile, totalKcal),
       laps: lapRows,
       climbs,
       descents,
-      terrain: [...hills, ...rolling].sort((a, b) => a.startDistanceM - b.startDistanceM),
+      terrain: withCalories(
+        [...hills, ...rolling].sort((a, b) => a.startDistanceM - b.startDistanceM),
+        measuredTrack,
+        profile,
+        totalKcal,
+      ),
       // GAP of standing still means nothing, so stops get no grade profile.
       stops: withStats(stopSegments(measuredTrack, units), measuredTrack, null),
       segments: [],

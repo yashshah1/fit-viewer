@@ -60,7 +60,15 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
   });
   // The session and each lap repeat the same zone settings.
   const zones = (messages.timeInZoneMesgs ?? []).find((mesg) => mesg.hrZoneHighBoundary?.length);
-  return { track, startMs, laps, gaitSpans, hrZoneBoundariesBpm: zones?.hrZoneHighBoundary ?? [] };
+  const totalKcal = messages.sessionMesgs?.[0]?.totalCalories;
+  return {
+    track,
+    startMs,
+    laps,
+    gaitSpans,
+    hrZoneBoundariesBpm: zones?.hrZoneHighBoundary ?? [],
+    totalKcal: totalKcal ? totalKcal : undefined,
+  };
 }
 
 type Sample = { timeMs: number; distanceM: number };
