@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import type { Halves } from "@/lib/analysis/halves";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
@@ -18,7 +19,7 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { alignmentNote, buildComparison, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
+import { alignmentNote, buildComparison, comparisonHalvesDiffSec, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
@@ -38,7 +39,7 @@ import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
-import { HalvesSummary, LapSpreadSummary } from "./HalvesSummary";
+import { HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
@@ -154,6 +155,16 @@ function buildRaceComparison(
   }
   const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
   return course ? { ...comparison, note: `${names.name} doesn't fit ${course.name}. ${alignmentNote(comparison.alignment)}` } : comparison;
+}
+
+/** This race's split, and while comparing, the other race's over the same two halves, each marked with its chart colour. */
+function halvesSplits(halves: Halves, comparison: Comparison | null): HalvesSplit[] {
+  if (!comparison) return [{ diffSec: halves.diffSec }];
+  const otherDiffSec = comparisonHalvesDiffSec(comparison, halves.first, halves.second);
+  return [
+    { diffSec: halves.diffSec, race: { label: comparison.referenceLabel, colorVar: "--chart-series" } },
+    ...(otherDiffSec == null ? [] : [{ diffSec: otherDiffSec, race: { label: comparison.label, colorVar: "--chart-series-2" } }]),
+  ];
 }
 
 /** A race on another course that would fit this one run the other way round, or cropped to the stretch both races ran. */
@@ -503,7 +514,7 @@ export function RaceViewer() {
             columnOrder: isTrackRace(raceType) ? DEFAULT_COLUMN_ORDER.filter((key) => key !== "pace") : undefined,
             footer: (
               <>
-                <HalvesSummary halves={analysis.halves} />
+                <HalvesSummary splits={halvesSplits(analysis.halves, comparison)} />
                 {analysis.lapSpread && <LapSpreadSummary spread={analysis.lapSpread} />}
               </>
             ),

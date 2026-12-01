@@ -118,6 +118,13 @@ export function comparisonTimeForSpan(comparison: Comparison, startDistanceM: nu
   return timeAtDistance(aligned, endDistanceM) - timeAtDistance(aligned, startDistanceM);
 }
 
+/** How much slower the other race ran the reference's second half than its first; negative for a negative split. */
+export function comparisonHalvesDiffSec(comparison: Comparison, first: DistanceRange, second: DistanceRange): number | null {
+  const firstSec = comparisonTimeForSpan(comparison, first.startDistanceM, first.endDistanceM);
+  const secondSec = comparisonTimeForSpan(comparison, second.startDistanceM, second.endDistanceM);
+  return firstSec == null || secondSec == null ? null : secondSec - firstSec;
+}
+
 /**
  * How many seconds the reference race was ahead on reaching `distanceM`, given its own clock time
  * there; negative when behind, null where the other race has no data.

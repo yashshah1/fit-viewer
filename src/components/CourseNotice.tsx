@@ -3,14 +3,12 @@
 import type { DistanceError } from "@/lib/course/courseSuggestion";
 import { formatDistance, type Units } from "@/lib/units";
 import { FileInputLabel } from "./FileInputLabel";
-
-/** Marks a notice about the compared race with its chart colour and label, as the totals row above it does. */
-export type NoticeRace = { label: string; colorVar: string };
+import { RaceMarker, type RaceMark } from "./RaceMarker";
 
 type Props = {
   units: Units;
   /** The compared race this notice is about; absent for the race being viewed. */
-  race?: NoticeRace;
+  race?: RaceMark;
   /** Why the watch's distance can't be trusted, or null when it's close enough not to ask. */
   distanceError: DistanceError | null;
   courseName: string | null;
@@ -114,15 +112,6 @@ export function CourseNotice(props: Props) {
       )}
       <DismissButton onDismiss={onDismiss} />
     </div>
-  );
-}
-
-function RaceMarker({ race }: { race: NoticeRace }) {
-  return (
-    <span className="flex items-baseline gap-2 text-sm font-medium">
-      <span className="inline-block h-0.5 w-4 self-center" style={{ background: `var(${race.colorVar})` }} />
-      {race.label}
-    </span>
   );
 }
 

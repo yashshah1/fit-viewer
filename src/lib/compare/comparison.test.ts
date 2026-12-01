@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { aheadAt, buildComparison, comparisonDistanceAt, comparisonPathBetween, comparisonTimeForSpan } from "./comparison";
+import { aheadAt, buildComparison, comparisonDistanceAt, comparisonHalvesDiffSec, comparisonPathBetween, comparisonTimeForSpan } from "./comparison";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
@@ -49,6 +49,24 @@ describe("comparisonDistanceAt", () => {
 
     expect(comparisonDistanceAt(comparison, 2500)).toBeCloseTo(2600, 6);
     expect(comparisonDistanceAt(comparison, 5100)).toBeNull();
+  });
+});
+
+describe("comparisonHalvesDiffSec", () => {
+  const reference = trackFromPace(4000, () => 300);
+  const halves = { first: { startDistanceM: 0, endDistanceM: 2000 }, second: { startDistanceM: 2000, endDistanceM: 4000 } };
+
+  it("times the other race over the reference's two halves", () => {
+    const fadingLate = trackFromPace(4000, (d) => (d < 2000 ? 290 : 310));
+    const comparison = buildComparison(reference, fadingLate, { name: "Other", label: "Other", referenceLabel: "This" });
+
+    expect(comparisonHalvesDiffSec(comparison, halves.first, halves.second)).toBeCloseTo(40, 6);
+  });
+
+  it("has nothing to say when the other race stopped before the second half ended", () => {
+    const comparison = buildComparison(reference, trackFromPace(3000, () => 300), { name: "Other", label: "Other", referenceLabel: "This" });
+
+    expect(comparisonHalvesDiffSec(comparison, halves.first, halves.second)).toBeNull();
   });
 });
 
