@@ -33,6 +33,23 @@ describe("buildComparison", () => {
     expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(1622.4 - 1500, 6);
   });
 
+  it("stretches the other finish onto exactly the reference's, so a row ending at the finish is timed", () => {
+    // From BMO 2023 against Chicago 2026, each measured along its own course: scaling by 42195 / 42153.6… rounded to 42194.99999999999.
+    const marathon = [
+      { elapsedSec: 0, distanceM: 0 },
+      { elapsedSec: 11446, distanceM: 42195 },
+    ];
+    const otherMarathon = [
+      { elapsedSec: 0, distanceM: 0 },
+      { elapsedSec: 12158, distanceM: 42153.60930548376 },
+    ];
+    const comparison = buildComparison(marathon, otherMarathon, { name: "Other", label: "Other", referenceLabel: "This" });
+
+    expect(comparison.alignment).toBe("stretched");
+    expect(comparison.aligned.at(-1)!.distanceM).toBe(42195);
+    expect(comparisonTimeForSpan(comparison, 21097.5, 42195)).toBeCloseTo(6079, 6);
+  });
+
   it("times any stretch the other race covered", () => {
     const comparison = buildComparison(reference, other, { name: "Other", label: "Other", referenceLabel: "This" });
 

@@ -147,12 +147,20 @@ const ALIGNERS: Record<Alignment, (reference: TrackPoint[], other: TrackPoint[])
 
 const lengthM = (track: TrackPoint[]) => track[track.length - 1].distanceM - track[0].distanceM;
 
-/** The other race's distances scaled so its start and finish land on the reference's. */
+/**
+ * The other race's distances scaled so its start and finish land on the reference's. Interpolating between the
+ * two ends puts the finish exactly on the reference's, where multiplying by a scale could round it a hair short
+ * and leave a row ending at the finish untimed.
+ */
 function alignByStretching(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {
-  const scale = lengthM(reference) / lengthM(other);
   const referenceStartM = reference[0].distanceM;
+  const referenceFinishM = reference[reference.length - 1].distanceM;
   const otherStartM = other[0].distanceM;
-  return other.map((point) => ({ ...point, distanceM: referenceStartM + (point.distanceM - otherStartM) * scale }));
+  const otherLengthM = lengthM(other);
+  return other.map((point) => {
+    const share = (point.distanceM - otherStartM) / otherLengthM;
+    return { ...point, distanceM: referenceStartM * (1 - share) + referenceFinishM * share };
+  });
 }
 
 function alignByDistance(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {
