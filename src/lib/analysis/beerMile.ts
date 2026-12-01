@@ -20,6 +20,8 @@ export type BeerMile = {
   isFirstBeerMissing: boolean;
   drinkingSec: number;
   runningSec: number;
+  fastestBeer: Segment;
+  slowestBeer: Segment;
   /** A mile, plus 400 m for each penalty lap. */
   officialDistanceM: number;
 };
@@ -134,6 +136,7 @@ export function beerMile(track: TrackPoint[], legSpans: BeerMileLegSpan[], profi
     // Grade-adjusted pace means nothing while standing still.
     return { ...segment, ...segmentStats(track, span, leg === "beer" ? null : profile) };
   });
+  const beersByTime = legs.filter((segment) => segment.beerMileLeg === "beer").sort((a, b) => a.durationSec - b.durationSec);
   const totalSec = (wanted: (leg: BeerMileLeg) => boolean) =>
     legs.filter((segment) => wanted(segment.beerMileLeg)).reduce((sum, segment) => sum + segment.durationSec, 0);
   return {
@@ -141,6 +144,8 @@ export function beerMile(track: TrackPoint[], legSpans: BeerMileLegSpan[], profi
     isFirstBeerMissing,
     drinkingSec: totalSec((leg) => leg === "beer"),
     runningSec: totalSec((leg) => leg !== "beer"),
+    fastestBeer: beersByTime[0],
+    slowestBeer: beersByTime[beersByTime.length - 1],
     officialDistanceM: legSpans.reduce((sum, { leg }) => sum + officialLegM(leg), 0),
   };
 }

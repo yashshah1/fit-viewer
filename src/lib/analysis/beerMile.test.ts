@@ -33,11 +33,13 @@ describe("beer mile", () => {
     expect(detectRaceType(fiveK)).toBe("5k");
   });
 
-  it("totals drinking and running time", () => {
+  it("totals drinking and running time and finds the fastest and slowest beer", () => {
     const { beerMile } = analyzeRace(race, "beer-mile", "watch");
 
     expect(beerMile!.drinkingSec).toBe(140);
     expect(beerMile!.runningSec).toBe(400);
+    expect(beerMile!.fastestBeer.label).toBe("Beer 1");
+    expect(beerMile!.slowestBeer.label).toBe("Beer 4");
     expect(beerMile!.legs.map((leg) => leg.label)).toEqual([
       "Beer 1",
       "Lap 1",

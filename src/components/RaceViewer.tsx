@@ -40,7 +40,7 @@ import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
-import { HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
+import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
@@ -547,6 +547,7 @@ export function RaceViewer() {
             segments: analysis.beerMile.legs,
             isSequential: true,
             unrecordedFirstRow: analysis.beerMile.isFirstBeerMissing ? "Beer 1" : undefined,
+            footer: <BeerSummary beerMile={analysis.beerMile} />,
           },
         ]
       : [];

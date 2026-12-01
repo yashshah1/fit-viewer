@@ -1,3 +1,4 @@
+import type { BeerMile } from "@/lib/analysis/beerMile";
 import type { LapSpread } from "@/lib/analysis/lapSpread";
 import { formatDuration } from "@/lib/format";
 import { RaceMarker, type RaceMark } from "./RaceMarker";
@@ -33,6 +34,15 @@ export function LapSpreadSummary({ spread }: { spread: LapSpread }) {
       Full laps: fastest {formatDuration(spread.fastest.durationSec)} ({spread.fastest.label}), slowest{" "}
       {formatDuration(spread.slowest.durationSec)} ({spread.slowest.label}),{" "}
       <span title="Standard deviation of the full 400 m lap times">spread ±{spread.stdDevSec.toFixed(1)} s</span>.
+    </p>
+  );
+}
+
+export function BeerSummary({ beerMile: { fastestBeer, slowestBeer } }: { beerMile: BeerMile }) {
+  return (
+    <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+      Beers: fastest {formatDuration(fastestBeer.durationSec)} ({fastestBeer.label}), slowest{" "}
+      {formatDuration(slowestBeer.durationSec)} ({slowestBeer.label}).
     </p>
   );
 }
