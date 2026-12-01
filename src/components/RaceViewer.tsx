@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import type { BeerMile } from "@/lib/analysis/beerMile";
 import type { Halves } from "@/lib/analysis/halves";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
@@ -267,6 +268,12 @@ const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name)
 const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
 /** Rows that cover the race end to end without overlapping, so each can be a bar. */
+
+/** Drinking time counts only the beers the watch recorded, so a missed first beer is called out. */
+function beerMileSummary({ drinkingSec, runningSec, isFirstBeerMissing }: BeerMile): string {
+  const drinking = `drinking ${formatDuration(drinkingSec)}${isFirstBeerMissing ? " (beers 2–4)" : ""}`;
+  return `${drinking} · running ${formatDuration(runningSec)}`;
+}
 
 /** The distance mode a newly loaded race opens in, carrying over the previous race's where it applies. */
 function defaultDistanceMode(raceType: RaceType, previous: DistanceMode): DistanceMode {
@@ -532,6 +539,17 @@ export function RaceViewer() {
           },
         ]
       : [];
+    const beerMileTabs: SegmentTab[] = analysis.beerMile
+      ? [
+          {
+            id: "beer-mile",
+            label: "Beer mile",
+            segments: analysis.beerMile.legs,
+            isSequential: true,
+            unrecordedFirstRow: analysis.beerMile.isFirstBeerMissing ? "Beer 1" : undefined,
+          },
+        ]
+      : [];
     // A single lap is just the whole race.
     const laps: SegmentTab[] = analysis.laps.length > 1 ? [{ id: "laps", label: "Watch laps", segments: analysis.laps, isSequential: true }] : [];
     const climbTabs: SegmentTab[] =
@@ -549,6 +567,7 @@ export function RaceViewer() {
         : [];
     const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const allTabs = [
+      ...beerMileTabs,
       ...highlights,
       trackSplitRows
         ? {
@@ -577,7 +596,11 @@ export function RaceViewer() {
   const setChartStyle = isTrackRace(raceType) ? setTrackChartStyle : setRoadChartStyle;
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
   const barTab = activeTab?.isSequential ? activeTab : tabs.find((tab) => tab.id === "splits");
-  const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
+  // A beer covers no distance in official mode, so it has no width or pace to draw.
+  const bars =
+    chartStyle === "bars"
+      ? (barTab?.segments.filter((segment) => segment.id !== "selection" && segment.beerMileLeg !== "beer") ?? null)
+      : null;
   // Bars are hovered a whole row at a time, so there's no single point to mark.
   const cursorDistanceM = bars ? null : hoveredDistanceM;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
@@ -858,6 +881,7 @@ export function RaceViewer() {
         <p className="text-sm tabular-nums text-zinc-600 dark:text-zinc-400">
           {formatDuration(analysis.totalSec)}
           {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
+          {analysis.beerMile && ` · ${beerMileSummary(analysis.beerMile)}`}
           {analysis.ascentM > 0 && !isTrackRace(raceType) && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
         {/* When comparing, each race's weather sits beside its finish time instead. */}
@@ -875,6 +899,7 @@ export function RaceViewer() {
           units={units}
           onUnitsChange={setUnits}
           watchDistanceM={watchDistanceM}
+          officialDistanceM={analysis.beerMile?.officialDistanceM}
           course={course && courseTrack ? { name: course.name, distanceM: course.points[course.points.length - 1].distanceM } : null}
           onCourseFile={handleCourseFile}
         />

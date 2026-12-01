@@ -10,6 +10,8 @@ type Props = {
   distanceMode: DistanceMode;
   onDistanceModeChange: (distanceMode: DistanceMode) => void;
   watchDistanceM: number;
+  /** Overrides the race type's usual distance, as a beer mile's penalty laps do. */
+  officialDistanceM?: number;
   /** The course line loaded for this race, or null until one is picked. */
   course: { name: string; distanceM: number } | null;
   onCourseFile: (file: File) => void;
@@ -33,6 +35,7 @@ export function RaceControls({
   distanceMode,
   onDistanceModeChange,
   watchDistanceM,
+  officialDistanceM,
   course,
   onCourseFile,
   units,
@@ -41,7 +44,7 @@ export function RaceControls({
   const distanceOptions: { mode: DistanceMode; label: string; distanceM: number; title?: string }[] = [
     { mode: "watch", label: "Watch", distanceM: watchDistanceM },
     // Trail races have no official distance to scale to.
-    ...(raceType === "trail" ? [] : [{ mode: "official" as const, label: "Official", distanceM: OFFICIAL_DISTANCE_M[raceType] }]),
+    ...(raceType === "trail" ? [] : [{ mode: "official" as const, label: "Official", distanceM: officialDistanceM ?? OFFICIAL_DISTANCE_M[raceType] }]),
     ...(course ? [{ mode: "course" as const, label: "Course", distanceM: course.distanceM, title: course.name }] : []),
   ];
 

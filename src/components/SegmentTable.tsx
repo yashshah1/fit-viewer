@@ -22,6 +22,8 @@ export type SegmentTab = {
   columnOrder?: ColumnKey[];
   /** Each row's time in both races, when it can't be read off the course (stops). Keyed by segment id. */
   comparisonTimes?: Map<string, StopTimes>;
+  /** A first row the watch didn't record, listed anyway so the rows after it keep their numbers. */
+  unrecordedFirstRow?: string;
 };
 
 type Props = {
@@ -60,6 +62,9 @@ type Column = {
   value: (segment: Segment) => string | null;
 };
 
+/** A stop or a beer covers a few metres of drift, so its pace, power, cadence and climbing say nothing. */
+const isStandingStill = (segment: Segment) => segment.group === "stops" || segment.beerMileLeg === "beer";
+
 const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
   {
     key: "distance",
@@ -70,8 +75,7 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
   {
     key: "pace",
     header: `Pace /${paceUnit}`,
-    // A stop covers a few metres of drift, so its pace is meaningless.
-    value: (s) => (s.group === "stops" ? null : formatPace(paceInUnits(s.paceSecPerKm, paceUnit), paceUnit)),
+    value: (s) => (isStandingStill(s) ? null : formatPace(paceInUnits(s.paceSecPerKm, paceUnit), paceUnit)),
   },
   {
     key: "gap",
@@ -80,19 +84,18 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
     value: (s) => (s.gapPaceSecPerKm == null ? null : formatPace(paceInUnits(s.gapPaceSecPerKm, paceUnit), paceUnit)),
   },
   { key: "heartRate", header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },
-  // Standing still, power, cadence and climbing read near zero and say nothing.
-  { key: "power", header: "Power", title: "Average power, W", value: (s) => (s.group === "stops" ? null : rounded(s.avgPowerW)) },
+  { key: "power", header: "Power", title: "Average power, W", value: (s) => (isStandingStill(s) ? null : rounded(s.avgPowerW)) },
   {
     key: "cadence",
     header: "Cad",
     title: "Average cadence while moving, steps per minute",
-    value: (s) => (s.group === "stops" ? null : rounded(s.avgCadenceSpm)),
+    value: (s) => (isStandingStill(s) ? null : rounded(s.avgCadenceSpm)),
   },
   {
     key: "elevation",
     header: "Elev m",
     title: "Metres climbed and descended",
-    value: (s) => (s.ascentM == null || s.group === "stops" ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
+    value: (s) => (s.ascentM == null || isStandingStill(s) ? null : `+${Math.round(s.ascentM)} −${Math.round(s.descentM ?? 0)}`),
   },
   {
     key: "grade",
@@ -144,7 +147,8 @@ export function SegmentTable({
     activeTab.comparisonTimes?.get(segment.id) ?? {
       referenceSec: segment.durationSec,
       otherSec:
-        comparison && segment.group !== "stops"
+        // A beer in official mode covers no distance, so the other race's time can't be read off the course.
+        comparison && !isStandingStill(segment)
           ? comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM)
           : null,
     };
@@ -241,8 +245,14 @@ export function SegmentTable({
               {showsDistanceRange && <th className="py-2 pl-3 text-right font-medium">{units}</th>}
             </tr>
           </thead>
-          {groups.map((group) => (
+          {groups.map((group, groupIndex) => (
             <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
+              {groupIndex === 0 && activeTab.unrecordedFirstRow && (
+                <tr className="bg-[var(--background)] text-zinc-500">
+                  <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{activeTab.unrecordedFirstRow}</td>
+                  <td className="whitespace-nowrap py-2 pl-3 text-right italic">not recorded</td>
+                </tr>
+              )}
               {segments
                 .filter((segment) => segment.group === group)
                 .map((segment) => {

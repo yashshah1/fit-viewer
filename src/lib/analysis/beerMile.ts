@@ -20,6 +20,8 @@ export type BeerMile = {
   isFirstBeerMissing: boolean;
   drinkingSec: number;
   runningSec: number;
+  /** A mile, plus 400 m for each penalty lap. */
+  officialDistanceM: number;
 };
 
 const LAP_COUNT = 4;
@@ -139,5 +141,6 @@ export function beerMile(track: TrackPoint[], legSpans: BeerMileLegSpan[], profi
     isFirstBeerMissing,
     drinkingSec: totalSec((leg) => leg === "beer"),
     runningSec: totalSec((leg) => leg !== "beer"),
+    officialDistanceM: legSpans.reduce((sum, { leg }) => sum + officialLegM(leg), 0),
   };
 }

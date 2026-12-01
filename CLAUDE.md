@@ -31,7 +31,7 @@ comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (a
 
 - **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans`, `hrZoneBoundariesBpm` and the watch's `totalKcal`. Every parser returns this type.
 - **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`): the single entry point for all stats. `measuredTrack` is the trimmed track, scaled to the official distance in `official` mode.
-- **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
+- **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, Beer mile, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
 - **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~780 lines): owns all page state and wires every feature together. Most UI features touch it.
 
 ## Where code lives
