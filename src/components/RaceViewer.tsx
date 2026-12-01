@@ -264,8 +264,8 @@ function raceStart(track: TrackPoint[]): Position | null {
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
 const raceKey = (race: LoadedRace) => String(race.stravaActivityId ?? race.name);
 
-/** A track is flat, so grade and elevation only show the altimeter drifting. */
-const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
+/** A track or a beer mile loop is flat, so grade and elevation only show the altimeter drifting. */
+const FLAT_RACE_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 
 /** Rows that cover the race end to end without overlapping, so each can be a bar. */
 
@@ -590,7 +590,8 @@ export function RaceViewer() {
     );
   }, [analysis, loadedRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
-  const trackHiddenPanels: PanelKey[] = isTrackRace(raceType) ? ["elevation"] : [];
+  const isFlatRace = isTrackRace(raceType) || raceType === "beer-mile";
+  const flatRaceHiddenPanels: PanelKey[] = isFlatRace ? ["elevation"] : [];
   const chartStyle = isTrackRace(raceType) ? trackChartStyle : roadChartStyle;
   // On a track pace is called per lap.
   const paceUnit: PaceUnit = isTrackRace(raceType) ? "400" : units;
@@ -883,7 +884,7 @@ export function RaceViewer() {
           {formatDuration(analysis.totalSec)}
           {raceType === "trail" && ` · moving ${formatDuration(analysis.movingSec)}`} · {formatDistance(analysis.totalDistanceM, units)} {units}
           {analysis.beerMile && ` · ${beerMileSummary(analysis.beerMile)}`}
-          {analysis.ascentM > 0 && !isTrackRace(raceType) && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
+          {analysis.ascentM > 0 && !isFlatRace && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
         {/* When comparing, each race's weather sits beside its finish time instead. */}
         {!isComparingRace && <RaceWeather race={loadedRace} />}
@@ -975,7 +976,7 @@ export function RaceViewer() {
             units={units}
             paceUnit={paceUnit}
             comparison={comparison}
-            hiddenColumns={isTrackRace(raceType) ? TRACK_HIDDEN_COLUMNS : []}
+            hiddenColumns={isFlatRace ? FLAT_RACE_HIDDEN_COLUMNS : []}
             isCollapsed={isTableCollapsed}
             onCollapsedChange={setIsTableCollapsed}
             hoveredSegmentId={hoveredSegmentId}
@@ -1007,7 +1008,7 @@ export function RaceViewer() {
                 units={units}
                 chartStyle={chartStyle}
                 onChartStyleChange={setChartStyle}
-                unavailablePanels={trackHiddenPanels}
+                unavailablePanels={flatRaceHiddenPanels}
                 selection={selection}
                 isZoomed={zoomRange != null}
                 onToggleZoom={toggleZoom}
@@ -1030,7 +1031,7 @@ export function RaceViewer() {
                   onSelectionChange={changeSelection}
                   zoomRange={zoomRange}
                   onZoomChange={setZoomRange}
-                  hiddenPanels={[...hiddenPanels, ...trackHiddenPanels]}
+                  hiddenPanels={[...hiddenPanels, ...flatRaceHiddenPanels]}
                   comparison={comparison}
                   raceName={loadedRace.name}
                   hoveredDistanceM={cursorDistanceM}
