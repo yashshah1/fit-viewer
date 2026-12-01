@@ -3,12 +3,12 @@
 import "leaflet/dist/leaflet.css";
 import "./RouteMap.css";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { GridLayer, latLngBounds, point, type Point } from "leaflet";
+import { GridLayer, latLngBounds, point, type CircleMarkerOptions, type PathOptions, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import { comparisonPathBetween, type Comparison } from "@/lib/compare/comparison";
+import { comparisonDistanceAt, comparisonPathBetween, comparisonRangeOnTrack, type Comparison } from "@/lib/compare/comparison";
 import type { TrackPoint } from "@/lib/track";
 import { useStoredState } from "./useStoredState";
 
@@ -29,6 +29,8 @@ GridLayer.include({
 
 type Props = {
   measuredTrack: TrackPoint[];
+  /** Labels this race's map when the compared race has a map of its own. */
+  raceName: string;
   /** Zooms out to the whole course and clears any selection. */
   onReset: () => void;
   /** Something is selected or zoomed, so resetting would change the view. */
@@ -38,9 +40,7 @@ type Props = {
   highlightedSegment: Segment | null;
   /** The highlight is the clicked selection rather than a hovered row. */
   isHighlightSelected: boolean;
-  /** The compared race as recorded, drawn as its own route since the two GPS tracks can differ. */
-  comparisonRoute: TrackPoint[] | null;
-  /** The compared race, for highlighting the stretch it ran between the same two points of this course. */
+  /** The compared race: drawn on this map when it ran the same course, or on a map of its own beside it otherwise. */
   comparison: Comparison | null;
   hoveredDistanceM: number | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
@@ -88,101 +88,78 @@ const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.col
 /** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
 const MIN_HIGHLIGHT_LINE_M = 100;
 
+/** How one race's selection and cursor are drawn on its own map. */
+type RaceStyles = { selected: PathOptions; cursor: CircleMarkerOptions };
+const REFERENCE_STYLES: RaceStyles = { selected: SELECTED_STYLE, cursor: CURSOR_STYLE };
+/** On its own map the compared race is drawn as boldly as this one, in its chart colour. */
+const COMPARISON_STYLES: RaceStyles = {
+  selected: { ...COMPARISON_SELECTED_STYLE, weight: SELECTED_STYLE.weight },
+  cursor: { ...CURSOR_STYLE, fillColor: COMPARISON_SELECTED_STYLE.color },
+};
+
 export default function RouteMap({
   measuredTrack,
+  raceName,
   onReset,
   hasViewToReset,
   resetCount,
   highlightedSegment,
   isHighlightSelected,
-  comparisonRoute,
   comparison,
   hoveredDistanceM,
   focusRange,
 }: Props) {
-  /** True while the app itself moves the map, so only the user's own panning and zooming count as moved. */
-  const isFramingRef = useRef(false);
   const [userMovedAtReset, setUserMovedAtReset] = useState<number | null>(null);
   // A reset reframes the map, so a move from before it no longer counts.
   const hasUserMoved = userMovedAtReset === resetCount;
   const [basemapId, setBasemapId] = useStoredState("basemap", "grey", isBasemapId);
   const basemap = BASEMAPS.find((candidate) => candidate.id === basemapId) ?? BASEMAPS[0];
-  const coursePath = useMemo(
-    () => pathBetween(measuredTrack, measuredTrack[0].distanceM, measuredTrack[measuredTrack.length - 1].distanceM),
-    [measuredTrack],
+  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}`;
+  const ownMapComparison = useMemo(
+    () => (comparison && !comparison.isSameCourse && hasGps(comparison.track) ? comparison : null),
+    [comparison],
   );
-  const isSpot =
-    highlightedSegment != null &&
-    highlightedSegment.endDistanceM - highlightedSegment.startDistanceM < MIN_HIGHLIGHT_LINE_M;
-  const highlightPath = useMemo(
-    () =>
-      highlightedSegment &&
-      pathBetween(measuredTrack, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM),
-    [measuredTrack, highlightedSegment],
+  // The compared race's own map works on its own distance axis.
+  const comparisonHighlight = useMemo(
+    () => ownMapComparison && highlightedSegment && comparisonRangeOnTrack(ownMapComparison, highlightedSegment),
+    [ownMapComparison, highlightedSegment],
   );
-  const comparisonPath = useMemo(
-    () =>
-      comparisonRoute && comparisonRoute.length >= 2
-        ? pathBetween(comparisonRoute, comparisonRoute[0].distanceM, comparisonRoute[comparisonRoute.length - 1].distanceM)
-        : null,
-    [comparisonRoute],
+  const comparisonFocusRange = useMemo(
+    () => ownMapComparison && focusRange && comparisonRangeOnTrack(ownMapComparison, focusRange),
+    [ownMapComparison, focusRange],
   );
-  const comparisonHighlightPath = useMemo(
-    () =>
-      highlightedSegment && comparison
-        ? comparisonPathBetween(comparison, highlightedSegment.startDistanceM, highlightedSegment.endDistanceM)
-        : null,
-    [comparison, highlightedSegment],
-  );
-  const spotPosition = isSpot ? positionAtDistance(measuredTrack, highlightedSegment.startDistanceM) : null;
 
-  const focusPath = useMemo(() => {
-    if (!focusRange) return null;
-    const ownPath = pathBetween(measuredTrack, focusRange.startDistanceM, focusRange.endDistanceM);
-    // Where the compared race took another way, frame its stretch too so both highlights are in view.
-    const comparisonPath = comparison ? comparisonPathBetween(comparison, focusRange.startDistanceM, focusRange.endDistanceM) : [];
-    return [...ownPath, ...comparisonPath];
-  }, [measuredTrack, focusRange, comparison]);
-  const cursorPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
-
-  if (coursePath.length < 2) {
+  if (!hasGps(measuredTrack)) {
     return <p className="text-sm text-zinc-500">This file has no GPS positions to map.</p>;
   }
 
+  const panelProps = { basemap, isHighlightSelected, frameKey, onUserMove: () => setUserMovedAtReset(resetCount) };
   return (
     <div className="relative h-full min-h-[180px]">
-      <MapContainer
-        bounds={coursePath}
-        boundsOptions={{ padding: [24, 24] }}
-        scrollWheelZoom={false}
-        zoomSnap={0}
-        maxZoom={basemap.maxZoom}
-        className="h-full w-full rounded-lg"
-      >
-        <ResizeWithContainer isFramingRef={isFramingRef} />
-        <PinchToZoom />
-        <FrameOnChange
-          path={focusPath ?? coursePath}
-          frameKey={`${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}`}
-          isFramingRef={isFramingRef}
+      <div className={ownMapComparison ? "grid h-full grid-rows-2 gap-2 sm:grid-cols-2 sm:grid-rows-1" : "h-full"}>
+        <RoutePanel
+          {...panelProps}
+          track={measuredTrack}
+          styles={REFERENCE_STYLES}
+          label={ownMapComparison && `${ownMapComparison.referenceLabel} · ${raceName}`}
+          highlight={highlightedSegment}
+          cursorDistanceM={hoveredDistanceM}
+          focusRange={focusRange}
+          sameCourseComparison={ownMapComparison ? null : comparison}
         />
-        <WatchUserMoves isFramingRef={isFramingRef} onUserMove={() => setUserMovedAtReset(resetCount)} />
-        <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
-        {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
-        <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
-        {highlightPath && !isSpot && (
-          <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? SELECTED_STYLE : HIGHLIGHT_STYLE} />
-        )}
-        {comparisonHighlightPath && comparisonHighlightPath.length >= 2 && !isSpot && (
-          <Polyline
-            key={`comparison-${isHighlightSelected}`}
-            positions={comparisonHighlightPath}
-            pathOptions={isHighlightSelected ? COMPARISON_SELECTED_STYLE : COMPARISON_HOVER_STYLE}
+        {ownMapComparison && (
+          <RoutePanel
+            {...panelProps}
+            track={ownMapComparison.track}
+            styles={COMPARISON_STYLES}
+            label={`${ownMapComparison.label} · ${ownMapComparison.name}`}
+            highlight={comparisonHighlight}
+            cursorDistanceM={hoveredDistanceM == null ? null : comparisonDistanceAt(ownMapComparison, hoveredDistanceM)}
+            focusRange={comparisonFocusRange}
+            sameCourseComparison={null}
           />
         )}
-        {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
-        {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={CURSOR_STYLE} />}
-      </MapContainer>
+      </div>
       {/* Above Leaflet's panes and controls, which sit at z-index 400–1000. */}
       <div className="absolute right-2 top-2 z-[1000] flex flex-col items-end gap-1.5 text-xs">
         <div role="radiogroup" aria-label="Map style" className="flex overflow-hidden rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95">
@@ -212,6 +189,111 @@ export default function RouteMap({
       </div>
     </div>
   );
+}
+
+type PanelProps = {
+  /** The race this map shows; every distance below is on its own axis. */
+  track: TrackPoint[];
+  basemap: Basemap;
+  styles: RaceStyles;
+  /** Names the race when each race has a map of its own. */
+  label: string | null;
+  highlight: DistanceRange | null;
+  isHighlightSelected: boolean;
+  cursorDistanceM: number | null;
+  focusRange: DistanceRange | null;
+  /** A race on the same course, drawn on this map as a dashed line with its own highlight. */
+  sameCourseComparison: Comparison | null;
+  /** Names what's framed; the map reframes only when it changes. */
+  frameKey: string;
+  onUserMove: () => void;
+};
+
+/** One race's route on its own Leaflet map, with the hovered or selected stretch and the cursor. */
+function RoutePanel({
+  track,
+  basemap,
+  styles,
+  label,
+  highlight,
+  isHighlightSelected,
+  cursorDistanceM,
+  focusRange,
+  sameCourseComparison: comparison,
+  frameKey,
+  onUserMove,
+}: PanelProps) {
+  /** True while the app itself moves the map, so only the user's own panning and zooming count as moved. */
+  const isFramingRef = useRef(false);
+  const coursePath = useMemo(() => pathBetween(track, track[0].distanceM, track[track.length - 1].distanceM), [track]);
+  const isSpot = highlight != null && highlight.endDistanceM - highlight.startDistanceM < MIN_HIGHLIGHT_LINE_M;
+  const highlightPath = useMemo(
+    () => highlight && pathBetween(track, highlight.startDistanceM, highlight.endDistanceM),
+    [track, highlight],
+  );
+  const comparisonPath = useMemo(
+    () =>
+      comparison && comparison.track.length >= 2
+        ? pathBetween(comparison.track, comparison.track[0].distanceM, comparison.track[comparison.track.length - 1].distanceM)
+        : null,
+    [comparison],
+  );
+  const comparisonHighlightPath = useMemo(
+    () => (highlight && comparison ? comparisonPathBetween(comparison, highlight.startDistanceM, highlight.endDistanceM) : null),
+    [comparison, highlight],
+  );
+  const spotPosition = isSpot ? positionAtDistance(track, highlight.startDistanceM) : null;
+
+  const focusPath = useMemo(() => {
+    if (!focusRange) return null;
+    const ownPath = pathBetween(track, focusRange.startDistanceM, focusRange.endDistanceM);
+    // Where the compared race took another way, frame its stretch too so both highlights are in view.
+    const comparisonPath = comparison ? comparisonPathBetween(comparison, focusRange.startDistanceM, focusRange.endDistanceM) : [];
+    return [...ownPath, ...comparisonPath];
+  }, [track, focusRange, comparison]);
+  const cursorPosition = cursorDistanceM == null ? null : positionAtDistance(track, cursorDistanceM);
+
+  return (
+    <div className="relative h-full min-h-0">
+      <MapContainer
+        bounds={coursePath}
+        boundsOptions={{ padding: [24, 24] }}
+        scrollWheelZoom={false}
+        zoomSnap={0}
+        maxZoom={basemap.maxZoom}
+        className="h-full w-full rounded-lg"
+      >
+        <ResizeWithContainer isFramingRef={isFramingRef} />
+        <PinchToZoom />
+        <FrameOnChange path={focusPath ?? coursePath} frameKey={frameKey} isFramingRef={isFramingRef} />
+        <WatchUserMoves isFramingRef={isFramingRef} onUserMove={onUserMove} />
+        <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
+        {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
+        <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
+        {highlightPath && !isSpot && (
+          <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? styles.selected : HIGHLIGHT_STYLE} />
+        )}
+        {comparisonHighlightPath && comparisonHighlightPath.length >= 2 && !isSpot && (
+          <Polyline
+            key={`comparison-${isHighlightSelected}`}
+            positions={comparisonHighlightPath}
+            pathOptions={isHighlightSelected ? COMPARISON_SELECTED_STYLE : COMPARISON_HOVER_STYLE}
+          />
+        )}
+        {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
+        {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={styles.cursor} />}
+      </MapContainer>
+      {label && (
+        <p className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[55%] truncate rounded-md bg-white/95 px-2 py-0.5 text-xs text-zinc-700 shadow-sm dark:bg-zinc-900/95 dark:text-zinc-300">
+          {label}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function hasGps(track: TrackPoint[]): boolean {
+  return track.filter((point) => point.lat != null && point.lon != null).length >= 2;
 }
 
 /** Leaflet only measures its container once; without this, widening the map (collapsing the table) leaves blank tiles. */

@@ -1,4 +1,5 @@
 import { distanceAtTime, pathBetween, timeAtDistance, type LatLon } from "@/lib/analysis/interpolate";
+import type { DistanceRange } from "@/lib/analysis/selection";
 import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import type { TrackPoint } from "@/lib/track";
 import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
@@ -30,6 +31,8 @@ export type ComparisonNames = { name: string; label: string; referenceLabel: str
 
 export type Comparison = ComparisonNames & {
   alignment: Alignment;
+  /** Both races ran the same route, so the map draws them together; otherwise each gets a map of its own. */
+  isSameCourse: boolean;
   /** The other race with `distanceM` on the reference's distance axis; points off the reference route are left out. */
   aligned: TrackPoint[];
   /** The other race on its own distance axis, for drawing the route it ran: as recorded, or snapped onto a course. */
@@ -49,20 +52,25 @@ export type Comparison = ComparisonNames & {
  * are stretched to finish together, so the gap at the finish is the gap in finish times; anything
  * else falls back to watch distance.
  */
-/** `alignment` can be forced when the caller knows better, e.g. a ghost that shares the course exactly. */
+/**
+ * `alignment` can be forced when the caller knows both ran the same course, e.g. a ghost that shares it
+ * exactly, or two races already measured along a library course.
+ */
 export function buildComparison(
   reference: TrackPoint[],
   other: TrackPoint[],
   names: ComparisonNames,
   forcedAlignment?: Alignment,
 ): Comparison {
-  const alignment = forcedAlignment ?? chooseAlignment(reference, other);
+  const isSameRoute = forcedAlignment != null || isSameCourse(reference, other);
+  const alignment = forcedAlignment ?? (isSameRoute ? "course" : alignmentAcrossCourses(reference, other));
   const aligned = ALIGNERS[alignment](reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
   const { distanceM, elapsedSec } = reference[0];
   return {
     ...names,
     alignment,
+    isSameCourse: isSameRoute,
     aligned,
     track: other,
     delta,
@@ -92,11 +100,29 @@ export function differentCourseMessage(reference: TrackPoint[], other: TrackPoin
  * Following its own track keeps detours and reroutes, which the reference axis skips over.
  */
 export function comparisonPathBetween(comparison: Comparison, startDistanceM: number, endDistanceM: number): LatLon[] {
-  const { aligned, track } = comparison;
-  if (aligned.length < 2) return [];
+  const range = comparisonRangeOnTrack(comparison, { startDistanceM, endDistanceM });
+  return range ? pathBetween(comparison.track, range.startDistanceM, range.endDistanceM) : [];
+}
+
+/** A stretch of the reference axis on the other race's own track, cut to where the other race has data. */
+export function comparisonRangeOnTrack(comparison: Comparison, range: DistanceRange): DistanceRange | null {
+  const { aligned } = comparison;
+  if (aligned.length < 2) return null;
   const clamp = (distanceM: number) => Math.min(aligned[aligned.length - 1].distanceM, Math.max(aligned[0].distanceM, distanceM));
-  const ownDistanceAt = (distanceM: number) => distanceAtTime(track, timeAtDistance(aligned, clamp(distanceM)));
-  return pathBetween(track, ownDistanceAt(startDistanceM), ownDistanceAt(endDistanceM));
+  return {
+    startDistanceM: comparisonDistanceAt(comparison, clamp(range.startDistanceM))!,
+    endDistanceM: comparisonDistanceAt(comparison, clamp(range.endDistanceM))!,
+  };
+}
+
+/**
+ * Where on its own track the other race was when it reached `distanceM` on the reference axis, found by
+ * the time it got there; null where it has no data.
+ */
+export function comparisonDistanceAt(comparison: Comparison, distanceM: number): number | null {
+  const { aligned, track } = comparison;
+  if (aligned.length < 2 || distanceM < aligned[0].distanceM || distanceM > aligned[aligned.length - 1].distanceM) return null;
+  return distanceAtTime(track, timeAtDistance(aligned, distanceM));
 }
 
 /** The other race's time over a stretch of the reference axis, or null where it has no data. */
@@ -118,8 +144,7 @@ export function aheadAt(comparison: Comparison, distanceM: number, referenceElap
   return otherSec == null ? null : otherSec - (referenceElapsedSec - referenceStart.elapsedSec);
 }
 
-function chooseAlignment(reference: TrackPoint[], other: TrackPoint[]): Alignment {
-  if (isSameCourse(reference, other)) return "course";
+function alignmentAcrossCourses(reference: TrackPoint[], other: TrackPoint[]): Alignment {
   return Math.abs(lengthM(other) / lengthM(reference) - 1) <= STRETCH_TOLERANCE ? "stretched" : "distance";
 }
 

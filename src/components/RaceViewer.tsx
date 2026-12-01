@@ -895,8 +895,8 @@ export function RaceViewer() {
             resetCount={mapResetCount}
             highlightedSegment={highlightedSegment}
             isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
+            raceName={loadedRace.name}
             // A ghost runs this race's own route, so there's no second line to draw.
-            comparisonRoute={comparisonRace && comparison ? comparison.track : null}
             comparison={comparisonRace ? comparison : null}
             hoveredDistanceM={cursorDistanceM}
             focusRange={mapFocusRange ?? zoomRange}

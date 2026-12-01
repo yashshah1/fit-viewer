@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { aheadAt, buildComparison, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
+import { aheadAt, buildComparison, comparisonDistanceAt, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
@@ -26,6 +26,7 @@ describe("buildComparison", () => {
     const comparison = buildComparison(reference, longWatch, { name: "Other", label: "Other", referenceLabel: "This" });
 
     expect(comparison.alignment).toBe("stretched");
+    expect(comparison.isSameCourse).toBe(false);
     expect(comparison.aligned.at(-1)!.distanceM).toBeCloseTo(5000, 6);
     expect(comparison.track.at(-1)!.distanceM).toBe(5200);
     expect(comparison.delta.at(-1)!.positionM).toBe(5000);
@@ -37,6 +38,17 @@ describe("buildComparison", () => {
 
     expect(comparisonTimeForSpan(comparison, 0, 1000)).toBeCloseTo(290, 6);
     expect(comparisonTimeForSpan(comparison, 3000, 4500)).toBeNull();
+  });
+});
+
+describe("comparisonDistanceAt", () => {
+  it("finds where on its own track the other race was, by when it reached that point", () => {
+    const reference = trackFromPace(5000, () => 300);
+    const longWatch = trackFromPace(5200, () => 312);
+    const comparison = buildComparison(reference, longWatch, { name: "Other", label: "Other", referenceLabel: "This" });
+
+    expect(comparisonDistanceAt(comparison, 2500)).toBeCloseTo(2600, 6);
+    expect(comparisonDistanceAt(comparison, 5100)).toBeNull();
   });
 });
 
@@ -72,6 +84,7 @@ describe("comparisonPathBetween", () => {
     const path = comparisonPathBetween(comparison, 4000, 6000);
 
     expect(comparison.alignment).toBe("course");
+    expect(comparison.isSameCourse).toBe(true);
     const northMost = Math.max(...path.map(([lat]) => lat));
     expect(northMost).toBeCloseTo(toLatLon({ x: 0, y: 300 }).lat, 4);
     expect(path[0][1]).toBeCloseTo(toLatLon({ x: 4000, y: 0 }).lon, 4);
