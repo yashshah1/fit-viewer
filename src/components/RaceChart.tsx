@@ -15,7 +15,7 @@ import {
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
-import { comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { niceTicks, paceTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
@@ -284,10 +284,7 @@ export function RaceChart({
           <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
           <LegendKey colorVar="--chart-series-2" label={`${comparison.label} · ${comparison.name}`} />
           <span className="text-zinc-500">
-            {comparison.note ??
-              (comparison.alignment === "course"
-                ? "Same course: lined up by GPS position"
-                : "Different courses: lined up by watch distance")}
+            {comparison.note ?? alignmentNote(comparison.alignment)}
           </span>
         </div>
       )}

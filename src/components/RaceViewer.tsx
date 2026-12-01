@@ -18,7 +18,7 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { buildComparison, differentCourseMessage, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
+import { alignmentNote, buildComparison, differentCourseMessage, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
@@ -130,17 +130,12 @@ function buildRaceComparison(
     // Played backwards, it runs this race's direction, so everything below lines it up as usual.
     const reversedNames = { ...names, name: `${names.name} (reversed)` };
     const comparison = buildRaceComparison(reference, { ...race, track: reversedTrack(race.track) }, reversedNames, course, false);
-    const lineUp =
-      comparison.note ??
-      (comparison.alignment === "course"
-        ? "lined up by GPS position"
-        : "it doesn't follow this course that way round, so it's lined up by watch distance");
-    return { ...comparison, note: `Reversed to run this race's direction: ${lineUp}` };
+    return { ...comparison, note: `Reversed to run this race's direction. ${comparison.note ?? alignmentNote(comparison.alignment)}` };
   }
   const snapped = course && snapToCourse(race.track, course);
   if (!course || !snapped || !("track" in snapped)) {
     const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
-    return course ? { ...comparison, note: `Lined up by GPS position: ${names.name} doesn't fit ${course.name}` } : comparison;
+    return course ? { ...comparison, note: `${names.name} doesn't fit ${course.name}. ${alignmentNote(comparison.alignment)}` } : comparison;
   }
   const courseTrack = analyzeRace(snapped.track, detectRaceType(snapped.track), "course").measuredTrack;
   return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
@@ -449,7 +444,7 @@ export function RaceViewer() {
       cropPlan && !ghostPlan
         ? {
             ...built,
-            note: `Cropped to the stretch both races ran. ${built.note ?? (built.alignment === "course" ? "Lined up by GPS position" : "Lined up by watch distance")}`,
+            note: `Cropped to the stretch both races ran. ${built.note ?? alignmentNote(built.alignment)}`,
           }
         : built;
     return isChartSmoothed ? { ...noted, samples: smoothSamples(noted.samples, SMOOTHING_RADIUS) } : noted;

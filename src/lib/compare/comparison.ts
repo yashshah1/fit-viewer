@@ -5,9 +5,25 @@ import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta
 import { courseMismatch, isSameCourse } from "./projectOntoCourse";
 
 const DELTA_STEP_M = 50;
+/** Races on different courses within this share of each other's length are taken to be the same distance. */
+const STRETCH_TOLERANCE = 0.1;
 
-/** How the other race was lined up against the reference. */
-export type Alignment = "course" | "distance";
+/**
+ * How the other race was lined up against the reference: by GPS position on the same course, by watch
+ * distance stretched so both finishes meet, or by raw watch distance when the two are different lengths.
+ */
+export type Alignment = "course" | "stretched" | "distance";
+
+const ALIGNMENT_NOTES: Record<Alignment, string> = {
+  course: "Same course: lined up by GPS position",
+  stretched: "Different courses: distances stretched so both finishes line up",
+  distance: "Different courses: lined up by watch distance",
+};
+
+/** The chart's explanation of how the two races were lined up, when the comparison has no `note` of its own. */
+export function alignmentNote(alignment: Alignment): string {
+  return ALIGNMENT_NOTES[alignment];
+}
 
 /** `label` and `referenceLabel` are the short names (usually years) the table and chart show. */
 export type ComparisonNames = { name: string; label: string; referenceLabel: string };
@@ -29,7 +45,9 @@ export type Comparison = ComparisonNames & {
 
 /**
  * Lines a second race up against the reference. Same-course races are matched by GPS position,
- * which removes the watches' different distance errors; anything else falls back to watch distance.
+ * which removes the watches' different distance errors. Different courses of about the same length
+ * are stretched to finish together, so the gap at the finish is the gap in finish times; anything
+ * else falls back to watch distance.
  */
 /** `alignment` can be forced when the caller knows better, e.g. a ghost that shares the course exactly. */
 export function buildComparison(
@@ -38,8 +56,8 @@ export function buildComparison(
   names: ComparisonNames,
   forcedAlignment?: Alignment,
 ): Comparison {
-  const alignment: Alignment = forcedAlignment ?? (isSameCourse(reference, other) ? "course" : "distance");
-  const aligned = alignment === "course" ? alignToCourse(reference, other) : alignByDistance(reference, other);
+  const alignment = forcedAlignment ?? chooseAlignment(reference, other);
+  const aligned = ALIGNERS[alignment](reference, other);
   const delta = alignment === "course" ? courseDelta(reference, other, DELTA_STEP_M) : distanceDelta(reference, aligned);
   const { distanceM, elapsedSec } = reference[0];
   return {
@@ -98,6 +116,27 @@ export function aheadAt(comparison: Comparison, distanceM: number, referenceElap
   const { referenceStart } = comparison;
   const otherSec = comparisonTimeForSpan(comparison, referenceStart.distanceM, distanceM);
   return otherSec == null ? null : otherSec - (referenceElapsedSec - referenceStart.elapsedSec);
+}
+
+function chooseAlignment(reference: TrackPoint[], other: TrackPoint[]): Alignment {
+  if (isSameCourse(reference, other)) return "course";
+  return Math.abs(lengthM(other) / lengthM(reference) - 1) <= STRETCH_TOLERANCE ? "stretched" : "distance";
+}
+
+const ALIGNERS: Record<Alignment, (reference: TrackPoint[], other: TrackPoint[]) => TrackPoint[]> = {
+  course: alignToCourse,
+  stretched: alignByStretching,
+  distance: alignByDistance,
+};
+
+const lengthM = (track: TrackPoint[]) => track[track.length - 1].distanceM - track[0].distanceM;
+
+/** The other race's distances scaled so its start and finish land on the reference's. */
+function alignByStretching(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {
+  const scale = lengthM(reference) / lengthM(other);
+  const referenceStartM = reference[0].distanceM;
+  const otherStartM = other[0].distanceM;
+  return other.map((point) => ({ ...point, distanceM: referenceStartM + (point.distanceM - otherStartM) * scale }));
 }
 
 function alignByDistance(reference: TrackPoint[], other: TrackPoint[]): TrackPoint[] {

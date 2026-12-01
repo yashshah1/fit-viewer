@@ -20,6 +20,18 @@ describe("buildComparison", () => {
     expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(0, 6);
   });
 
+  it("stretches a different course of about the same length so both finishes line up", () => {
+    // The other watch read 5200 m for the same distance, 312 s/km by its own reckoning, finishing in 1622.4 s.
+    const longWatch = trackFromPace(5200, () => 312);
+    const comparison = buildComparison(reference, longWatch, { name: "Other", label: "Other", referenceLabel: "This" });
+
+    expect(comparison.alignment).toBe("stretched");
+    expect(comparison.aligned.at(-1)!.distanceM).toBeCloseTo(5000, 6);
+    expect(comparison.track.at(-1)!.distanceM).toBe(5200);
+    expect(comparison.delta.at(-1)!.positionM).toBe(5000);
+    expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(1622.4 - 1500, 6);
+  });
+
   it("times any stretch the other race covered", () => {
     const comparison = buildComparison(reference, other, { name: "Other", label: "Other", referenceLabel: "This" });
 
