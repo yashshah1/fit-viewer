@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { analyzeRace, detectRaceType, isTrackRace, OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
@@ -27,10 +27,10 @@ import { isSameCourseBothWays } from "@/lib/compare/projectOntoCourse";
 import { isReversedCourse } from "@/lib/compare/reverse";
 import { cropRace } from "@/lib/cropRace";
 import { reversedTrack } from "@/lib/reverseTrack";
-import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
-import { courseProblemMessage, watchDistanceError } from "@/lib/course/courseSuggestion";
-import { parseCourseGpx, stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
-import { courseEndingWhereRunStopped, snapToCourse } from "@/lib/course/snapToCourse";
+import type { LibraryCourseListing } from "@/lib/course/courseLibrary";
+import { watchDistanceError } from "@/lib/course/courseSuggestion";
+import type { CourseRoute } from "@/lib/course/parseCourseGpx";
+import { snapToCourse } from "@/lib/course/snapToCourse";
 import { zoomedRange, ZOOM_STEP } from "@/lib/chart/zoom";
 import { ChartToolbar } from "./ChartToolbar";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
@@ -50,6 +50,7 @@ import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
 import { GaitSummary, TerrainHrZones } from "./TrailSummary";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
+import { useRaceCourse } from "./useRaceCourse";
 import { useStoredState } from "./useStoredState";
 
 // Leaflet reads `window` when imported, so the map can only render in the browser.
@@ -297,12 +298,9 @@ export function RaceViewer() {
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
   const [loadingComparisonId, setLoadingComparisonId] = useState<number | null>(null);
-  /** A course line picked for this race, as drawn; `course` below stretches it to the race type's distance. */
-  const [loadedCourse, setLoadedCourse] = useState<CourseRoute | null>(null);
-  /** Why the last course picked couldn't be used: unreadable, or not this run's course. */
-  const [courseProblem, setCourseProblem] = useState<string | null>(null);
-  const [isCourseNoticeDismissed, setIsCourseNoticeDismissed] = useState(false);
   const [libraryCourses, setLibraryCourses] = useState<LibraryCourseListing[]>([]);
+  const raceCourse = useRaceCourse(loadedRace?.track ?? null, loadedRace ? raceType : null, libraryCourses);
+  const { loadedCourse, course } = raceCourse;
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
@@ -378,18 +376,8 @@ export function RaceViewer() {
     ...Object.fromEntries(PANEL_LABELS.map(({ key }, index) => [String(index + 1), () => togglePanel(key)])),
   });
 
-  const course = useMemo(
-    () => loadedCourse && stretchCourse(loadedCourse, raceType === "trail" ? undefined : OFFICIAL_DISTANCE_M[raceType]),
-    [loadedCourse, raceType],
-  );
-  const courseSnap = useMemo(() => {
-    if (!loadedRace || !course) return null;
-    const snapped = snapToCourse(loadedRace.track, course);
-    return "track" in snapped ? snapped : null;
-  }, [loadedRace, course]);
-  const courseTrack = courseSnap?.track ?? null;
+  const courseTrack = raceCourse.snap?.track ?? null;
   const isCourseMode = distanceMode === "course" && courseTrack != null;
-  const libraryMatch = useMemo(() => loadedRace && matchLibraryCourse(loadedRace.track, libraryCourses), [loadedRace, libraryCourses]);
 
   useEffect(() => {
     // The library only adds a suggestion, so a failed fetch just means none is offered.
@@ -633,40 +621,12 @@ export function RaceViewer() {
   }, [loadedRace]);
 
   async function handleCourseFile(file: File) {
-    if (applyCourseGpx(await file.text(), raceNameFromFile(file.name))) changeDistanceMode("course");
-  }
-
-  async function loadLibraryCourse(listing: LibraryCourseListing): Promise<boolean> {
-    const response = await fetch(listing.gpxUrl).catch(() => null);
-    if (!response?.ok) {
-      setCourseProblem(`Could not load the ${listing.name} course.`);
-      return false;
-    }
-    return applyCourseGpx(await response.text(), listing.name, listing.id);
-  }
-
-  /** A course that doesn't fit this run would give meaningless splits, so it's refused with the reason. */
-  function applyCourseGpx(gpxText: string, fallbackName: string, libraryId?: string): boolean {
-    if (!loadedRace) return false;
-    try {
-      const pickedCourse = { ...parseCourseGpx(gpxText, fallbackName), libraryId };
-      const snapped = snapToCourse(loadedRace.track, pickedCourse);
-      if ("problem" in snapped) {
-        setCourseProblem(courseProblemMessage(snapped.problem, pickedCourse.name));
-        return false;
-      }
-      setLoadedCourse(pickedCourse);
-      setCourseProblem(null);
-      return true;
-    } catch (error) {
-      setCourseProblem(error instanceof TrackParseError ? error.message : "Could not read this file.");
-      return false;
-    }
+    if (await raceCourse.loadCourseFile(file, raceNameFromFile(file.name))) changeDistanceMode("course");
   }
 
   // Course mode is already set from the URL, so the restored selection, measured along the course, stays.
   const restoreCourse = useEffectEvent(async (listing: LibraryCourseListing | undefined) => {
-    if (!listing || !(await loadLibraryCourse(listing))) setDistanceMode("watch");
+    if (!listing || !(await raceCourse.loadLibraryCourse(listing))) setDistanceMode("watch");
   });
 
   useEffect(() => {
@@ -677,9 +637,7 @@ export function RaceViewer() {
   }, [loadedRace, libraryCourses]);
 
   function finishCourseWhereRunStopped() {
-    if (!loadedRace || !loadedCourse) return;
-    // A cut course isn't the library's any more, so a reload can't fetch it again.
-    setLoadedCourse({ ...courseEndingWhereRunStopped(loadedRace.track, loadedCourse), libraryId: undefined });
+    raceCourse.finishWhereRunStopped();
     changeSelection(null);
   }
 
@@ -698,10 +656,7 @@ export function RaceViewer() {
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
     setActiveTabId(null);
-    // A course belongs to the race it was picked for.
-    setLoadedCourse(null);
-    setCourseProblem(null);
-    setIsCourseNoticeDismissed(false);
+    raceCourse.reset();
     const nextDistanceMode = savedView.distanceMode ?? defaultDistanceMode(nextRaceType, distanceMode);
     courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
     // Only a library course can be fetched again; an uploaded one went with the page, and a selection
@@ -809,21 +764,18 @@ export function RaceViewer() {
         units={units}
         distanceError={watchDistanceError(raceType, watchDistanceM)}
         courseName={courseTrack && course ? course.name : null}
-        libraryCourseName={libraryMatch?.name ?? null}
+        libraryCourseName={raceCourse.libraryMatch?.name ?? null}
         isCourseMode={isCourseMode}
-        shortOfFinishM={courseSnap?.shortOfFinishM ?? 0}
+        shortOfFinishM={raceCourse.snap?.shortOfFinishM ?? 0}
         onFinishWhereRunStopped={finishCourseWhereRunStopped}
-        problem={courseProblem}
-        isDismissed={isCourseNoticeDismissed}
+        problem={raceCourse.problem}
+        isDismissed={raceCourse.isDismissed}
         onCourseFile={handleCourseFile}
         onUseLibraryCourse={async () => {
-          if (libraryMatch && (await loadLibraryCourse(libraryMatch))) changeDistanceMode("course");
+          if (raceCourse.libraryMatch && (await raceCourse.loadLibraryCourse(raceCourse.libraryMatch))) changeDistanceMode("course");
         }}
         onUseWatchDistance={() => changeDistanceMode("watch")}
-        onDismiss={() => {
-          setIsCourseNoticeDismissed(true);
-          setCourseProblem(null);
-        }}
+        onDismiss={raceCourse.dismiss}
       />
       <ComparisonPicker
         totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
