@@ -13,7 +13,7 @@ const STREAM_KEYS: StreamKey[] = [
   "velocity_smooth",
 ];
 
-type StravaDetailedActivity = { id: number; name: string; start_date: string; sport_type: string };
+type StravaDetailedActivity = { id: number; name: string; start_date: string; sport_type: string; calories?: unknown };
 type StravaStreamSet = Partial<Record<StreamKey, { data: unknown[] }>>;
 type StravaLap = { start_index: number; end_index: number };
 
@@ -28,11 +28,22 @@ export function GET(_request: NextRequest, { params }: { params: Promise<{ id: s
       emptyIfNotFound(stravaGet<StravaLap[]>(`/activities/${id}/laps`), []),
     ]);
     return {
-      activity: { id: activity.id, name: activity.name, startDate: activity.start_date, sportType: activity.sport_type },
+      activity: {
+        id: activity.id,
+        name: activity.name,
+        startDate: activity.start_date,
+        sportType: activity.sport_type,
+        totalKcal: positiveNumber(activity.calories),
+      },
       streams: toStreams(streamSet),
       laps: (laps ?? []).map((lap) => ({ startIndex: lap.start_index, endIndex: lap.end_index })),
     };
   });
+}
+
+/** Strava reports 0 calories when it has no estimate, and the field is absent on some activities. */
+function positiveNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 function streamsQuery(): string {

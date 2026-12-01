@@ -42,7 +42,7 @@ export function parseStravaActivity({ activity, streams, laps }: StravaActivityP
     const span = lapSpan(time, startIndex, endIndex, firstSampleSec);
     return span ? [span] : [];
   });
-  return { track, startMs, laps: lapSpans, gaitSpans: [], hrZoneBoundariesBpm: [] };
+  return { track, startMs, laps: lapSpans, gaitSpans: [], hrZoneBoundariesBpm: [], totalKcal: activity.totalKcal };
 }
 
 function lapSpan(time: number[], startIndex: number, endIndex: number, firstSampleSec: number): TimeSpan | null {

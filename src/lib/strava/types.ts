@@ -75,6 +75,8 @@ export type StravaActivityPayload = {
     /** ISO time in UTC. */
     startDate: string;
     sportType: string;
+    /** Strava's calorie estimate for the whole activity, when it has one. */
+    totalKcal?: number;
   };
   /** Streams the device didn't record are absent; a manual activity has none. */
   streams: StravaStreams;
