@@ -329,23 +329,31 @@ export function RaceViewer() {
   const hasReadViewFromUrl = useRef(false);
   /** Set by a restored view until the library has loaded and the course can be fetched. */
   const courseIdToRestore = useRef<string | null>(null);
+  /**
+   * Like `courseIdToRestore`, for the compared race's own course. It waits for that Strava activity to load and
+   * applies to no other, so a failed restore can't hand the course to the next race compared.
+   */
+  const comparisonCourseToRestore = useRef<{ activityId: number; courseId: string } | null>(null);
 
   useEffect(() => {
     if (!loadedRace) return;
+    // Only a Strava race can be fetched again, so a comparison survives a reload only when both are.
+    const reloadableComparisonId = loadedRace.stravaActivityId ? comparisonRace?.stravaActivityId : undefined;
     const hash = encodeViewState({
       raceType,
       distanceMode,
       selection: selection ?? undefined,
       isZoomed: zoomRange != null,
       courseId: distanceMode === "course" ? loadedCourse?.libraryId : undefined,
+      comparisonCourseId: reloadableComparisonId && comparisonCourse.snap ? comparisonCourse.loadedCourse?.libraryId : undefined,
     });
     // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
     const params = new URLSearchParams();
     if (loadedRace.stravaActivityId) params.set("strava", String(loadedRace.stravaActivityId));
-    if (loadedRace.stravaActivityId && comparisonRace?.stravaActivityId) params.set("compare", String(comparisonRace.stravaActivityId));
+    if (reloadableComparisonId) params.set("compare", String(reloadableComparisonId));
     const query = params.size > 0 ? `?${params}` : "";
     window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
-  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange, loadedCourse]);
+  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange, loadedCourse, comparisonCourse.snap, comparisonCourse.loadedCourse]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -669,6 +677,18 @@ export function RaceViewer() {
     restoreCourse(libraryCourses.find((listing) => listing.id === courseId));
   }, [loadedRace, libraryCourses]);
 
+  // A course that no longer fits, or left the library, just leaves the compared race on watch distance.
+  const restoreComparisonCourse = useEffectEvent((listing: LibraryCourseListing | undefined) => {
+    if (listing) comparisonCourse.loadLibraryCourse(listing);
+  });
+
+  useEffect(() => {
+    const pending = comparisonCourseToRestore.current;
+    if (!pending || comparisonRace?.stravaActivityId !== pending.activityId || libraryCourses.length === 0) return;
+    comparisonCourseToRestore.current = null;
+    restoreComparisonCourse(libraryCourses.find((listing) => listing.id === pending.courseId));
+  }, [comparisonRace, libraryCourses]);
+
   function finishCourseWhereRunStopped() {
     raceCourse.finishWhereRunStopped();
     changeSelection(null);
@@ -692,6 +712,9 @@ export function RaceViewer() {
     raceCourse.reset();
     const nextDistanceMode = savedView.distanceMode ?? defaultDistanceMode(nextRaceType, distanceMode);
     courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
+    const comparisonIdInUrl = comparisonIdToRestore.current;
+    comparisonCourseToRestore.current =
+      savedView.comparisonCourseId && comparisonIdInUrl != null ? { activityId: comparisonIdInUrl, courseId: savedView.comparisonCourseId } : null;
     // Only a library course can be fetched again; an uploaded one went with the page, and a selection
     // measured along it would point elsewhere on watch distance.
     const isCourseLost = nextDistanceMode === "course" && !courseIdToRestore.current;

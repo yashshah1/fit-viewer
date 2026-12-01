@@ -10,7 +10,7 @@ describe("view state in the URL hash", () => {
       isZoomed: true,
     };
     expect(encodeViewState(state)).toBe("type=half&mode=official&sel=12750-18050&zoom=1");
-    expect(decodeViewState(`#${encodeViewState(state)}`)).toEqual({ ...state, courseId: undefined });
+    expect(decodeViewState(`#${encodeViewState(state)}`)).toEqual({ ...state, courseId: undefined, comparisonCourseId: undefined });
   });
 
   it("ignores malformed or unknown values", () => {
@@ -20,6 +20,7 @@ describe("view state in the URL hash", () => {
       selection: undefined,
       isZoomed: false,
       courseId: undefined,
+      comparisonCourseId: undefined,
     });
   });
 
@@ -29,7 +30,14 @@ describe("view state in the URL hash", () => {
     expect(decodeViewState(`#${encodeViewState(state)}`)).toMatchObject(state);
   });
 
+  it("round-trips the compared race's own library course", () => {
+    const state = { distanceMode: "course" as const, courseId: "victoria-half", comparisonCourseId: "chicago-marathon" };
+    expect(encodeViewState(state)).toBe("mode=course&course=victoria-half&compareCourse=chicago-marathon");
+    expect(decodeViewState(`#${encodeViewState(state)}`)).toMatchObject(state);
+  });
+
   it("ignores a course id that isn't one", () => {
     expect(decodeViewState("#course=../secrets").courseId).toBeUndefined();
+    expect(decodeViewState("#compareCourse=../secrets").comparisonCourseId).toBeUndefined();
   });
 });
