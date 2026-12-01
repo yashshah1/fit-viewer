@@ -2,7 +2,7 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { croppedTrack } from "@/lib/cropRace";
 import { haversineM } from "@/lib/geo";
 import type { TrackPoint } from "@/lib/track";
-import { courseMismatch, projectOntoCourse, SAME_START_M } from "./projectOntoCourse";
+import { isSameCourseBothWays, projectOntoCourse, SAME_START_M } from "./projectOntoCourse";
 
 /** One of the two races being compared. */
 export type CropSide = "reference" | "comparison";
@@ -45,9 +45,7 @@ export function cropToSharedStretch(reference: TrackPoint[], comparison: TrackPo
     if (!plan.reference && !plan.comparison) continue;
     const croppedReference = plan.reference ? croppedTrack(reference, plan.reference) : reference;
     const croppedComparison = plan.comparison ? croppedTrack(comparison, plan.comparison) : comparison;
-    if (courseMismatch(croppedReference, croppedComparison) == null && courseMismatch(croppedComparison, croppedReference) == null) {
-      return plan;
-    }
+    if (isSameCourseBothWays(croppedReference, croppedComparison)) return plan;
   }
   return null;
 }

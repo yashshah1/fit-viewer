@@ -49,6 +49,11 @@ export function isSameCourse(a: TrackPoint[], b: TrackPoint[]): boolean {
   return courseMismatch(a, b) == null;
 }
 
+/** Like `isSameCourse`, but a run covering only part of the other's route (a DNF, or a 10k on a half's course) fails too. */
+export function isSameCourseBothWays(a: TrackPoint[], b: TrackPoint[]): boolean {
+  return isSameCourse(a, b) && isSameCourse(b, a);
+}
+
 export type CourseMismatch =
   | { reason: "no-gps" }
   | { reason: "different-start"; startGapM: number }

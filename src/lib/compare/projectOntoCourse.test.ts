@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSameCourse, projectOntoCourse } from "./projectOntoCourse";
+import { isSameCourse, isSameCourseBothWays, projectOntoCourse } from "./projectOntoCourse";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 const STRAIGHT = [
@@ -104,5 +104,17 @@ describe("isSameCourse", () => {
       { x: 0, y: 2000 },
     ]);
     expect(isSameCourse(trackAlong(STRAIGHT), north)).toBe(false);
+  });
+});
+
+describe("isSameCourseBothWays", () => {
+  it("rejects a run that covers only part of the course, whichever race is the reference", () => {
+    const firstHalf = trackAlong([
+      { x: 0, y: 0 },
+      { x: 1000, y: 0 },
+    ]);
+    expect(isSameCourse(trackAlong(STRAIGHT), firstHalf)).toBe(true);
+    expect(isSameCourseBothWays(trackAlong(STRAIGHT), firstHalf)).toBe(false);
+    expect(isSameCourseBothWays(firstHalf, trackAlong(STRAIGHT))).toBe(false);
   });
 });

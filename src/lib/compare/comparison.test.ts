@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { aheadAt, buildComparison, comparisonDistanceAt, comparisonPathBetween, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
+import { aheadAt, buildComparison, comparisonDistanceAt, comparisonPathBetween, comparisonTimeForSpan } from "./comparison";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
@@ -92,42 +92,6 @@ describe("comparisonPathBetween", () => {
   });
 });
 
-describe("differentCourseMessage", () => {
-  const course = trackAlong([
-    { x: 0, y: 0 },
-    { x: 3000, y: 0 },
-  ]);
-
-  it("accepts the same course", () => {
-    const beside = trackAlong([
-      { x: 0, y: 6 },
-      { x: 3000, y: 6 },
-    ]);
-    expect(differentCourseMessage(course, beside, "Last year")).toBeNull();
-  });
-
-  it("refuses a race that starts somewhere else", () => {
-    const elsewhere = trackAlong([
-      { x: 0, y: 5000 },
-      { x: 3000, y: 5000 },
-    ]);
-    expect(differentCourseMessage(course, elsewhere, "Other race")).toBe("Other race isn't the same race: it starts 5.0 km from this race's start.");
-  });
-
-  it("refuses a run that covers only part of the course, whichever race is the reference", () => {
-    const firstThird = trackAlong([
-      { x: 0, y: 0 },
-      { x: 1000, y: 0 },
-    ]);
-    expect(differentCourseMessage(course, firstThird, "Short run")).toMatch(/^Short run isn't the same race: only \d+% of the route overlaps\.$/);
-    expect(differentCourseMessage(firstThird, course, "Full course")).toMatch(/only \d+% of the route overlaps/);
-  });
-
-  it("can't vouch for a race without GPS", () => {
-    expect(differentCourseMessage(course, trackFromPace(3000, () => 300), "Treadmill")).toMatch(/^Can't compare with Treadmill: one of the two has no GPS track/);
-  });
-});
-
 const PB = "fixtures/Victoria Half 1:28:56 PB.fit";
 const RVM_2026 = "fixtures/RVM Half 2026.fit";
 
@@ -141,7 +105,6 @@ it.skipIf(!existsSync(PB) || !existsSync(RVM_2026))("matches two halves on the s
 
   const comparison = buildComparison(reference, measured(RVM_2026), { name: "RVM 2026", label: "2026", referenceLabel: "2023" });
 
-  expect(differentCourseMessage(reference, measured(RVM_2026), "RVM 2026")).toBeNull();
   expect(comparison.alignment).toBe("course");
   // 2026 finished 10 s behind the PB on course time.
   expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(10, 0);

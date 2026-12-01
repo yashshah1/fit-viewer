@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { croppedTrack } from "@/lib/cropRace";
-import { differentCourseMessage } from "./comparison";
+import { isSameCourseBothWays } from "./projectOntoCourse";
 import { cropToSharedStretch, sharedStretches } from "./crop";
 import { trackAlong, type RoutePoint } from "./testRoutes";
 
@@ -67,8 +67,8 @@ describe("cropToSharedStretch", () => {
     // ROUTE joins the shared road 4 km in, OTHER_TRAIL_IN after its own 3 km.
     near(plan.reference?.startDistanceM, 4000);
     near(plan.comparison?.startDistanceM, 3000);
-    expect(differentCourseMessage(reference, comparison, "Other")).not.toBeNull();
-    expect(differentCourseMessage(croppedTrack(reference, plan.reference!), croppedTrack(comparison, plan.comparison!), "Other")).toBeNull();
+    expect(isSameCourseBothWays(reference, comparison)).toBe(false);
+    expect(isSameCourseBothWays(croppedTrack(reference, plan.reference!), croppedTrack(comparison, plan.comparison!))).toBe(true);
   });
 
   it("leaves a stretch that passes the course check", () => {
@@ -76,8 +76,8 @@ describe("cropToSharedStretch", () => {
     const part = trackAlong(MIDDLE);
     const plan = cropToSharedStretch(whole, part)!;
 
-    expect(differentCourseMessage(whole, part, "Part")).not.toBeNull();
-    expect(differentCourseMessage(croppedTrack(whole, plan.reference!), part, "Part")).toBeNull();
+    expect(isSameCourseBothWays(whole, part)).toBe(false);
+    expect(isSameCourseBothWays(croppedTrack(whole, plan.reference!), part)).toBe(true);
   });
 
   it("keeps a stretch whole across a side trip one race made", () => {

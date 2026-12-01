@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildComparison, comparisonTimeForSpan, differentCourseMessage } from "./comparison";
+import { buildComparison, comparisonTimeForSpan } from "./comparison";
+import { isSameCourseBothWays } from "./projectOntoCourse";
 import { reversedTrack } from "@/lib/reverseTrack";
 import { isReversedCourse } from "./reverse";
 import { trackAlong, type RoutePoint } from "./testRoutes";
@@ -18,7 +19,7 @@ describe("isReversedCourse", () => {
     const reference = trackAlong(OUT);
     const other = trackAlong(BACK);
 
-    expect(differentCourseMessage(reference, other, "Other")).not.toBeNull();
+    expect(isSameCourseBothWays(reference, other)).toBe(false);
     expect(isReversedCourse(reference, other)).toBe(true);
   });
 

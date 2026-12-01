@@ -3,7 +3,7 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import type { TrackPoint } from "@/lib/track";
 import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
-import { courseMismatch, isSameCourse } from "./projectOntoCourse";
+import { isSameCourse } from "./projectOntoCourse";
 
 const DELTA_STEP_M = 50;
 /** Races on different courses within this share of each other's length are taken to be the same distance. */
@@ -77,22 +77,6 @@ export function buildComparison(
     samples: aligned.length >= 2 ? chartSamples(aligned) : [],
     referenceStart: { distanceM, elapsedSec },
   };
-}
-
-/**
- * Why two races can't be compared, or null when they ran the same course. Checked both ways, so a
- * run that covers only part of the other's route (a DNF, or a 10k on a half's course) is refused too.
- */
-export function differentCourseMessage(reference: TrackPoint[], other: TrackPoint[], otherName: string): string | null {
-  const mismatch = courseMismatch(reference, other) ?? courseMismatch(other, reference);
-  if (!mismatch) return null;
-  if (mismatch.reason === "no-gps") {
-    return `Can't compare with ${otherName}: one of the two has no GPS track, so there's no way to check it's the same course.`;
-  }
-  if (mismatch.reason === "different-start") {
-    return `${otherName} isn't the same race: it starts ${(mismatch.startGapM / 1000).toFixed(1)} km from this race's start.`;
-  }
-  return `${otherName} isn't the same race: only ${Math.round(mismatch.onRouteShare * 100)}% of the route overlaps.`;
 }
 
 /**

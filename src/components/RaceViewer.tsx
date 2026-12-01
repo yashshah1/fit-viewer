@@ -18,11 +18,12 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { alignmentNote, buildComparison, differentCourseMessage, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
+import { alignmentNote, buildComparison, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { cropToSharedStretch, type CropPlan } from "@/lib/compare/crop";
+import { isSameCourseBothWays } from "@/lib/compare/projectOntoCourse";
 import { isReversedCourse } from "@/lib/compare/reverse";
 import { cropRace } from "@/lib/cropRace";
 import { reversedTrack } from "@/lib/reverseTrack";
@@ -141,10 +142,13 @@ function buildRaceComparison(
   return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
 }
 
-/** A refused comparison that would fit run the other way round, or cropped to the stretch both races ran. */
-type ComparisonSuggestion = { race: LoadedRace; mismatch: string } & ({ kind: "reverse" } | { kind: "crop"; crop: CropPlan });
+/** A race on another course that would fit this one run the other way round, or cropped to the stretch both races ran. */
+type ComparisonSuggestion = { race: LoadedRace } & ({ kind: "reverse" } | { kind: "crop"; crop: CropPlan });
 
-/** Asks whether a refused comparison should be lined up reversed or cropped, rather than doing either unasked. */
+/**
+ * Asks whether a race on another course should be lined up reversed or cropped, rather than doing either
+ * unasked. Declining compares the two as different courses.
+ */
 function ComparisonSuggestionPrompt({
   suggestion,
   referenceName,
@@ -213,7 +217,7 @@ function ComparisonSuggestionPrompt({
           onClick={onDecline}
           className="rounded-md border border-amber-400 px-3 py-1 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/50"
         >
-          No
+          No, compare as different courses
         </button>
       </div>
     </div>
@@ -531,28 +535,25 @@ export function RaceViewer() {
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
   /**
-   * Comparing different courses gives a meaningless gap, so a mismatched race is refused. One that matches
-   * this course run the other way round, or one that covers only part of the other, is held back with a
-   * question instead.
+   * A race on another course is compared on a map of its own. One that matches this course run the other
+   * way round, or one that covers only part of the other, is held back with a question first.
    */
   function showComparison(race: LoadedRace) {
-    setComparisonSuggestion(null);
-    const mismatch = loadedRace && differentCourseMessage(loadedRace.track, race.track, race.name);
-    if (!mismatch) {
+    if (!loadedRace || isSameCourseBothWays(loadedRace.track, race.track)) {
       startComparison(race, false);
       return;
     }
     // Only worth cropping for if it isn't simply this course run the other way.
-    const isReversed = isReversedCourse(loadedRace!.track, race.track);
-    const crop = isReversed ? null : cropToSharedStretch(loadedRace!.track, race.track);
+    const isReversed = isReversedCourse(loadedRace.track, race.track);
+    const crop = isReversed ? null : cropToSharedStretch(loadedRace.track, race.track);
     if (isReversed) {
-      setComparisonSuggestion({ kind: "reverse", race, mismatch });
+      setComparisonSuggestion({ kind: "reverse", race });
       setComparisonError(null);
     } else if (crop) {
-      setComparisonSuggestion({ kind: "crop", race, mismatch, crop });
+      setComparisonSuggestion({ kind: "crop", race, crop });
       setComparisonError(null);
     } else {
-      setComparisonError(mismatch);
+      startComparison(race, false);
     }
   }
 
@@ -848,10 +849,7 @@ export function RaceViewer() {
           referenceName={loadedRace.name}
           units={units}
           onAccept={() => acceptSuggestion(comparisonSuggestion)}
-          onDecline={() => {
-            setComparisonError(comparisonSuggestion.mismatch);
-            setComparisonSuggestion(null);
-          }}
+          onDecline={() => startComparison(comparisonSuggestion.race, false)}
         />
       )}
       {comparisonError && (
