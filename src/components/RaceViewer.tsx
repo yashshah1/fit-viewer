@@ -567,18 +567,20 @@ export function RaceViewer() {
           ]
         : [];
     const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
+    const splitTab: SegmentTab = trackSplitRows
+      ? {
+          id: "splits",
+          label: "Splits",
+          segments: trackSplitRows,
+          isSequential: true,
+          toolbar: <SegmentedControl options={TRACK_SPLIT_NAMES} value={trackSplitName} onChange={setTrackSplitName} />,
+        }
+      : { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits, isSequential: true };
     const allTabs = [
       ...beerMileTabs,
       ...highlights,
-      trackSplitRows
-        ? {
-            id: "splits",
-            label: "Splits",
-            segments: trackSplitRows,
-            isSequential: true,
-            toolbar: <SegmentedControl options={TRACK_SPLIT_NAMES} value={trackSplitName} onChange={setTrackSplitName} />,
-          }
-        : { id: "splits", label: units === "km" ? "Km splits" : "Mile splits", segments: analysis.splits, isSequential: true },
+      // A beer mile's km or mile marks fall wherever the beers do, so its laps are the only splits that mean anything.
+      ...(analysis.beerMile ? [] : [splitTab]),
       ...laps,
       ...climbTabs,
       ...stopTabs,
