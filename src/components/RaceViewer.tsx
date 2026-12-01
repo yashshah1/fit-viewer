@@ -44,6 +44,7 @@ import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } f
 import { ShortcutHelp } from "./ShortcutHelp";
 import { Cockpit } from "./Cockpit";
 import { CourseNotice } from "./CourseNotice";
+import { CourseName, CourseStatus } from "./CourseStatus";
 import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
 import { StartScreen } from "./StartScreen";
@@ -672,6 +673,10 @@ export function RaceViewer() {
     restoreComparison(activityId);
   }, [loadedRace]);
 
+  async function snapToLibraryCourse() {
+    if (raceCourse.libraryMatch && (await raceCourse.loadLibraryCourse(raceCourse.libraryMatch))) changeDistanceMode("course");
+  }
+
   async function handleCourseFile(file: File) {
     if (await raceCourse.loadCourseFile(file, raceNameFromFile(file.name))) changeDistanceMode("course");
   }
@@ -792,6 +797,39 @@ export function RaceViewer() {
    * course, or played backwards along it.
    */
   const hasOwnCourseChoice = isComparingRace && !ghostPlan && !isComparisonReversed && !(isCourseMode && comparison.isSameCourse);
+  const referenceCourseStatus = (
+    <CourseStatus
+      units={units}
+      courseName={isCourseMode && course ? course.name : null}
+      libraryCourseName={raceCourse.libraryMatch?.name ?? null}
+      distanceError={watchDistanceError(raceType, loadedRace.track[loadedRace.track.length - 1].distanceM)}
+      shortOfFinishM={raceCourse.snap?.shortOfFinishM ?? 0}
+      problem={raceCourse.problem}
+      onCourseFile={handleCourseFile}
+      onUseLibraryCourse={snapToLibraryCourse}
+      onUseWatchDistance={() => changeDistanceMode("watch")}
+      onFinishWhereRunStopped={finishCourseWhereRunStopped}
+      onClearProblem={raceCourse.dismiss}
+    />
+  );
+  // Measured along this race's course, the compared race has no choice of its own to offer.
+  const comparisonCourseStatus = hasOwnCourseChoice ? (
+    <CourseStatus
+      units={units}
+      courseName={comparisonCourse.snap && comparisonCourse.course ? comparisonCourse.course.name : null}
+      libraryCourseName={comparisonCourse.libraryMatch?.name ?? null}
+      distanceError={comparisonRaceType && watchDistanceError(comparisonRaceType, comparisonRace.track[comparisonRace.track.length - 1].distanceM)}
+      shortOfFinishM={comparisonCourse.snap?.shortOfFinishM ?? 0}
+      problem={comparisonCourse.problem}
+      onCourseFile={(file) => comparisonCourse.loadCourseFile(file, raceNameFromFile(file.name))}
+      onUseLibraryCourse={() => comparisonCourse.libraryMatch && comparisonCourse.loadLibraryCourse(comparisonCourse.libraryMatch)}
+      onUseWatchDistance={comparisonCourse.reset}
+      onFinishWhereRunStopped={comparisonCourse.finishWhereRunStopped}
+      onClearProblem={comparisonCourse.dismiss}
+    />
+  ) : isCourseMode && course && comparison?.isSameCourse ? (
+    <CourseName name={course.name} />
+  ) : null;
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -832,26 +870,28 @@ export function RaceViewer() {
         />
         {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
       </div>
-      <CourseNotice
-        units={units}
-        distanceError={watchDistanceError(raceType, watchDistanceM)}
-        courseName={courseTrack && course ? course.name : null}
-        libraryCourseName={raceCourse.libraryMatch?.name ?? null}
-        isCourseMode={isCourseMode}
-        shortOfFinishM={raceCourse.snap?.shortOfFinishM ?? 0}
-        onFinishWhereRunStopped={finishCourseWhereRunStopped}
-        problem={raceCourse.problem}
-        isDismissed={raceCourse.isDismissed}
-        onCourseFile={handleCourseFile}
-        onUseLibraryCourse={async () => {
-          if (raceCourse.libraryMatch && (await raceCourse.loadLibraryCourse(raceCourse.libraryMatch))) changeDistanceMode("course");
-        }}
-        onUseWatchDistance={() => changeDistanceMode("watch")}
-        onDismiss={raceCourse.dismiss}
-      />
+      {/* While two races are compared, each race's course sits in its row of the comparison instead. */}
+      {!isComparingRace && (
+        <CourseNotice
+          units={units}
+          distanceError={watchDistanceError(raceType, watchDistanceM)}
+          courseName={courseTrack && course ? course.name : null}
+          libraryCourseName={raceCourse.libraryMatch?.name ?? null}
+          isCourseMode={isCourseMode}
+          shortOfFinishM={raceCourse.snap?.shortOfFinishM ?? 0}
+          onFinishWhereRunStopped={finishCourseWhereRunStopped}
+          problem={raceCourse.problem}
+          isDismissed={raceCourse.isDismissed}
+          onCourseFile={handleCourseFile}
+          onUseLibraryCourse={snapToLibraryCourse}
+          onUseWatchDistance={() => changeDistanceMode("watch")}
+          onDismiss={raceCourse.dismiss}
+        />
+      )}
       <ComparisonPicker
         totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
         weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
+        courses={isComparingRace ? { reference: referenceCourseStatus, other: comparisonCourseStatus } : null}
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
         isReversed={isComparingRace && isComparisonReversed}
@@ -865,28 +905,6 @@ export function RaceViewer() {
         }}
         onRemove={stopComparing}
       />
-      {comparisonRace && comparisonRaceType && comparison && hasOwnCourseChoice && (
-        <CourseNotice
-          units={units}
-          race={{ label: comparison.label, colorVar: "--chart-series-2" }}
-          distanceError={watchDistanceError(comparisonRaceType, comparisonRace.track[comparisonRace.track.length - 1].distanceM)}
-          courseName={comparisonCourse.snap && comparisonCourse.course ? comparisonCourse.course.name : null}
-          libraryCourseName={comparisonCourse.libraryMatch?.name ?? null}
-          isCourseMode={comparisonCourse.snap != null}
-          shortOfFinishM={comparisonCourse.snap?.shortOfFinishM ?? 0}
-          onFinishWhereRunStopped={comparisonCourse.finishWhereRunStopped}
-          problem={comparisonCourse.problem}
-          isDismissed={comparisonCourse.isDismissed}
-          onCourseFile={(file) => comparisonCourse.loadCourseFile(file, raceNameFromFile(file.name))}
-          onUseLibraryCourse={() => comparisonCourse.libraryMatch && comparisonCourse.loadLibraryCourse(comparisonCourse.libraryMatch)}
-          onUseWatchDistance={() => {
-            // Without a mode switch of its own, going back to watch distance drops the course.
-            comparisonCourse.reset();
-            comparisonCourse.dismiss();
-          }}
-          onDismiss={comparisonCourse.dismiss}
-        />
-      )}
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
       {comparisonSuggestion && (

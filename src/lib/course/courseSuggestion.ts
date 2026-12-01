@@ -9,6 +9,9 @@ const NOTICEABLE_ERROR_SHARE = 0.01;
  */
 const MAX_GPS_ERROR_SHARE = 0.1;
 
+/** A run ending closer than this to the course's finish is within GPS and mat-placement error, not worth mentioning. */
+export const NOTICEABLE_SHORTFALL_M = 100;
+
 export type DistanceError = { watchDistanceM: number; officialDistanceM: number };
 
 /** The watch's distance against the official one, when it's far enough off that a course would change the splits. */

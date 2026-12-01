@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { formatDuration } from "@/lib/format";
 import { FileInputLabel } from "./FileInputLabel";
+import { RaceMarker } from "./RaceMarker";
 
 /** Each race's finish time under its short label, usually its year. */
 export type ComparisonTotals = { referenceLabel: string; referenceSec: number; label: string; otherSec: number };
@@ -20,6 +21,8 @@ type Props = {
   cropped: { reference: boolean; comparison: boolean };
   /** Each race's weather beside its time; null for a ghost, which has no weather of its own. */
   weather: { reference: ReactNode; other: ReactNode } | null;
+  /** Each race's course and what can be done about it; null for a ghost, which runs this race's course. */
+  courses: { reference: ReactNode; other: ReactNode } | null;
 };
 
 const STRAVA_LABEL = "Compare with a Strava activity";
@@ -29,7 +32,7 @@ const GHOST_LABEL = "Race a ghost";
 const ACTION_BUTTON =
   "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather }: Props) {
+export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather, courses }: Props) {
   if (!totals) {
     const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
@@ -50,37 +53,67 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
   }
   const fasterLabel = totals.referenceSec <= totals.otherSec ? totals.referenceLabel : totals.label;
   const marginSec = Math.abs(totals.otherSec - totals.referenceSec);
+  const races = [
+    {
+      race: { label: totals.referenceLabel, colorVar: "--chart-series" },
+      seconds: totals.referenceSec,
+      badges: cropped.reference && <CroppedBadge />,
+      course: courses?.reference,
+      weather: weather?.reference,
+    },
+    {
+      race: { label: totals.label, colorVar: "--chart-series-2" },
+      seconds: totals.otherSec,
+      badges: (
+        <>
+          {cropped.comparison && <CroppedBadge />}
+          {isReversed && <ReversedBadge />}
+        </>
+      ),
+      course: courses?.other,
+      weather: weather?.other,
+    },
+  ];
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-      <div className="flex items-baseline gap-3">
-        <RaceTotal colorVar="--chart-series" label={totals.referenceLabel} seconds={totals.referenceSec} />
-        {cropped.reference && <CroppedBadge />}
-        {weather?.reference}
+    <div className="flex flex-col gap-2 text-sm">
+      {/* Wide enough, each race is a row of the same columns so times, courses and weather line up; narrower, each row wraps. */}
+      <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[auto_auto_auto_1fr] lg:items-baseline lg:gap-x-8 lg:gap-y-1.5">
+        {races.map(({ race, seconds, badges, course, weather: raceWeather }) => (
+          <div key={race.colorVar} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 lg:contents">
+            <span className="flex items-baseline gap-2">
+              <RaceMarker race={race} />
+              {badges}
+            </span>
+            <span className="font-semibold tabular-nums">{formatDuration(seconds)}</span>
+            <span className="min-w-0">{course}</span>
+            <span className="text-zinc-600 dark:text-zinc-400">{raceWeather}</span>
+          </div>
+        ))}
       </div>
-      <div className="flex items-baseline gap-3">
-        <RaceTotal colorVar="--chart-series-2" label={totals.label} seconds={totals.otherSec} />
-        {cropped.comparison && <CroppedBadge />}
-        {isReversed && (
-          <span className="self-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
-            ⇄ Reversed
-          </span>
-        )}
-        {weather?.other}
+      <div className="flex items-baseline gap-3 text-zinc-600 dark:text-zinc-400">
+        <span>
+          {marginSec < 1 ? (
+            "Same finish time"
+          ) : (
+            <>
+              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{fasterLabel}</span> was{" "}
+              <span className="tabular-nums">{formatDuration(marginSec)}</span> faster overall
+            </>
+          )}
+        </span>
+        <button type="button" onClick={onRemove} aria-label="Stop comparing" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+          ✕
+        </button>
       </div>
-      <span className="text-zinc-600 dark:text-zinc-400">
-        {marginSec < 1 ? (
-          "Same finish time"
-        ) : (
-          <>
-            <span className="font-semibold text-zinc-900 dark:text-zinc-100">{fasterLabel}</span> was{" "}
-            <span className="tabular-nums">{formatDuration(marginSec)}</span> faster overall
-          </>
-        )}
-      </span>
-      <button type="button" onClick={onRemove} aria-label="Stop comparing" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
-        ✕
-      </button>
     </div>
+  );
+}
+
+function ReversedBadge() {
+  return (
+    <span className="self-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100">
+      ⇄ Reversed
+    </span>
   );
 }
 
@@ -91,16 +124,6 @@ function CroppedBadge() {
       className="self-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-900/60 dark:text-amber-100"
     >
       ✂ Cropped
-    </span>
-  );
-}
-
-function RaceTotal({ colorVar, label, seconds }: { colorVar: string; label: string; seconds: number }) {
-  return (
-    <span className="flex items-baseline gap-2">
-      <span className="inline-block h-0.5 w-4 self-center" style={{ background: `var(${colorVar})` }} />
-      <span className="font-medium">{label}</span>
-      <span className="tabular-nums font-semibold">{formatDuration(seconds)}</span>
     </span>
   );
 }
