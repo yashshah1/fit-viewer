@@ -75,7 +75,7 @@ const panelsFor = (paceUnit: PaceUnit): Panel[] => [
   {
     key: "pace",
     title: `Pace /${paceUnit}`,
-    value: (s) => paceInUnits(s.paceSecPerKm, paceUnit),
+    value: (s) => (s.paceSecPerKm == null ? undefined : paceInUnits(s.paceSecPerKm, paceUnit)),
     barValue: (segment) => (isBeer(segment) ? undefined : paceInUnits(segment.paceSecPerKm, paceUnit)),
     format: (v) => formatPace(v, paceUnit),
     inverted: true,

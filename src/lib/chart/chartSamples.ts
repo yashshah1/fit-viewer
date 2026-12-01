@@ -1,17 +1,22 @@
-import { timeAtDistance } from "@/lib/analysis/interpolate";
+import { distanceAtTime, timeAtDistance } from "@/lib/analysis/interpolate";
+import type { Segment } from "@/lib/analysis/segment";
 import { mean } from "@/lib/mean";
 import type { TrackPoint } from "@/lib/track";
 
 export type ChartSample = {
   distanceM: number;
   elapsedSec: number;
-  paceSecPerKm: number;
+  /** Missing while standing still to drink a beer, when pace means nothing. */
+  paceSecPerKm?: number;
   altitudeM?: number;
   heartRateBpm?: number;
   powerW?: number;
 };
 
 export const CHART_STEP_M = 50;
+export const BEER_MILE_STEP_SEC = 2;
+/** About 200 m at beer mile pace, the same stretch road pace is measured over. */
+const BEER_MILE_PACE_WINDOW_SEC = 50;
 
 type SensorKey = "altitudeM" | "heartRateBpm" | "powerW";
 const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW"];
@@ -49,12 +54,51 @@ export function chartSamples(track: TrackPoint[], stepM = CHART_STEP_M, paceWind
   return samples;
 }
 
+/**
+ * Resamples a beer mile onto an even time grid, since a beer takes time but covers no distance and
+ * a distance grid would skip it, losing the heart rate while drinking. Pace is measured within each
+ * lap only, so the beers either side don't slow it.
+ */
+export function beerMileChartSamples(track: TrackPoint[], legs: Segment[], stepSec = BEER_MILE_STEP_SEC): ChartSample[] {
+  const startSec = track[0].elapsedSec;
+  const finishSec = track[track.length - 1].elapsedSec;
+  const samples: ChartSample[] = [];
+  let pointIndex = 0;
+
+  for (let elapsedSec = startSec; elapsedSec <= finishSec; elapsedSec += stepSec) {
+    const leg = legs.find((candidate) => elapsedSec >= candidate.startSec && elapsedSec <= candidate.endSec);
+    const bucketEndSec = elapsedSec + stepSec / 2;
+    const bucket: TrackPoint[] = [];
+    while (pointIndex < track.length && track[pointIndex].elapsedSec < bucketEndSec) {
+      if (track[pointIndex].elapsedSec >= elapsedSec - stepSec / 2) bucket.push(track[pointIndex]);
+      pointIndex++;
+    }
+    // Watches that record only while moving leave gaps; borrow the next point's readings.
+    const readings = bucket.length > 0 ? bucket : track.slice(pointIndex, pointIndex + 1);
+
+    const sample: ChartSample = {
+      distanceM: distanceAtTime(track, elapsedSec),
+      elapsedSec,
+      paceSecPerKm: leg && leg.beerMileLeg !== "beer" ? lapPaceAt(track, leg, elapsedSec) : undefined,
+    };
+    for (const key of SENSOR_KEYS) sample[key] = mean(readings.map((point) => point[key]));
+    samples.push(sample);
+  }
+  return samples;
+}
+
+function lapPaceAt(track: TrackPoint[], lap: Segment, elapsedSec: number): number | undefined {
+  const fromSec = Math.max(lap.startSec, elapsedSec - BEER_MILE_PACE_WINDOW_SEC / 2);
+  const toSec = Math.min(lap.endSec, elapsedSec + BEER_MILE_PACE_WINDOW_SEC / 2);
+  const distanceM = distanceAtTime(track, toSec) - distanceAtTime(track, fromSec);
+  return distanceM > 0 ? (toSec - fromSec) / (distanceM / 1000) : undefined;
+}
+
 const SMOOTHED_KEYS = ["paceSecPerKm", ...SENSOR_KEYS] as const;
 
 /**
  * Replaces each value with the mean of the `radius` samples on either side of it.
- * Samples are evenly spaced in distance, so averaging pace this way still gives
- * true time-over-distance pace for the window.
+ * On an even distance grid, averaging pace this way still gives true time-over-distance pace for the window.
  */
 export function smoothSamples(samples: ChartSample[], radius: number): ChartSample[] {
   return samples.map((sample, index) => {
@@ -68,7 +112,7 @@ export function smoothSamples(samples: ChartSample[], radius: number): ChartSamp
   });
 }
 
-/** Values part-way from `from` to `to`; both must sit on the same distance grid. */
+/** Values part-way from `from` to `to`; both must sit on the same grid. */
 export function blendSamples(from: ChartSample[], to: ChartSample[], fraction: number): ChartSample[] {
   return to.map((target, index) => {
     const start = from[index];
