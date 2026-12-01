@@ -117,9 +117,13 @@ function comparisonTotals(comparison: Comparison, referenceSec: number): Compari
   return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec };
 }
 
+/** The compared race snapped onto a course of its own, picked for it rather than for this race. */
+type OwnCourseSnap = { courseName: string; track: TrackPoint[] };
+
 /**
- * On a course both races are snapped onto the same line, so their distances already agree and lining up by
- * distance is exact. A race that doesn't fit the course falls back to matching GPS positions against this race.
+ * On this race's course both races are snapped onto the same line, so their distances already agree and lining
+ * up by distance is exact. A race on another course can be snapped onto its own; failing that, it's lined up by
+ * GPS position or watch distance against this race.
  */
 function buildRaceComparison(
   reference: TrackPoint[],
@@ -127,20 +131,29 @@ function buildRaceComparison(
   names: ComparisonNames,
   course: CourseRoute | null,
   isReversed: boolean,
+  ownCourseSnap: OwnCourseSnap | null,
 ): Comparison {
   if (isReversed) {
     // Played backwards, it runs this race's direction, so everything below lines it up as usual.
     const reversedNames = { ...names, name: `${names.name} (reversed)` };
-    const comparison = buildRaceComparison(reference, { ...race, track: reversedTrack(race.track) }, reversedNames, course, false);
+    const comparison = buildRaceComparison(reference, { ...race, track: reversedTrack(race.track) }, reversedNames, course, false, null);
     return { ...comparison, note: `Reversed to run this race's direction. ${comparison.note ?? alignmentNote(comparison.alignment)}` };
   }
   const snapped = course && snapToCourse(race.track, course);
-  if (!course || !snapped || !("track" in snapped)) {
-    const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
-    return course ? { ...comparison, note: `${names.name} doesn't fit ${course.name}. ${alignmentNote(comparison.alignment)}` } : comparison;
+  if (course && snapped && "track" in snapped) {
+    const courseTrack = analyzeRace(snapped.track, detectRaceType(snapped.track), "course").measuredTrack;
+    return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
   }
-  const courseTrack = analyzeRace(snapped.track, detectRaceType(snapped.track), "course").measuredTrack;
-  return { ...buildComparison(reference, courseTrack, names, "distance"), note: `Both measured along ${course.name}` };
+  if (ownCourseSnap) {
+    const ownTrack = analyzeRace(ownCourseSnap.track, detectRaceType(ownCourseSnap.track), "course").measuredTrack;
+    const comparison = buildComparison(reference, ownTrack, names);
+    const note = course
+      ? `Each measured along its own course: ${course.name} and ${ownCourseSnap.courseName}`
+      : `${names.name} measured along ${ownCourseSnap.courseName}. ${alignmentNote(comparison.alignment)}`;
+    return { ...comparison, note };
+  }
+  const comparison = buildComparison(reference, analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack, names);
+  return course ? { ...comparison, note: `${names.name} doesn't fit ${course.name}. ${alignmentNote(comparison.alignment)}` } : comparison;
 }
 
 /** A race on another course that would fit this one run the other way round, or cropped to the stretch both races ran. */
@@ -301,6 +314,9 @@ export function RaceViewer() {
   const [libraryCourses, setLibraryCourses] = useState<LibraryCourseListing[]>([]);
   const raceCourse = useRaceCourse(loadedRace?.track ?? null, loadedRace ? raceType : null, libraryCourses);
   const { loadedCourse, course } = raceCourse;
+  const comparisonRaceType = useMemo(() => comparisonRace && detectRaceType(comparisonRace.track), [comparisonRace]);
+  /** The compared race's own course, which may differ from this race's: a friend's race in another city. */
+  const comparisonCourse = useRaceCourse(comparisonRace?.track ?? null, comparisonRaceType, libraryCourses);
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
@@ -431,6 +447,9 @@ export function RaceViewer() {
           { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
           isCourseMode ? course : null,
           isComparisonReversed,
+          comparisonCourse.snap && comparisonCourse.course
+            ? { courseName: comparisonCourse.course.name, track: comparisonCourse.snap.track }
+            : null,
         );
     const noted =
       cropPlan && !ghostPlan
@@ -440,7 +459,19 @@ export function RaceViewer() {
           }
         : built;
     return isChartSmoothed ? { ...noted, samples: smoothSamples(noted.samples, SMOOTHING_RADIUS) } : noted;
-  }, [analysis, loadedRace, comparisonRace, isComparisonReversed, cropPlan, ghostPlan, isChartSmoothed, isCourseMode, course]);
+  }, [
+    analysis,
+    loadedRace,
+    comparisonRace,
+    isComparisonReversed,
+    cropPlan,
+    ghostPlan,
+    isChartSmoothed,
+    isCourseMode,
+    course,
+    comparisonCourse.snap,
+    comparisonCourse.course,
+  ]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -547,6 +578,7 @@ export function RaceViewer() {
 
   function startComparison(race: LoadedRace, isReversed: boolean) {
     setComparisonRace(race);
+    comparisonCourse.reset();
     setIsComparisonReversed(isReversed);
     setCropPlan(null);
     setComparisonSuggestion(null);
@@ -581,6 +613,7 @@ export function RaceViewer() {
       return;
     }
     setComparisonRace(null);
+    comparisonCourse.reset();
     setGhostPlan(null);
     setCropPlan(null);
   }
@@ -720,6 +753,11 @@ export function RaceViewer() {
 
   const watchDistanceM = loadedRace.track[loadedRace.track.length - 1].distanceM;
   const isComparingRace = comparisonRace != null && comparison != null;
+  /**
+   * The compared race can be snapped onto a course of its own unless it's already measured along this race's
+   * course, or played backwards along it.
+   */
+  const hasOwnCourseChoice = isComparingRace && !ghostPlan && !isComparisonReversed && !(isCourseMode && comparison.isSameCourse);
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -793,6 +831,28 @@ export function RaceViewer() {
         }}
         onRemove={stopComparing}
       />
+      {comparisonRace && comparisonRaceType && comparison && hasOwnCourseChoice && (
+        <CourseNotice
+          units={units}
+          race={{ label: comparison.label, colorVar: "--chart-series-2" }}
+          distanceError={watchDistanceError(comparisonRaceType, comparisonRace.track[comparisonRace.track.length - 1].distanceM)}
+          courseName={comparisonCourse.snap && comparisonCourse.course ? comparisonCourse.course.name : null}
+          libraryCourseName={comparisonCourse.libraryMatch?.name ?? null}
+          isCourseMode={comparisonCourse.snap != null}
+          shortOfFinishM={comparisonCourse.snap?.shortOfFinishM ?? 0}
+          onFinishWhereRunStopped={comparisonCourse.finishWhereRunStopped}
+          problem={comparisonCourse.problem}
+          isDismissed={comparisonCourse.isDismissed}
+          onCourseFile={(file) => comparisonCourse.loadCourseFile(file, raceNameFromFile(file.name))}
+          onUseLibraryCourse={() => comparisonCourse.libraryMatch && comparisonCourse.loadLibraryCourse(comparisonCourse.libraryMatch)}
+          onUseWatchDistance={() => {
+            // Without a mode switch of its own, going back to watch distance drops the course.
+            comparisonCourse.reset();
+            comparisonCourse.dismiss();
+          }}
+          onDismiss={comparisonCourse.dismiss}
+        />
+      )}
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
       {comparisonSuggestion && (

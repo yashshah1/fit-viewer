@@ -4,8 +4,13 @@ import type { DistanceError } from "@/lib/course/courseSuggestion";
 import { formatDistance, type Units } from "@/lib/units";
 import { FileInputLabel } from "./FileInputLabel";
 
+/** Marks a notice about the compared race with its chart colour and label, as the totals row above it does. */
+export type NoticeRace = { label: string; colorVar: string };
+
 type Props = {
   units: Units;
+  /** The compared race this notice is about; absent for the race being viewed. */
+  race?: NoticeRace;
   /** Why the watch's distance can't be trusted, or null when it's close enough not to ask. */
   distanceError: DistanceError | null;
   courseName: string | null;
@@ -32,12 +37,17 @@ const PRIMARY_BUTTON =
 
 /** Suggests correcting the watch's GPS distance with a course line, and confirms once it has. */
 export function CourseNotice(props: Props) {
-  const { units, distanceError, courseName, libraryCourseName, isCourseMode, shortOfFinishM, problem, isDismissed, onDismiss } = props;
+  const { units, race, distanceError, courseName, libraryCourseName, isCourseMode, shortOfFinishM, problem, isDismissed, onDismiss } = props;
   const { onCourseFile, onUseLibraryCourse, onUseWatchDistance, onFinishWhereRunStopped } = props;
+  const marker = race && <RaceMarker race={race} />;
+  // The compared race's row is edged in its chart colour; a problem stays red whichever race it's about.
+  const edge = race ? { borderColor: `var(${race.colorVar})` } : undefined;
+  const [yourRun, yourWatch] = race ? ["this run", "This watch"] : ["your run", "Your watch"];
 
   if (problem) {
     return (
       <div role="alert" className={`${ROW} border-red-400 dark:border-red-500`}>
+        {marker}
         <p className="text-red-700 dark:text-red-400">{problem}</p>
         <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
           Upload another course GPX
@@ -49,15 +59,16 @@ export function CourseNotice(props: Props) {
 
   if (courseName && isCourseMode) {
     return (
-      <div className={`${ROW} border-zinc-300 dark:border-zinc-700`}>
+      <div className={`${ROW} border-zinc-300 dark:border-zinc-700`} style={edge}>
+        {marker}
         <p className={`max-w-prose ${QUIET_TEXT}`}>
           Distances follow <span className="font-medium text-zinc-900 dark:text-zinc-100">{courseName}</span>.
           {shortOfFinishM > 0 &&
-            ` Your run ends ${formatDistance(shortOfFinishM, units)} ${units} before this course's finish. The course may have changed since it was drawn.`}
+            ` ${race ? "This run" : "Your run"} ends ${formatDistance(shortOfFinishM, units)} ${units} before this course's finish. The course may have changed since it was drawn.`}
         </p>
         {shortOfFinishM > 0 && (
           <button type="button" onClick={onFinishWhereRunStopped} className={`${QUIET_TEXT} ${LINK}`}>
-            Finish where my watch stopped
+            {race ? "Finish where its watch stopped" : "Finish where my watch stopped"}
           </button>
         )}
         <button type="button" onClick={onUseWatchDistance} className={`${QUIET_TEXT} ${LINK}`}>
@@ -71,14 +82,15 @@ export function CourseNotice(props: Props) {
 
   const markers = `${units === "km" ? "km" : "mile"} markers`;
   return (
-    <div className={`${ROW} border-zinc-400 dark:border-zinc-500`}>
+    <div className={`${ROW} border-zinc-400 dark:border-zinc-500`} style={edge}>
+      {marker}
       {distanceError ? (
         <>
           <DistanceCorrection distanceError={distanceError} units={units} />
           <p className={`max-w-prose ${QUIET_TEXT}`}>
-            Your watch measured {formatDistance(Math.abs(distanceError.watchDistanceM - distanceError.officialDistanceM), units)}{" "}
-            {units} {distanceError.watchDistanceM > distanceError.officialDistanceM ? "more" : "less"} than the course. Snap your run
-            to the course line for splits that match the {markers}.
+            {yourWatch} measured {formatDistance(Math.abs(distanceError.watchDistanceM - distanceError.officialDistanceM), units)}{" "}
+            {units} {distanceError.watchDistanceM > distanceError.officialDistanceM ? "more" : "less"} than the course. Snap {yourRun} to
+            the course line for splits that match the {markers}.
           </p>
         </>
       ) : (
@@ -102,6 +114,15 @@ export function CourseNotice(props: Props) {
       )}
       <DismissButton onDismiss={onDismiss} />
     </div>
+  );
+}
+
+function RaceMarker({ race }: { race: NoticeRace }) {
+  return (
+    <span className="flex items-baseline gap-2 text-sm font-medium">
+      <span className="inline-block h-0.5 w-4 self-center" style={{ background: `var(${race.colorVar})` }} />
+      {race.label}
+    </span>
   );
 }
 
