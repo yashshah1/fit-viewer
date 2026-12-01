@@ -14,3 +14,15 @@ export function trackFromPace(
   }
   return track;
 }
+
+/** One point per second, moving at each stretch's speed in turn. */
+export function trackFromStretches(stretches: [durationSec: number, speedMps: number][]): TrackPoint[] {
+  const track: TrackPoint[] = [{ elapsedSec: 0, distanceM: 0 }];
+  for (const [durationSec, speedMps] of stretches) {
+    for (let second = 0; second < durationSec; second++) {
+      const previous = track[track.length - 1];
+      track.push({ elapsedSec: previous.elapsedSec + 1, distanceM: previous.distanceM + speedMps });
+    }
+  }
+  return track;
+}

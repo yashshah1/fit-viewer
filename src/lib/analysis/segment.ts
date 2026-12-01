@@ -1,3 +1,5 @@
+import type { BeerMileLeg } from "./beerMile";
+
 export type SegmentGroup =
   | "fastest"
   | "slowest"
@@ -7,7 +9,8 @@ export type SegmentGroup =
   | "laps"
   | "selection"
   | "terrain"
-  | "stops";
+  | "stops"
+  | "beerMile";
 
 /** "rolling" is the ground between climbs and descents: it can still rise and fall, just not enough to count. */
 export type TerrainKind = "climb" | "descent" | "rolling";
@@ -34,6 +37,8 @@ export type Segment = Span &
   group: SegmentGroup;
   /** Set on the trail Terrain rows only. */
   terrain?: TerrainKind;
+  /** Set on beer mile rows only. */
+  beerMileLeg?: BeerMileLeg;
   durationSec: number;
   paceSecPerKm: number;
 };

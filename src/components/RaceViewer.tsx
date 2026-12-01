@@ -271,7 +271,8 @@ const TRACK_HIDDEN_COLUMNS: ColumnKey[] = ["gap", "elevation"];
 /** The distance mode a newly loaded race opens in, carrying over the previous race's where it applies. */
 function defaultDistanceMode(raceType: RaceType, previous: DistanceMode): DistanceMode {
   // Watch distance on a track drifts by a lap or more, so a track race opens measured in laps.
-  if (isTrackRace(raceType)) return "official";
+  // A beer mile does too, which also keeps GPS drift during the beers out of the laps.
+  if (isTrackRace(raceType) || raceType === "beer-mile") return "official";
   // A trail race has no official distance to measure against.
   if (raceType === "trail" && previous === "official") return "watch";
   return previous;

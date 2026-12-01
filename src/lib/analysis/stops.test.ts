@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TrackPoint } from "@/lib/track";
 import { movingSec, stopSegments } from "./stops";
-
-/** One point per second, moving at each stretch's speed in turn. */
-function trackFromStretches(stretches: [durationSec: number, speedMps: number][]): TrackPoint[] {
-  const track: TrackPoint[] = [{ elapsedSec: 0, distanceM: 0 }];
-  for (const [durationSec, speedMps] of stretches) {
-    for (let second = 0; second < durationSec; second++) {
-      const previous = track[track.length - 1];
-      track.push({ elapsedSec: previous.elapsedSec + 1, distanceM: previous.distanceM + speedMps });
-    }
-  }
-  return track;
-}
+import { trackFromStretches } from "./testTracks";
 
 describe("stops", () => {
   const track = trackFromStretches([

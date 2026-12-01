@@ -23,6 +23,7 @@ const RACE_TYPE_LABELS: Record<RaceType, string> = {
   half: "Half marathon",
   full: "Marathon",
   "track-5000": "Track 5000",
+  "beer-mile": "Beer mile",
   trail: "Trail / ultra",
 };
 

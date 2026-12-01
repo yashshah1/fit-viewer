@@ -152,3 +152,27 @@ it.skipIf(!existsSync(`fixtures/${TWILIGHT}`))("measures the Twilight 5000 in tr
 it.skipIf(!existsSync(`fixtures/${VICTORIA}`))("keeps the Victoria half a road race", () => {
   expect(detectRaceType(parseFixture(VICTORIA).track)).toBe("half");
 });
+
+const BEER_MILES = [
+  { fileName: "beer miles/beer_mile_2026_Albert.fit", totalSec: 614, drinkingSec: 180 },
+  { fileName: "beer miles/Beer_Mile_Beer_Edition.fit", totalSec: 774, drinkingSec: 347 },
+  // No GPS, and the watch records nothing while standing, so each beer is a gap between samples.
+  { fileName: "beer miles/Fraser_St_Beer_Mile.fit", totalSec: 709, drinkingSec: 333 },
+];
+
+describe("sample beer miles", () => {
+  for (const { fileName, totalSec, drinkingSec } of BEER_MILES) {
+    it.skipIf(!existsSync(`fixtures/${fileName}`))(`${fileName} splits into four beers and four quarter-mile laps`, () => {
+      const { track } = parseFixture(fileName);
+      const { beerMile, totalSec: analysedSec } = analyzeRace(track, detectRaceType(track), "official");
+
+      expect(detectRaceType(track)).toBe("beer-mile");
+      expect(analysedSec).toBeCloseTo(totalSec, 0);
+      expect(beerMile!.drinkingSec).toBeCloseTo(drinkingSec, 0);
+      expect(beerMile!.legs.map((leg) => leg.beerMileLeg)).toEqual(["beer", "lap", "beer", "lap", "beer", "lap", "beer", "lap"]);
+      for (const lap of beerMile!.legs.filter((leg) => leg.beerMileLeg === "lap")) {
+        expect(lap.endDistanceM - lap.startDistanceM).toBeCloseTo(402.336, 3);
+      }
+    });
+  }
+});

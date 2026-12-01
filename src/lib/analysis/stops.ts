@@ -50,8 +50,7 @@ export function stopSegments(track: TrackPoint[], units: Units): Segment[] {
 }
 
 /** Point indices bounding each stretch of standing still, with short moving gaps merged in. */
-function stoppedRuns(track: TrackPoint[]): { first: number; last: number }[] {
-  const flags = stoppedFlags(track);
+export function stoppedRuns(track: TrackPoint[], flags = stoppedFlags(track)): { first: number; last: number }[] {
   const runs: { first: number; last: number }[] = [];
   flags.forEach((isStopped, index) => {
     if (!isStopped) return;
