@@ -11,7 +11,7 @@ import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { stopSegments } from "@/lib/analysis/stops";
 import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName } from "@/lib/analysis/unitSplits";
-import { CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
+import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
 import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
@@ -65,6 +65,8 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 const SMOOTHING_WINDOW_M = 100;
 const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate", "calories"];
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
+/** A beer mile is charted on a time grid; 100 m takes about 25 s at its pace. */
+const BEER_MILE_SMOOTHING_RADIUS = Math.round(25 / BEER_MILE_STEP_SEC / 2);
 
 type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
 
@@ -445,8 +447,9 @@ export function RaceViewer() {
   );
   const samples = useMemo(() => {
     if (!analysis) return null;
-    const rawSamples = chartSamples(analysis.measuredTrack);
-    return isChartSmoothed ? smoothSamples(rawSamples, SMOOTHING_RADIUS) : rawSamples;
+    const { beerMile, measuredTrack } = analysis;
+    const rawSamples = beerMile ? beerMileChartSamples(measuredTrack, beerMile.legs) : chartSamples(measuredTrack);
+    return isChartSmoothed ? smoothSamples(rawSamples, beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
 
   /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
@@ -1036,6 +1039,7 @@ export function RaceViewer() {
                   onHoverDistance={setHoveredDistanceM}
                   bars={bars}
                   onHoverSegment={setHoveredSegmentId}
+                  clockLegs={analysis.beerMile?.legs ?? null}
                 />
               </div>
             </>
