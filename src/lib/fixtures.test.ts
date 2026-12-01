@@ -154,8 +154,8 @@ it.skipIf(!existsSync(`fixtures/${VICTORIA}`))("keeps the Victoria half a road r
 });
 
 const BEER_MILES = [
-  { fileName: "beer miles/beer_mile_2026_Albert.fit", totalSec: 614, drinkingSec: 180 },
-  { fileName: "beer miles/Beer_Mile_Beer_Edition.fit", totalSec: 774, drinkingSec: 347 },
+  { fileName: "beer miles/beer_mile_2026_Albert.fit", totalSec: 614, drinkingSec: 203 },
+  { fileName: "beer miles/Beer_Mile_Beer_Edition.fit", totalSec: 774, drinkingSec: 356 },
   // No GPS, and the watch records nothing while standing, so each beer is a gap between samples.
   { fileName: "beer miles/Fraser_St_Beer_Mile.fit", totalSec: 709, drinkingSec: 333 },
 ];

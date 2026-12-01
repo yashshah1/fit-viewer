@@ -5,7 +5,7 @@ import type { GradeProfile } from "./gap";
 import { distanceAtTime, timeAtDistance } from "./interpolate";
 import { makeSegment, type Segment } from "./segment";
 import { segmentStats } from "./segmentStats";
-import { stoppedFlags, stoppedRuns } from "./stops";
+import { stoppedRuns } from "./stops";
 
 /** A penalty lap is run straight after lap 4 by a runner who vomited. */
 export type BeerMileLeg = "beer" | "lap" | "penalty";
@@ -36,9 +36,8 @@ const MIN_BEER_SEC = 4;
 /** By watch distance: GPS can miss the start of lap 1, and a loop off a track can run long. */
 const MIN_LAP_M = 250;
 const MAX_LAP_M = 600;
-/** Watches that record only while moving leave gaps; a gap covered slower than walking was spent standing. */
-const LONG_GAP_SEC = 10;
-const WALKING_SPEED_MPS = 1;
+/** Runners shuffle about the transition zone while they drink, so anything slower than a walk is part of a beer. */
+const NOT_RUNNING_SPEED_MPS = 1.5;
 
 /**
  * Beers and laps, or null when the recording isn't a beer mile. The three longest stops split it into
@@ -46,7 +45,7 @@ const WALKING_SPEED_MPS = 1;
  */
 export function findBeerMileLegs(track: TrackPoint[]): BeerMileLegSpan[] | null {
   const lastIndex = track.length - 1;
-  const stops = stoppedRuns(track, beerStopFlags(track)).filter(
+  const stops = stoppedRuns(track, notRunningFlags(track)).filter(
     ({ first, last }) => track[last].elapsedSec - track[first].elapsedSec >= MIN_BEER_SEC,
   );
   const firstBeer = stops.find(({ first }) => first === 0);
@@ -93,14 +92,17 @@ function lastRunLegs(track: TrackPoint[], first: number, last: number, penaltyLa
   return startsSec.map((startSec, index) => ({ leg: index === 0 ? "lap" : "penalty", startSec, endSec: endsSec[index] }));
 }
 
-/** Standing still as the stops table judges it, plus any long gap between samples covered slower than walking. */
-function beerStopFlags(track: TrackPoint[]): boolean[] {
-  const flags = stoppedFlags(track);
+/**
+ * Both the watch's speed and the speed from distance must be slow: the watch's lags as the runner sets off,
+ * and distance advances in steps that read 0 for some running seconds. A watch that records nothing while
+ * standing leaves one long gap, covered slowly.
+ */
+function notRunningFlags(track: TrackPoint[]): boolean[] {
   return track.map((point, index) => {
     const previous = track[index - 1];
-    if (!previous || flags[index]) return flags[index];
-    const gapSec = point.elapsedSec - previous.elapsedSec;
-    return gapSec >= LONG_GAP_SEC && (point.distanceM - previous.distanceM) / gapSec < WALKING_SPEED_MPS;
+    if (!previous) return false;
+    const distanceSpeedMps = (point.distanceM - previous.distanceM) / (point.elapsedSec - previous.elapsedSec);
+    return Math.max(point.speedMps ?? 0, distanceSpeedMps) < NOT_RUNNING_SPEED_MPS;
   });
 }
 
