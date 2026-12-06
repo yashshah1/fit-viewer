@@ -7,6 +7,7 @@ const SHORTCUTS: [keys: string, action: string][] = [
   ["+  −", "Zoom the chart in or out around the cursor"],
   ["Pinch, or Ctrl + scroll", "Zoom the chart around the pointer"],
   ["Scroll sideways", "Pan a zoomed chart"],
+  ["Scroll or pinch over the map", "Zoom the map around the pointer"],
   ["Esc", "Clear the selection"],
   ["s", "Smooth the chart"],
   ["b", "Switch the chart between lines and bars"],

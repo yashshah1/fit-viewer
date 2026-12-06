@@ -268,7 +268,7 @@ function RoutePanel({
         className="h-full w-full rounded-lg"
       >
         <ResizeWithContainer isFramingRef={isFramingRef} />
-        <PinchToZoom />
+        <ScrollAndPinchToZoom />
         <FrameOnChange path={focusPath ?? framePath} frameKey={frameKey} isFramingRef={isFramingRef} />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={onUserMove} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
@@ -355,25 +355,33 @@ function WatchUserMoves({ isFramingRef, onUserMove }: { isFramingRef: FramingRef
 /** Pinch zoom in desktop Safari, a non-standard event that TypeScript's DOM types don't include. */
 type SafariGestureEvent = UIEvent & { scale: number; clientX: number; clientY: number };
 
+/** Zoom levels per pixel of trackpad pinch, and per pixel of wheel scroll: half a level per mouse-wheel notch. */
+const PINCH_ZOOM_RATE = 0.01;
+const SCROLL_ZOOM_RATE = 0.005;
+/** Firefox can report a mouse wheel in lines rather than pixels. */
+const PX_PER_LINE = 16;
+
 /**
- * A trackpad pinch over the map zooms the map instead of the page. Plain scrolling still
- * scrolls the page so the map doesn't trap you while moving down it.
+ * Scrolling or a trackpad pinch over the map zooms it around the pointer. Leaflet's own wheel zoom steps in
+ * jumps after a pause; this follows the wheel smoothly. The page never scrolls, so the map traps nothing.
  */
-function PinchToZoom() {
+function ScrollAndPinchToZoom() {
   const map = useMap();
   useEffect(() => {
     const container = map.getContainer();
     let gestureStartZoom = map.getZoom();
 
-    function zoomDuringPinch(pinchPoint: Point, zoom: number) {
+    function zoomAround(pinchPoint: Point, zoom: number) {
       map.setZoomAround(pinchPoint, zoom, { animate: false });
     }
 
     // Chrome, Firefox and Edge report a trackpad pinch as a wheel event with ctrlKey set.
     function handleWheel(event: WheelEvent) {
-      if (!event.ctrlKey) return;
+      if (event.deltaY === 0) return;
       event.preventDefault();
-      zoomDuringPinch(map.mouseEventToContainerPoint(event), map.getZoom() - event.deltaY * 0.01);
+      const deltaPx = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * PX_PER_LINE : event.deltaY;
+      const rate = event.ctrlKey ? PINCH_ZOOM_RATE : SCROLL_ZOOM_RATE;
+      zoomAround(map.mouseEventToContainerPoint(event), map.getZoom() - deltaPx * rate);
     }
     function handleGestureStart(event: Event) {
       event.preventDefault();
@@ -383,7 +391,7 @@ function PinchToZoom() {
       event.preventDefault();
       const gesture = event as SafariGestureEvent;
       const pinchPoint = map.mouseEventToContainerPoint(gesture as unknown as MouseEvent);
-      zoomDuringPinch(pinchPoint, gestureStartZoom + Math.log2(gesture.scale));
+      zoomAround(pinchPoint, gestureStartZoom + Math.log2(gesture.scale));
     }
 
     container.addEventListener("wheel", handleWheel, { passive: false });
