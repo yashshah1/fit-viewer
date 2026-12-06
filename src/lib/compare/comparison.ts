@@ -1,9 +1,11 @@
 import { distanceAtTime, pathBetween, timeAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { chartSamples, type ChartSample } from "@/lib/chart/chartSamples";
+import { croppedTrack } from "@/lib/cropRace";
 import type { TrackPoint } from "@/lib/track";
+import type { SharedStretch } from "./crop";
 import { alignToCourse, courseDelta, type CourseDeltaPoint } from "./courseDelta";
-import { isSameCourse } from "./projectOntoCourse";
+import { courseGrid, isSameCourse } from "./projectOntoCourse";
 
 const DELTA_STEP_M = 50;
 /** Races on different courses within this share of each other's length are taken to be the same distance. */
@@ -44,6 +46,8 @@ export type Comparison = ComparisonNames & {
   referenceStart: { distanceM: number; elapsedSec: number };
   /** Replaces the chart's default explanation of how the two were lined up. */
   note?: string;
+  /** Where on the reference axis the two races shared the route, when only that stretch is compared. */
+  sharedRange?: DistanceRange;
 };
 
 /**
@@ -76,6 +80,48 @@ export function buildComparison(
     delta,
     samples: aligned.length >= 2 ? chartSamples(aligned) : [],
     referenceStart: { distanceM, elapsedSec },
+  };
+}
+
+/**
+ * Compares two races whole over just the stretch of route they shared. The other race is placed on the
+ * reference's axis by GPS over that stretch alone, and both are timed from where it begins, so the gap
+ * starts at zero there. Off the stretch the other race has no data on the reference axis, but `track`
+ * keeps all of it for the map. `shared` gives the stretch in each track's own `distanceM`.
+ */
+export function buildSharedStretchComparison(
+  reference: TrackPoint[],
+  other: TrackPoint[],
+  shared: SharedStretch,
+  names: ComparisonNames,
+): Comparison {
+  const referenceStretch = croppedTrack(reference, shared.reference);
+  const otherStretch = croppedTrack(other, shared.comparison);
+  const referenceFirst = reference.find((point) => point.distanceM >= shared.reference.startDistanceM) ?? reference[0];
+  const otherFirst = other.find((point) => point.distanceM >= shared.comparison.startDistanceM) ?? other[0];
+  const referenceStart = { distanceM: referenceFirst.distanceM, elapsedSec: referenceFirst.elapsedSec };
+  const base = { ...names, alignment: "course" as const, isSameCourse: true, track: other, referenceStart };
+  if (referenceStretch.length < 2 || otherStretch.length < 2) return { ...base, aligned: [], delta: [], samples: [] };
+
+  // croppedTrack counts both from zero; shift back onto the reference's axis and the other race's own clock.
+  const stretch = buildComparison(referenceStretch, otherStretch, names, "course");
+  const aligned = stretch.aligned.map((point) => ({
+    ...point,
+    distanceM: point.distanceM + referenceFirst.distanceM,
+    elapsedSec: point.elapsedSec + otherFirst.elapsedSec,
+  }));
+  return {
+    ...base,
+    aligned,
+    delta: onReferenceGrid(
+      reference,
+      stretch.delta.map((point) => ({ ...point, positionM: point.positionM + referenceFirst.distanceM })),
+    ),
+    samples: aligned.length >= 2 ? chartSamples(aligned) : [],
+    sharedRange: {
+      startDistanceM: referenceFirst.distanceM,
+      endDistanceM: referenceFirst.distanceM + referenceStretch[referenceStretch.length - 1].distanceM,
+    },
   };
 }
 
@@ -133,6 +179,28 @@ export function aheadAt(comparison: Comparison, distanceM: number, referenceElap
   const { referenceStart } = comparison;
   const otherSec = comparisonTimeForSpan(comparison, referenceStart.distanceM, distanceM);
   return otherSec == null ? null : otherSec - (referenceElapsedSec - referenceStart.elapsedSec);
+}
+
+/**
+ * A delta measured from partway along the reference, moved onto the reference's own grid, where the chart reads
+ * it. Each grid point is interpolated between the two delta points around it, and left out across a hole.
+ */
+function onReferenceGrid(reference: TrackPoint[], delta: CourseDeltaPoint[]): CourseDeltaPoint[] {
+  if (delta.length < 2) return delta;
+  const points: CourseDeltaPoint[] = [];
+  let index = 1;
+  for (const positionM of courseGrid(reference, DELTA_STEP_M)) {
+    if (positionM < delta[0].positionM || positionM > delta[delta.length - 1].positionM) continue;
+    while (delta[index].positionM < positionM) index++;
+    const [before, after] = [delta[index - 1], delta[index]];
+    if (after.positionM - before.positionM > DELTA_STEP_M * 1.5) continue;
+    const fraction = after.positionM === before.positionM ? 0 : (positionM - before.positionM) / (after.positionM - before.positionM);
+    points.push({ positionM, deltaSec: before.deltaSec + fraction * (after.deltaSec - before.deltaSec) });
+  }
+  // Keep the gap where the stretch ends, which the finish row and the totals read.
+  const last = delta[delta.length - 1];
+  if (points.at(-1)?.positionM !== last.positionM) points.push(last);
+  return points;
 }
 
 function alignmentAcrossCourses(reference: TrackPoint[], other: TrackPoint[]): Alignment {

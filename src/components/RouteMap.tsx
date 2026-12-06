@@ -114,7 +114,9 @@ export default function RouteMap({
   const hasUserMoved = userMovedAtReset === resetCount;
   const [basemapId, setBasemapId] = useStoredState("basemap", "grey", isBasemapId);
   const basemap = BASEMAPS.find((candidate) => candidate.id === basemapId) ?? BASEMAPS[0];
-  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}`;
+  // Reframes when a race on this map starts being compared, since it may have run somewhere this race didn't.
+  const sameMapComparisonName = comparison?.isSameCourse ? comparison.name : "";
+  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}:${sameMapComparisonName}`;
   const ownMapComparison = useMemo(
     () => (comparison && !comparison.isSameCourse && hasGps(comparison.track) ? comparison : null),
     [comparison],
@@ -242,6 +244,8 @@ function RoutePanel({
     () => (highlight && comparison ? comparisonPathBetween(comparison, highlight.startDistanceM, highlight.endDistanceM) : null),
     [comparison, highlight],
   );
+  // A race that left this route for part of the way is framed whole too, so the stretches it ran alone are in view.
+  const framePath = useMemo(() => (comparisonPath ? [...coursePath, ...comparisonPath] : coursePath), [coursePath, comparisonPath]);
   const spotPosition = isSpot ? positionAtDistance(track, highlight.startDistanceM) : null;
 
   const focusPath = useMemo(() => {
@@ -256,7 +260,7 @@ function RoutePanel({
   return (
     <div className="relative h-full min-h-0">
       <MapContainer
-        bounds={coursePath}
+        bounds={framePath}
         boundsOptions={{ padding: [24, 24] }}
         scrollWheelZoom={false}
         zoomSnap={0}
@@ -265,7 +269,7 @@ function RoutePanel({
       >
         <ResizeWithContainer isFramingRef={isFramingRef} />
         <PinchToZoom />
-        <FrameOnChange path={focusPath ?? coursePath} frameKey={frameKey} isFramingRef={isFramingRef} />
+        <FrameOnChange path={focusPath ?? framePath} frameKey={frameKey} isFramingRef={isFramingRef} />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={onUserMove} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
         {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}

@@ -194,7 +194,10 @@ export function RaceChart({
     (panel) =>
       !(panel.key !== "delta" && hiddenPanels.includes(panel.key)) &&
       // Pace is always measured, though a beer mile leaves it blank through the beers.
-      (panel.key === "pace" || samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2),
+      // The gap over a shared stretch is the point of comparing it, however little of this race the stretch covers.
+      (panel.key === "pace" ||
+        (panel.key === "delta" && comparison?.sharedRange != null) ||
+        samples.filter((sample) => panel.value(sample) != null).length >= samples.length / 2),
   );
   if (width === 0 || panels.length === 0) {
     return (
@@ -419,6 +422,19 @@ export function RaceChart({
                       );
                     })}
                   </g>
+                )}
+                {comparison?.sharedRange && (
+                  <rect
+                    x={rangeX(comparison.sharedRange)[0]}
+                    y={top}
+                    width={Math.max(0, rangeX(comparison.sharedRange)[1] - rangeX(comparison.sharedRange)[0])}
+                    height={panelHeight}
+                    clipPath={`url(#${clipId})`}
+                    style={{ fill: "var(--chart-series-2)" }}
+                    opacity={0.07}
+                  >
+                    <title>The stretch of route both races ran</title>
+                  </rect>
                 )}
                 {panel.ticks(min, max).map((tick) => (
                   <g key={tick}>

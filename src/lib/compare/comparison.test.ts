@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { trackFromPace } from "@/lib/analysis/testTracks";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
-import { aheadAt, buildComparison, comparisonDistanceAt, comparisonHalvesDiffSec, comparisonPathBetween, comparisonTimeForSpan } from "./comparison";
+import { aheadAt, buildComparison, buildSharedStretchComparison, comparisonDistanceAt, comparisonHalvesDiffSec, comparisonPathBetween, comparisonTimeForSpan } from "./comparison";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 describe("buildComparison", () => {
@@ -144,4 +144,57 @@ it.skipIf(!existsSync(PB) || !existsSync(RVM_2026))("matches two halves on the s
   // 2026 finished 10 s behind the PB on course time.
   expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(10, 0);
   expect(comparisonTimeForSpan(comparison, reference[0].distanceM, reference.at(-1)!.distanceM)).toBeCloseTo(5342, -1);
+});
+
+describe("buildSharedStretchComparison", () => {
+  /** A 10 km route: 4 km east, 3 km north, 3 km west. */
+  const route = [
+    { x: 0, y: 0 },
+    { x: 4000, y: 0 },
+    { x: 4000, y: 3000 },
+    { x: 1000, y: 3000 },
+  ];
+  /** 3 km down its own trail from the south, joining the route at 4 km and following it to the finish. */
+  const otherTrailIn = [{ x: 4000, y: -3000 }, ...route.slice(1)];
+  const names = { name: "Other", label: "Other", referenceLabel: "This" };
+  const reference = trackAlong(route, { secPerKm: 240 });
+  // A slower runner whose watch reads 2% long.
+  const other = trackAlong(otherTrailIn, { secPerKm: 300, watchScale: 1.02 });
+  const shared = {
+    reference: { startDistanceM: 4000, endDistanceM: 10_000 },
+    comparison: { startDistanceM: 3060, endDistanceM: 9180 },
+  };
+  const comparison = buildSharedStretchComparison(reference, other, shared, names);
+
+  it("lines the other race up only over the shared stretch, on the reference's axis", () => {
+    expect(comparison.sharedRange!.startDistanceM).toBeCloseTo(4000, -1);
+    expect(comparison.sharedRange!.endDistanceM).toBeCloseTo(10_000, -1);
+    expect(comparison.aligned[0].distanceM).toBeCloseTo(4000, -1);
+    expect(comparison.isSameCourse).toBe(true);
+  });
+
+  it("starts the gap at zero where the routes meet", () => {
+    expect(comparison.delta[0].positionM).toBeCloseTo(4000, -1);
+    expect(comparison.delta[0].deltaSec).toBeCloseTo(0, 0);
+    // 6 km at 300 s/km against 240 s/km.
+    expect(comparison.delta.at(-1)!.deltaSec).toBeCloseTo(360, -1);
+    expect(aheadAt(comparison, 10_000, 2400)).toBeCloseTo(360, -1);
+  });
+
+  it("puts the gap on the reference's 50 m grid, where the chart reads it", () => {
+    expect(comparison.delta.slice(0, -1).every((point) => point.positionM % 50 === 0)).toBe(true);
+    expect(comparison.delta.at(-1)!.positionM).toBeCloseTo(10_000, -1);
+  });
+
+  it("times rows inside the shared stretch and leaves the rest untimed", () => {
+    expect(comparisonTimeForSpan(comparison, 5000, 6000)).toBeCloseTo(300, 0);
+    expect(comparisonTimeForSpan(comparison, 0, 1000)).toBeNull();
+    expect(comparisonTimeForSpan(comparison, 3000, 5000)).toBeNull();
+  });
+
+  it("keeps the other race whole for the map, on its own clock", () => {
+    expect(comparison.track).toBe(other);
+    // 3 km in on the reference's shared road is 6 km into the other race, read 2% long.
+    expect(comparisonDistanceAt(comparison, 7000)).toBeCloseTo(6120, -1);
+  });
 });

@@ -20,11 +20,19 @@ import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
-import { alignmentNote, buildComparison, comparisonHalvesDiffSec, type Comparison, type ComparisonNames } from "@/lib/compare/comparison";
+import {
+  alignmentNote,
+  buildComparison,
+  buildSharedStretchComparison,
+  comparisonHalvesDiffSec,
+  type Comparison,
+  type ComparisonNames,
+} from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
-import { cropToSharedStretch, type CropPlan } from "@/lib/compare/crop";
+import { cropToSharedStretch, rangeByTime, type SharedRoute, type SharedStretch } from "@/lib/compare/crop";
+import { timeAtDistance } from "@/lib/analysis/interpolate";
 import { isSameCourseBothWays } from "@/lib/compare/projectOntoCourse";
 import { isReversedCourse } from "@/lib/compare/reverse";
 import { cropRace } from "@/lib/cropRace";
@@ -35,6 +43,7 @@ import type { CourseRoute } from "@/lib/course/parseCourseGpx";
 import { snapToCourse } from "@/lib/course/snapToCourse";
 import { zoomedRange, ZOOM_STEP } from "@/lib/chart/zoom";
 import { ChartToolbar } from "./ChartToolbar";
+import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption, type SharedRouteMode } from "./ComparisonModeSelect";
 import { ComparisonPicker, type ComparisonTotals } from "./ComparisonPicker";
 import { GhostControls, ghostName } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
@@ -117,9 +126,13 @@ function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units)
 }
 
 /** The comparison's finish time follows from the gap at the finish, which is timed the same way as this race. */
-function comparisonTotals(comparison: Comparison, referenceSec: number): ComparisonTotals {
+/** Each race's time over what was compared: the whole race, or just the stretch of route both ran. */
+function comparisonTotals(comparison: Comparison, reference: TrackPoint[], totalSec: number, units: Units): ComparisonTotals {
   const behindAtFinishSec = comparison.delta[comparison.delta.length - 1].deltaSec;
-  return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec };
+  const range = comparison.sharedRange;
+  const referenceSec = range ? timeAtDistance(reference, range.endDistanceM) - timeAtDistance(reference, range.startDistanceM) : totalSec;
+  const scope = range ? `over the shared ${formatDistance(range.endDistanceM - range.startDistanceM, units)} ${units}` : "overall";
+  return { referenceLabel: comparison.referenceLabel, referenceSec, label: comparison.label, otherSec: referenceSec + behindAtFinishSec, scope };
 }
 
 /** The compared race snapped onto a course of its own, picked for it rather than for this race. */
@@ -161,6 +174,30 @@ function buildRaceComparison(
   return course ? { ...comparison, note: `${names.name} doesn't fit ${course.name}. ${alignmentNote(comparison.alignment)}` } : comparison;
 }
 
+/**
+ * Both races whole, compared over the stretch of route they shared. `shared` was found on each race as loaded,
+ * so it's moved by clock time onto the tracks being compared, which may be trimmed, scaled or snapped onto a course.
+ */
+function buildSharedRaceComparison(
+  reference: TrackPoint[],
+  loadedReference: TrackPoint[],
+  race: LoadedRace,
+  names: ComparisonNames,
+  shared: SharedStretch,
+  ownCourseSnap: OwnCourseSnap | null,
+): Comparison {
+  const otherTrack = ownCourseSnap
+    ? analyzeRace(ownCourseSnap.track, detectRaceType(ownCourseSnap.track), "course").measuredTrack
+    : analyzeRace(race.track, detectRaceType(race.track), "watch").measuredTrack;
+  const comparison = buildSharedStretchComparison(
+    reference,
+    otherTrack,
+    { reference: rangeByTime(loadedReference, shared.reference, reference), comparison: rangeByTime(race.track, shared.comparison, otherTrack) },
+    names,
+  );
+  return { ...comparison, note: "Shared stretch only: lined up by GPS position, timed from where the routes meet" };
+}
+
 /** This race's split, and while comparing, the other race's over the same two halves, each marked with its chart colour. */
 function halvesSplits(halves: Halves, comparison: Comparison | null): HalvesSplit[] {
   if (!comparison) return [{ diffSec: halves.diffSec }];
@@ -171,39 +208,45 @@ function halvesSplits(halves: Halves, comparison: Comparison | null): HalvesSpli
   ];
 }
 
-/** A race on another course that would fit this one run the other way round, or cropped to the stretch both races ran. */
-type ComparisonSuggestion = { race: LoadedRace } & ({ kind: "reverse" } | { kind: "crop"; crop: CropPlan });
+/** A race on another course that would fit this one run the other way round, or that shares part of its route. */
+type ComparisonSuggestion = { race: LoadedRace } & ({ kind: "reverse" } | { kind: "shared"; route: SharedRoute });
+
+type ReverseMode = "reverse" | "separate";
+
+const REVERSE_MODE_OPTIONS: ModeOption<ReverseMode>[] = [
+  { mode: "reverse", label: "Compare it reversed" },
+  { mode: "separate", label: "Compare as different courses" },
+];
 
 /**
- * Asks whether a race on another course should be lined up reversed or cropped, rather than doing either
- * unasked. Declining compares the two as different courses.
+ * Asks how to compare a race on another course that would fit reversed, or shares part of the route, rather
+ * than choosing unasked. The first option is picked to start with; a shared route's mode can be changed later.
  */
 function ComparisonSuggestionPrompt({
   suggestion,
   referenceName,
   units,
-  onAccept,
-  onDecline,
+  onChoose,
 }: {
   suggestion: ComparisonSuggestion;
   referenceName: string;
   units: Units;
-  onAccept: () => void;
-  onDecline: () => void;
+  onChoose: (mode: ReverseMode | SharedRouteMode) => void;
 }) {
   const { race } = suggestion;
+  const options: ModeOption<ReverseMode | SharedRouteMode>[] =
+    suggestion.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(suggestion.route, referenceName, race.name);
+  const [mode, setMode] = useState(options[0].mode);
   let message: ReactNode;
-  let acceptLabel: string;
   if (suggestion.kind === "reverse") {
     message = (
       <>
         {race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
-        <span className="font-semibold">Is this route reversed?</span>
+        <span className="font-semibold">How should they be compared?</span>
       </>
     );
-    acceptLabel = "Yes, compare it reversed";
   } else {
-    const { reference, comparison } = suggestion.crop;
+    const { reference, comparison, shared } = suggestion.route;
     const stretch = (range: DistanceRange) =>
       `${formatDistance(range.startDistanceM, units)}–${formatDistance(range.endDistanceM, units)} ${units}`;
     if (reference && comparison) {
@@ -212,19 +255,17 @@ function ComparisonSuggestionPrompt({
         <>
           {referenceName} and {race.name} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
           {stretch(reference)} of {referenceName} and {stretch(comparison)} of {race.name}.{" "}
-          <span className="font-semibold">Crop both to the shared stretch and compare them?</span>
+          <span className="font-semibold">How should they be compared?</span>
         </>
       );
-      acceptLabel = "Yes, crop both and compare";
     } else {
-      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, comparison] : [race.name, referenceName, reference!];
+      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, shared.comparison] : [race.name, referenceName, shared.reference];
       message = (
         <>
           {shorterName} looks like part of {longerName}: it covers {stretch(range)} of it.{" "}
-          <span className="font-semibold">Crop {longerName} to the same stretch and compare the two?</span>
+          <span className="font-semibold">How should they be compared?</span>
         </>
       );
-      acceptLabel = "Yes, crop and compare";
     }
   }
   return (
@@ -233,20 +274,20 @@ function ComparisonSuggestionPrompt({
       className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
     >
       <p className="min-w-0 flex-1 basis-64">{message}</p>
-      <div className="flex gap-2">
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <ComparisonModeSelect
+          options={options}
+          mode={mode}
+          onChange={setMode}
+          label="How to compare"
+          className="border-amber-400 bg-white dark:border-amber-600 dark:bg-amber-950"
+        />
         <button
           type="button"
-          onClick={onAccept}
+          onClick={() => onChoose(mode)}
           className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
         >
-          {acceptLabel}
-        </button>
-        <button
-          type="button"
-          onClick={onDecline}
-          className="rounded-md border border-amber-400 px-3 py-1 hover:bg-amber-100 dark:border-amber-600 dark:hover:bg-amber-900/50"
-        >
-          No, compare as different courses
+          Compare
         </button>
       </div>
     </div>
@@ -325,8 +366,11 @@ export function RaceViewer() {
    * whether it should. Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
    */
   const [comparisonSuggestion, setComparisonSuggestion] = useState<ComparisonSuggestion | null>(null);
-  /** How the two races were cropped to the stretch both ran, once the user agreed to it. */
-  const [cropPlan, setCropPlan] = useState<CropPlan | null>(null);
+  /**
+   * A compared race that shares part of this one's route: the race as loaded, the shared route, and how the user
+   * chose to compare them, which they can change while comparing.
+   */
+  const [sharedRoute, setSharedRoute] = useState<{ race: LoadedRace; route: SharedRoute; mode: SharedRouteMode } | null>(null);
   /** This race as loaded, while it's shown cropped to match a shorter comparison; stopping the comparison restores it. */
   const [uncroppedRace, setUncroppedRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
@@ -481,7 +525,18 @@ export function RaceViewer() {
           ),
           note: "Runs this race's course at the planned pace",
         }
-      : buildRaceComparison(
+      : sharedRoute?.mode === "shared"
+        ? buildSharedRaceComparison(
+            analysis.measuredTrack,
+            loadedRace!.track,
+            comparisonRace!,
+            { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
+            sharedRoute.route.shared,
+            comparisonCourse.snap && comparisonCourse.course
+              ? { courseName: comparisonCourse.course.name, track: comparisonCourse.snap.track }
+              : null,
+          )
+        : buildRaceComparison(
           analysis.measuredTrack,
           comparisonRace!,
           { name: comparisonRace!.name, ...raceLabels(loadedRace!.startMs, comparisonRace!.startMs) },
@@ -492,7 +547,7 @@ export function RaceViewer() {
             : null,
         );
     const noted =
-      cropPlan && !ghostPlan
+      sharedRoute?.mode === "crop" && !ghostPlan
         ? {
             ...built,
             note: `Cropped to the stretch both races ran. ${built.note ?? alignmentNote(built.alignment)}`,
@@ -504,7 +559,7 @@ export function RaceViewer() {
     loadedRace,
     comparisonRace,
     isComparisonReversed,
-    cropPlan,
+    sharedRoute,
     ghostPlan,
     isChartSmoothed,
     isCourseMode,
@@ -620,12 +675,12 @@ export function RaceViewer() {
     }
     // Only worth cropping for if it isn't simply this course run the other way.
     const isReversed = isReversedCourse(loadedRace.track, race.track);
-    const crop = isReversed ? null : cropToSharedStretch(loadedRace.track, race.track);
+    const route = isReversed ? null : cropToSharedStretch(loadedRace.track, race.track);
     if (isReversed) {
       setComparisonSuggestion({ kind: "reverse", race });
       setComparisonError(null);
-    } else if (crop) {
-      setComparisonSuggestion({ kind: "crop", race, crop });
+    } else if (route) {
+      setComparisonSuggestion({ kind: "shared", race, route });
       setComparisonError(null);
     } else {
       startComparison(race, false);
@@ -636,30 +691,32 @@ export function RaceViewer() {
     setComparisonRace(race);
     comparisonCourse.reset();
     setIsComparisonReversed(isReversed);
-    setCropPlan(null);
+    setSharedRoute(null);
     setComparisonSuggestion(null);
     setGhostPlan(null);
     setComparisonError(null);
   }
 
-  function acceptSuggestion(suggestion: ComparisonSuggestion) {
-    if (suggestion.kind === "reverse") startComparison(suggestion.race, true);
-    else startCroppedComparison(suggestion.race, suggestion.crop);
+  function acceptSuggestion(suggestion: ComparisonSuggestion, mode: ReverseMode | SharedRouteMode) {
+    if (suggestion.kind === "reverse") startComparison(suggestion.race, mode === "reverse");
+    else compareOnSharedRoute(suggestion.race, suggestion.route, mode as SharedRouteMode);
   }
 
   /**
-   * Compares `race` with this one after cropping either or both to the stretch both ran, as `plan` says.
-   * Cropping this race shows its shared stretch as the race, keeping the original for `stopComparing`.
+   * Compares `race`, which shares part of this race's route, as `mode` says, starting from both races as loaded
+   * so the mode can be switched back and forth. Cropping this race shows its shared stretch as the race, keeping
+   * the original for switching back and for `stopComparing`.
    */
-  function startCroppedComparison(race: LoadedRace, plan: CropPlan) {
-    const compared = plan.comparison ? cropRace(race, plan.comparison) : race;
-    if (plan.reference) {
-      const original = uncroppedRace ?? loadedRace!;
-      showRace(cropRace(loadedRace!, plan.reference), original.name, original.stravaActivityId);
+  function compareOnSharedRoute(race: LoadedRace, route: SharedRoute, mode: SharedRouteMode) {
+    const original = uncroppedRace ?? loadedRace!;
+    if (mode === "crop" && route.reference) {
+      showRace(cropRace(original, route.reference), original.name, original.stravaActivityId);
       setUncroppedRace(original);
+    } else if (uncroppedRace) {
+      showRace(uncroppedRace, uncroppedRace.name, uncroppedRace.stravaActivityId);
     }
-    startComparison(compared, false);
-    setCropPlan(plan);
+    startComparison(mode === "crop" && route.comparison ? cropRace(race, route.comparison) : race, false);
+    setSharedRoute({ race, route, mode });
   }
 
   /** Ends any comparison or ghost, putting this race back as loaded if it was cropped to match. */
@@ -671,7 +728,7 @@ export function RaceViewer() {
     setComparisonRace(null);
     comparisonCourse.reset();
     setGhostPlan(null);
-    setCropPlan(null);
+    setSharedRoute(null);
   }
 
   async function handleComparisonFile(file: File) {
@@ -756,7 +813,7 @@ export function RaceViewer() {
     setComparisonError(null);
     setGhostPlan(null);
     setComparisonSuggestion(null);
-    setCropPlan(null);
+    setSharedRoute(null);
     setUncroppedRace(null);
     const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
     setRaceType(nextRaceType);
@@ -832,7 +889,9 @@ export function RaceViewer() {
    * The compared race can be snapped onto a course of its own unless it's already measured along this race's
    * course, or played backwards along it.
    */
-  const hasOwnCourseChoice = isComparingRace && !ghostPlan && !isComparisonReversed && !(isCourseMode && comparison.isSameCourse);
+  // Compared over a shared stretch, the other race isn't measured along this race's course, so it keeps its own choice.
+  const isOnThisCourse = isCourseMode && comparison?.isSameCourse === true && !comparison.sharedRange;
+  const hasOwnCourseChoice = isComparingRace && !ghostPlan && !isComparisonReversed && !isOnThisCourse;
   const referenceCourseStatus = (
     <CourseStatus
       units={units}
@@ -863,7 +922,7 @@ export function RaceViewer() {
       onFinishWhereRunStopped={comparisonCourse.finishWhereRunStopped}
       onClearProblem={comparisonCourse.dismiss}
     />
-  ) : isCourseMode && course && comparison?.isSameCourse ? (
+  ) : isOnThisCourse && course ? (
     <CourseName name={course.name} />
   ) : null;
   const header = (
@@ -927,13 +986,28 @@ export function RaceViewer() {
         />
       )}
       <ComparisonPicker
-        totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.totalSec) : null}
+        totals={comparison?.delta.length ? comparisonTotals(comparison, analysis.measuredTrack, analysis.totalSec, units) : null}
         weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
         courses={isComparingRace ? { reference: referenceCourseStatus, other: comparisonCourseStatus } : null}
         onFile={handleComparisonFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
         isReversed={isComparingRace && isComparisonReversed}
-        cropped={{ reference: isComparingRace && cropPlan?.reference != null, comparison: isComparingRace && cropPlan?.comparison != null }}
+        cropped={{
+          reference: isComparingRace && sharedRoute?.mode === "crop" && sharedRoute.route.reference != null,
+          comparison: isComparingRace && sharedRoute?.mode === "crop" && sharedRoute.route.comparison != null,
+        }}
+        modeControl={
+          isComparingRace &&
+          sharedRoute && (
+            <ComparisonModeSelect
+              options={sharedRouteModeOptions(sharedRoute.route, (uncroppedRace ?? loadedRace).name, sharedRoute.race.name)}
+              mode={sharedRoute.mode}
+              onChange={(mode) => compareOnSharedRoute(sharedRoute.race, sharedRoute.route, mode)}
+              label="How to compare the races' shared route"
+              className="border-zinc-300 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+          )
+        }
         onStartGhost={() => {
           setComparisonRace(null);
           setComparisonError(null);
@@ -947,11 +1021,11 @@ export function RaceViewer() {
       {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
       {comparisonSuggestion && (
         <ComparisonSuggestionPrompt
+          key={raceKey(comparisonSuggestion.race)}
           suggestion={comparisonSuggestion}
           referenceName={loadedRace.name}
           units={units}
-          onAccept={() => acceptSuggestion(comparisonSuggestion)}
-          onDecline={() => startComparison(comparisonSuggestion.race, false)}
+          onChoose={(mode) => acceptSuggestion(comparisonSuggestion, mode)}
         />
       )}
       {comparisonError && (

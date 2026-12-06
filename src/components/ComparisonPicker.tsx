@@ -5,8 +5,8 @@ import { formatDuration } from "@/lib/format";
 import { FileInputLabel } from "./FileInputLabel";
 import { RaceMarker } from "./RaceMarker";
 
-/** Each race's finish time under its short label, usually its year. */
-export type ComparisonTotals = { referenceLabel: string; referenceSec: number; label: string; otherSec: number };
+/** Each race's time under its short label, usually its year; `scope` says over what, "overall" or a shared stretch. */
+export type ComparisonTotals = { referenceLabel: string; referenceSec: number; label: string; otherSec: number; scope: string };
 
 type Props = {
   totals: ComparisonTotals | null;
@@ -23,6 +23,8 @@ type Props = {
   weather: { reference: ReactNode; other: ReactNode } | null;
   /** Each race's course and what can be done about it; null for a ghost, which runs this race's course. */
   courses: { reference: ReactNode; other: ReactNode } | null;
+  /** Switches how two races sharing part of their route are compared; absent otherwise. */
+  modeControl?: ReactNode;
 };
 
 const STRAVA_LABEL = "Compare with a Strava activity";
@@ -32,7 +34,7 @@ const GHOST_LABEL = "Race a ghost";
 const ACTION_BUTTON =
   "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather, courses }: Props) {
+export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather, courses, modeControl }: Props) {
   if (!totals) {
     const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
@@ -90,17 +92,18 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
           </div>
         ))}
       </div>
-      <div className="flex items-baseline gap-3 text-zinc-600 dark:text-zinc-400">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 text-zinc-600 dark:text-zinc-400">
         <span>
           {marginSec < 1 ? (
-            "Same finish time"
+            totals.scope === "overall" ? "Same finish time" : `Same time ${totals.scope}`
           ) : (
             <>
               <span className="font-semibold text-zinc-900 dark:text-zinc-100">{fasterLabel}</span> was{" "}
-              <span className="tabular-nums">{formatDuration(marginSec)}</span> faster overall
+              <span className="tabular-nums">{formatDuration(marginSec)}</span> faster {totals.scope}
             </>
           )}
         </span>
+        {modeControl}
         <button type="button" onClick={onRemove} aria-label="Stop comparing" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
           ✕
         </button>

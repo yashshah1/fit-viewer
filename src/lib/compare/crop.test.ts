@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { croppedTrack } from "@/lib/cropRace";
 import { isSameCourseBothWays } from "./projectOntoCourse";
-import { cropToSharedStretch, sharedStretches } from "./crop";
+import { cropToSharedStretch, rangeByTime, sharedStretches } from "./crop";
 import { trackAlong, type RoutePoint } from "./testRoutes";
 
 /** A 10 km route: 4 km east, 3 km north, 3 km west. */
@@ -67,6 +67,8 @@ describe("cropToSharedStretch", () => {
     // ROUTE joins the shared road 4 km in, OTHER_TRAIL_IN after its own 3 km.
     near(plan.reference?.startDistanceM, 4000);
     near(plan.comparison?.startDistanceM, 3000);
+    near(plan.shared.reference.startDistanceM, 4000);
+    near(plan.shared.comparison.endDistanceM, 9000);
     expect(isSameCourseBothWays(reference, comparison)).toBe(false);
     expect(isSameCourseBothWays(croppedTrack(reference, plan.reference!), croppedTrack(comparison, plan.comparison!))).toBe(true);
   });
@@ -119,5 +121,16 @@ describe("cropToSharedStretch", () => {
 describe("sharedStretches", () => {
   it("doesn't count a stretch run the other way as shared", () => {
     expect(sharedStretches(trackAlong(ROUTE), trackAlong(ROUTE.toReversed())).every((s) => s.comparison.endDistanceM - s.comparison.startDistanceM < 200)).toBe(true);
+  });
+});
+
+describe("rangeByTime", () => {
+  it("finds the same stretch on a remeasured version of the track", () => {
+    const watch = trackAlong(ROUTE);
+    const scaled = watch.map((point) => ({ ...point, distanceM: point.distanceM * 1.05 }));
+    const range = rangeByTime(watch, { startDistanceM: 2000, endDistanceM: 8000 }, scaled);
+
+    expect(range.startDistanceM).toBeCloseTo(2100, 6);
+    expect(range.endDistanceM).toBeCloseTo(8400, 6);
   });
 });

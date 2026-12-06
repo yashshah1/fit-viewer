@@ -1,3 +1,4 @@
+import { distanceAtTime, timeAtDistance } from "@/lib/analysis/interpolate";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { croppedTrack } from "@/lib/cropRace";
 import { haversineM } from "@/lib/geo";
@@ -12,6 +13,9 @@ export type CropPlan = Record<CropSide, DistanceRange | null>;
 
 /** The same road run the same way, as a stretch of each race. */
 export type SharedStretch = Record<CropSide, DistanceRange>;
+
+/** Two races that share part of their route: how to crop them to it, and the shared stretch itself for comparing them whole. */
+export type SharedRoute = CropPlan & { shared: SharedStretch };
 
 /** How often along the comparison a shared stretch is looked for; the crop's start is found to about this. */
 const CANDIDATE_SPACING_M = 100;
@@ -37,7 +41,7 @@ const PASS_SEARCH_SPACING_M = 10;
  * set off from different places and join up, like two rim-to-rim runs down different trails.
  * Crops one race or both; null when they share too little of the route to compare.
  */
-export function cropToSharedStretch(reference: TrackPoint[], comparison: TrackPoint[]): CropPlan | null {
+export function cropToSharedStretch(reference: TrackPoint[], comparison: TrackPoint[]): SharedRoute | null {
   const shorterM = Math.min(trackSpanM(reference), trackSpanM(comparison));
   for (const stretch of sharedStretches(reference, comparison)) {
     if (spanM(stretch.comparison) < MIN_SHARED_SHARE * shorterM) break;
@@ -45,7 +49,7 @@ export function cropToSharedStretch(reference: TrackPoint[], comparison: TrackPo
     if (!plan.reference && !plan.comparison) continue;
     const croppedReference = plan.reference ? croppedTrack(reference, plan.reference) : reference;
     const croppedComparison = plan.comparison ? croppedTrack(comparison, plan.comparison) : comparison;
-    if (isSameCourseBothWays(croppedReference, croppedComparison)) return plan;
+    if (isSameCourseBothWays(croppedReference, croppedComparison)) return { ...plan, shared: stretch };
   }
   return null;
 }
@@ -147,6 +151,17 @@ function locatedEvery(track: TrackPoint[], stepM: number): number[] {
     }
   });
   return indices;
+}
+
+/**
+ * A stretch of `from` as the same stretch of `to`, another version of the same recording that was trimmed, scaled
+ * or snapped onto a course. Matched by clock time, which none of those change.
+ */
+export function rangeByTime(from: TrackPoint[], range: DistanceRange, to: TrackPoint[]): DistanceRange {
+  return {
+    startDistanceM: distanceAtTime(to, timeAtDistance(from, range.startDistanceM)),
+    endDistanceM: distanceAtTime(to, timeAtDistance(from, range.endDistanceM)),
+  };
 }
 
 /** The range to crop to, or null when it would trim next to nothing off either end. */
