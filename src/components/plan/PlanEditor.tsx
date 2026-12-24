@@ -21,8 +21,9 @@ import { isUnits, type Units } from "@/lib/units";
 import { useStoredState } from "../useStoredState";
 import { GoalBar } from "./GoalBar";
 import { PlanCourse } from "./PlanCourse";
-import { PlanLegRow } from "./PlanLegRow";
+import { PlanLegRow, type PlannedGel } from "./PlanLegRow";
 import { formatClock } from "./planText";
+import { RaceSheet } from "./RaceSheet";
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
@@ -32,7 +33,7 @@ const newGel = (distanceM: number): Gel => ({ id: crypto.randomUUID(), distanceM
 const GEL_INTERVALS_MIN = [30, 40, 45, 60];
 
 /** The goal, the course and a slider for every leg. */
-export function PlanEditor({ analysis }: { analysis: RaceAnalysis }) {
+export function PlanEditor({ name, analysis }: { name: string; analysis: RaceAnalysis }) {
   const [plan, setPlan] = useState<RacePlan>(EMPTY_PLAN);
   const [highlightedLegId, setHighlightedLegId] = useState<string | null>(null);
   const [gelIntervalMin, setGelIntervalMin] = useState(45);
@@ -43,7 +44,7 @@ export function PlanEditor({ analysis }: { analysis: RaceAnalysis }) {
   const finishM = legs[legs.length - 1].endDistanceM;
 
   const gelsByLeg = useMemo(() => {
-    const byLeg: Record<string, (Gel & { clockSec: number })[]> = {};
+    const byLeg: Record<string, PlannedGel[]> = {};
     for (const gel of [...plan.gels].sort((a, b) => a.distanceM - b.distanceM)) {
       const { id } = legAtDistance(planned, gel.distanceM).leg;
       (byLeg[id] ??= []).push({ ...gel, clockSec: clockAtDistance(planned, gel.distanceM) });
@@ -64,7 +65,8 @@ export function PlanEditor({ analysis }: { analysis: RaceAnalysis }) {
 
   return (
     <>
-      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-zinc-300 bg-(--background) pb-2 pt-2 sm:gap-3 sm:pt-3 dark:border-zinc-700">
+      <RaceSheet name={name} planned={planned} raceSec={raceSec} notes={plan.notes} gelsByLeg={gelsByLeg} units={units} />
+      <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-zinc-300 bg-(--background) pb-2 pt-2 sm:gap-3 sm:pt-3 print:hidden dark:border-zinc-700">
         <GoalBar
           previousSec={totalSec(legs)}
           planSec={raceSec}
@@ -118,9 +120,12 @@ export function PlanEditor({ analysis }: { analysis: RaceAnalysis }) {
               </button>
             </>
           )}
+          <button type="button" onClick={() => window.print()} className="ml-auto underline underline-offset-2">
+            Print race sheet
+          </button>
         </div>
       </div>
-      <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-zinc-500 md:grid">
+      <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-zinc-500 md:grid print:hidden">
         <span>Clock</span>
         <span>Leg</span>
         <span className="flex justify-between">
@@ -130,7 +135,7 @@ export function PlanEditor({ analysis }: { analysis: RaceAnalysis }) {
         </span>
         <span className="text-right">Planned</span>
       </div>
-      <ol>
+      <ol className="print:hidden">
         {planned.map((row) => (
           <PlanLegRow
             key={row.leg.id}

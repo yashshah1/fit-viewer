@@ -1,7 +1,7 @@
 import { formatDuration, formatHoursMinutes } from "@/lib/format";
 import type { PlanLeg } from "@/lib/plan/planLegs";
 import type { PlannedLeg } from "@/lib/plan/racePlan";
-import { formatDistance, type Units } from "@/lib/units";
+import { formatDistance, formatPace, paceInUnits, type Units } from "@/lib/units";
 
 const LONG_RACE_SEC = 2 * 3600;
 
@@ -10,6 +10,11 @@ export const formatClock = (clockSec: number, raceSec: number): string =>
   raceSec > LONG_RACE_SEC ? formatHoursMinutes(clockSec) : formatDuration(clockSec);
 
 export const formatPlace = (distanceM: number, units: Units): string => `${units} ${formatDistance(distanceM, units, 1)}`;
+
+export function formatLegPace({ leg, plannedSec }: PlannedLeg, units: Units): string {
+  const paceSecPerKm = plannedSec / ((leg.endDistanceM - leg.startDistanceM) / 1000);
+  return `${formatPace(paceInUnits(paceSecPerKm, units), units)}/${units}`;
+}
 
 export function legTitle(leg: PlanLeg, units: Units): string {
   if (leg.kind === "aid") return "Aid station";

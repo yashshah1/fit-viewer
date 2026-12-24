@@ -5,10 +5,10 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
 import { formatDuration } from "@/lib/format";
 import { maxChangeSec, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
-import { formatDistance, formatPace, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
+import { formatDistance, METRES_PER_UNIT, type Units } from "@/lib/units";
 import { DraftInput } from "./DraftInput";
 import { LegSlider } from "./LegSlider";
-import { changeText, formatClock, legDetail, legTitle } from "./planText";
+import { changeText, formatClock, formatLegPace, legDetail, legTitle } from "./planText";
 
 export type PlannedGel = Gel & { clockSec: number };
 
@@ -35,7 +35,6 @@ export function PlanLegRow(props: Props) {
   const isAid = leg.kind === "aid";
   const title = legTitle(leg, units);
   const change = changeText(leg, savedSec);
-  const paceSecPerKm = plannedSec / ((leg.endDistanceM - leg.startDistanceM) / 1000);
 
   return (
     <li
@@ -54,11 +53,7 @@ export function PlanLegRow(props: Props) {
         <span className="text-right tabular-nums md:order-1">
           <span className="block font-medium">
             {formatDuration(plannedSec)}
-            {!isAid && (
-              <span className="ml-2 text-sm font-normal text-zinc-500">
-                {formatPace(paceInUnits(paceSecPerKm, units), units)}/{units}
-              </span>
-            )}
+            {!isAid && <span className="ml-2 text-sm font-normal text-zinc-500">{formatLegPace(row, units)}</span>}
           </span>
           <span
             className="block text-sm"

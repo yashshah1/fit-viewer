@@ -24,3 +24,10 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
+
+/* Printing with background graphics on would otherwise fill the paper with the dark theme. */
+@media print {
+  body {
+    background: white;
+  }
+}

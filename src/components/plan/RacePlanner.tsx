@@ -114,7 +114,7 @@ export function RacePlanner() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-5 text-sm text-zinc-500">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-5 text-sm text-zinc-500 print:hidden">
         <h1 className="text-lg font-bold tracking-tight text-(--foreground)">{race.name}</h1>
         <FileInputLabel accept=".fit,.gpx" onFile={handleFile} className="underline underline-offset-2">
           Use another file
@@ -139,5 +139,5 @@ export function RacePlanner() {
 function PreviousRacePlan({ race }: { race: LoadedRace }) {
   // Trail races ignore the distance mode; road races are planned over their official distance.
   const analysis = useMemo(() => analyzeRace(race.track, detectRaceType(race.track), "official"), [race]);
-  return <PlanEditor analysis={analysis} />;
+  return <PlanEditor name={race.name} analysis={analysis} />;
 }
