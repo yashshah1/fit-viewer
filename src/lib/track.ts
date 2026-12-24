@@ -10,6 +10,10 @@ export type TrackPoint = {
   powerW?: number;
   /** Steps per minute, counting both feet. */
   cadenceSpm?: number;
+  /** Ground covered by one step. */
+  stepLengthM?: number;
+  /** How long each foot stays on the ground; it grows as a runner tires. */
+  groundContactMs?: number;
 };
 
 /** Seconds from the first sample in the file. */

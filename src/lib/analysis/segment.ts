@@ -23,6 +23,8 @@ export type SegmentStats = {
   avgHeartRateBpm?: number;
   avgPowerW?: number;
   avgCadenceSpm?: number;
+  avgStepLengthM?: number;
+  avgGroundContactMs?: number;
   ascentM?: number;
   descentM?: number;
   /** The row's share of the watch's calorie total; set on trail splits and Terrain rows only. */

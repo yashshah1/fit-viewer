@@ -13,6 +13,8 @@ type SyntheticRecord = {
   lon?: number;
   heartRateBpm?: number;
   cadencePerLeg?: number;
+  stepLengthMm?: number;
+  groundContactMs?: number;
 };
 
 function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = [], events: EventMesg[] = []): ArrayBuffer {
@@ -32,6 +34,8 @@ function encodeActivity(records: SyntheticRecord[], splits: SplitMesg[] = [], ev
       positionLong: record.lon == null ? undefined : Math.round(record.lon * DEGREES_TO_SEMICIRCLES),
       heartRate: record.heartRateBpm,
       cadence: record.cadencePerLeg,
+      stepLength: record.stepLengthMm,
+      stanceTime: record.groundContactMs,
     };
     encoder.onMesg(Profile.MesgNum.RECORD, recordMesg);
   }
@@ -71,6 +75,19 @@ describe("parseFitFile", () => {
 
     expect(track[0]).toMatchObject({ heartRateBpm: 140, cadenceSpm: 180 });
     expect(track[1].heartRateBpm).toBeUndefined();
+  });
+
+  it("reads running form, treating the zeros a watch logs while standing as no reading", () => {
+    const { track } = parseFitFile(
+      encodeActivity([
+        { offsetSec: 0, distanceM: 0, stepLengthMm: 1270, groundContactMs: 219 },
+        { offsetSec: 1, distanceM: 3, stepLengthMm: 0, groundContactMs: 0 },
+      ]),
+    );
+
+    expect(track[0]).toMatchObject({ stepLengthM: 1.27, groundContactMs: 219 });
+    expect(track[1].stepLengthM).toBeUndefined();
+    expect(track[1].groundContactMs).toBeUndefined();
   });
 
   it("drops records without distance and keeps records without GPS", () => {

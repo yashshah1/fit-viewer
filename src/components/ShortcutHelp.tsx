@@ -11,7 +11,7 @@ const SHORTCUTS: [keys: string, action: string][] = [
   ["Esc", "Clear the selection"],
   ["s", "Smooth the chart"],
   ["b", "Switch the chart between lines and bars"],
-  ["1 – 4", "Show or hide pace, elevation, heart rate, power"],
+  ["1 – 5", "Show or hide pace, elevation, heart rate, power, form"],
   ["← →", "Move along the course (chart focused)"],
   ["Shift + ← →", "Jump a whole km or mile"],
   ["[  ]", "Start or end the selection at the cursor"],

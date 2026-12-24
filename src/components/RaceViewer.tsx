@@ -72,7 +72,7 @@ const RouteMap = dynamic(() => import("./RouteMap"), {
 });
 
 const SMOOTHING_WINDOW_M = 100;
-const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate", "calories"];
+const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", "gap", "heartRate", "power", "cadence", "verticalRate", "stepLength", "groundContact", "calories"];
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 /** A beer mile is charted on a time grid; 100 m takes about 25 s at its pace. */
 const BEER_MILE_SMOOTHING_RADIUS = Math.round(25 / BEER_MILE_STEP_SEC / 2);
@@ -354,7 +354,9 @@ export function RaceViewer() {
   /** A table row the user clicked; the map frames it without zooming the chart. */
   const [mapFocusRange, setMapFocusRange] = useState<DistanceRange | null>(null);
   const [mapResetCount, setMapResetCount] = useState(0);
-  const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenPanels", [], isPanelKeys);
+  // Form starts hidden because its two panels push the others off a laptop screen. The setting was renamed when
+  // Form was added, since choices saved before then would have shown it.
+  const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenChartPanels", ["form"], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
   const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
   /** The comparison race ran this course the other way round, so it's played backwards to line up. */
@@ -651,6 +653,7 @@ export function RaceViewer() {
   }, [analysis, loadedRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const isFlatRace = isTrackRace(raceType) || raceType === "beer-mile";
+  const hasForm = samples?.some((sample) => sample.stepLengthM != null || sample.groundContactMs != null) ?? false;
   const flatRaceHiddenPanels: PanelKey[] = isFlatRace ? ["elevation"] : [];
   const chartStyle = isTrackRace(raceType) ? trackChartStyle : roadChartStyle;
   // On a track pace is called per lap.
@@ -1083,7 +1086,7 @@ export function RaceViewer() {
                 units={units}
                 chartStyle={chartStyle}
                 onChartStyleChange={setChartStyle}
-                unavailablePanels={flatRaceHiddenPanels}
+                unavailablePanels={[...flatRaceHiddenPanels, ...(hasForm ? [] : ["form" as const])]}
                 selection={selection}
                 isZoomed={zoomRange != null}
                 onToggleZoom={toggleZoom}

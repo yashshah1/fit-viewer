@@ -11,6 +11,8 @@ export type ChartSample = {
   altitudeM?: number;
   heartRateBpm?: number;
   powerW?: number;
+  stepLengthM?: number;
+  groundContactMs?: number;
 };
 
 export const CHART_STEP_M = 50;
@@ -18,8 +20,8 @@ export const BEER_MILE_STEP_SEC = 2;
 /** About 200 m at beer mile pace, the same stretch road pace is measured over. */
 const BEER_MILE_PACE_WINDOW_SEC = 50;
 
-type SensorKey = "altitudeM" | "heartRateBpm" | "powerW";
-const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW"];
+type SensorKey = "altitudeM" | "heartRateBpm" | "powerW" | "stepLengthM" | "groundContactMs";
+const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW", "stepLengthM", "groundContactMs"];
 
 /**
  * Resamples the track onto an even distance grid so charts line up with the

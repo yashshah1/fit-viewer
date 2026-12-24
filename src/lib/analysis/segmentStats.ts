@@ -15,6 +15,8 @@ export function segmentStats(track: TrackPoint[], span: Span, profile: GradeProf
     avgPowerW: mean(inside.map((point) => point.powerW)),
     // Watches log cadence 0 for many moving seconds (often while hiking), so zeros mean "no reading".
     avgCadenceSpm: mean(inside.map((point) => (point.cadenceSpm ? point.cadenceSpm : undefined))),
+    avgStepLengthM: mean(inside.map((point) => point.stepLengthM)),
+    avgGroundContactMs: mean(inside.map((point) => point.groundContactMs)),
     ascentM: hasAltitude ? ascentM : undefined,
     descentM: hasAltitude ? descentM : undefined,
   };

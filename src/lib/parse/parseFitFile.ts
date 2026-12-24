@@ -39,6 +39,9 @@ export function parseFitFile(fileBytes: ArrayBuffer): ParsedRace {
           powerW: record.power,
           // Garmin records running cadence per leg; double it to get steps per minute.
           cadenceSpm: cadence == null ? undefined : (cadence + (fractionalCadence ?? 0)) * 2,
+          // Watches log 0 for form they couldn't measure, such as while standing; the file has millimetres.
+          stepLengthM: record.stepLength ? record.stepLength / 1000 : undefined,
+          groundContactMs: record.stanceTime || undefined,
         },
       ];
     },

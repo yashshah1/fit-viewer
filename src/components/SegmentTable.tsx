@@ -49,10 +49,10 @@ type Props = {
  */
 const STICKY_CELL = "sticky left-0 z-10 bg-inherit pr-3 shadow-[inset_-1px_0_0_var(--chart-grid)]";
 
-export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "elevation" | "grade" | "verticalRate" | "calories";
+export type ColumnKey = "distance" | "pace" | "gap" | "heartRate" | "power" | "cadence" | "stepLength" | "groundContact" | "elevation" | "grade" | "verticalRate" | "calories";
 
 /** Every tab's columns unless it sets its own; distance only means something for uneven sections like Terrain. */
-export const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "grade", "verticalRate", "calories"];
+export const DEFAULT_COLUMN_ORDER: ColumnKey[] = ["pace", "gap", "heartRate", "power", "cadence", "elevation", "stepLength", "groundContact", "grade", "verticalRate", "calories"];
 
 type Column = {
   key: ColumnKey;
@@ -90,6 +90,18 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
     header: "Cad",
     title: "Average cadence while moving, steps per minute",
     value: (s) => (isStandingStill(s) ? null : rounded(s.avgCadenceSpm)),
+  },
+  {
+    key: "stepLength",
+    header: "Step m",
+    title: "Average length of one step",
+    value: (s) => (isStandingStill(s) ? null : (s.avgStepLengthM?.toFixed(2) ?? null)),
+  },
+  {
+    key: "groundContact",
+    header: "GCT",
+    title: "Ground contact time: how long each foot stays on the ground, in milliseconds",
+    value: (s) => (isStandingStill(s) ? null : rounded(s.avgGroundContactMs)),
   },
   {
     key: "elevation",

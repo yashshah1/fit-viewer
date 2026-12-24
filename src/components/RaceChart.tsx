@@ -47,15 +47,17 @@ type Props = {
   clockLegs: Segment[] | null;
 };
 
-export type PanelKey = "pace" | "elevation" | "heartRate" | "power";
+/** "form" shows step length and ground contact, a panel each, because they're read together. */
+export type PanelKey = "pace" | "elevation" | "heartRate" | "power" | "form";
 export type ChartStyle = "line" | "bars";
 
-/** In display order; keys 1–4 toggle them in this order. Elevation is the grey backdrop behind every panel. */
+/** In display order; keys 1–5 toggle them in this order. Elevation is the grey backdrop behind every panel. */
 export const PANEL_LABELS: { key: PanelKey; label: string }[] = [
   { key: "pace", label: "Pace" },
   { key: "elevation", label: "Elevation" },
   { key: "heartRate", label: "Heart rate" },
   { key: "power", label: "Power" },
+  { key: "form", label: "Form" },
 ];
 
 type Panel = {
@@ -104,6 +106,24 @@ const panelsFor = (paceUnit: PaceUnit): Panel[] => [
     value: (s) => s.powerW,
     barValue: (segment) => (isBeer(segment) ? undefined : segment.avgPowerW),
     format: (v) => `${Math.round(v)} W`,
+    extent: (values) => pad(robustExtent(values, 0.01), 0.08),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  },
+  {
+    key: "form",
+    title: "Step length m",
+    value: (s) => s.stepLengthM,
+    barValue: (segment) => (isBeer(segment) ? undefined : segment.avgStepLengthM),
+    format: (v) => `${v.toFixed(2)} m`,
+    extent: (values) => pad(robustExtent(values, 0.01), 0.08),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  },
+  {
+    key: "form",
+    title: "Ground contact ms",
+    value: (s) => s.groundContactMs,
+    barValue: (segment) => (isBeer(segment) ? undefined : segment.avgGroundContactMs),
+    format: (v) => `${Math.round(v)} ms`,
     extent: (values) => pad(robustExtent(values, 0.01), 0.08),
     ticks: (min, max) => niceTicks(min, max, 3),
   },
@@ -351,7 +371,7 @@ export function RaceChart({
           height={height}
           tabIndex={0}
           role="img"
-          aria-label="Pace, heart rate and power over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
+          aria-label="Pace, heart rate, power and running form over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
           onKeyDown={handleKeyDown}
           onBlur={() => (bars ? onHoverSegment(null) : onHoverDistance(null))}
           className="block outline-none"
