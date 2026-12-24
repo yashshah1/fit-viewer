@@ -44,6 +44,8 @@ export type Comparison = ComparisonNames & {
   samples: ChartSample[];
   /** Where the reference race's own clock and distance start, for running gaps measured from the gun. */
   referenceStart: { distanceM: number; elapsedSec: number };
+  /** What the other race's own clock read at its start, or where the routes met when only a shared stretch is compared. */
+  otherStartSec: number;
   /** Replaces the chart's default explanation of how the two were lined up. */
   note?: string;
   /** Where on the reference axis the two races shared the route, when only that stretch is compared. */
@@ -80,6 +82,7 @@ export function buildComparison(
     delta,
     samples: aligned.length >= 2 ? chartSamples(aligned) : [],
     referenceStart: { distanceM, elapsedSec },
+    otherStartSec: other[0].elapsedSec,
   };
 }
 
@@ -100,7 +103,7 @@ export function buildSharedStretchComparison(
   const referenceFirst = reference.find((point) => point.distanceM >= shared.reference.startDistanceM) ?? reference[0];
   const otherFirst = other.find((point) => point.distanceM >= shared.comparison.startDistanceM) ?? other[0];
   const referenceStart = { distanceM: referenceFirst.distanceM, elapsedSec: referenceFirst.elapsedSec };
-  const base = { ...names, alignment: "course" as const, isSameCourse: true, track: other, referenceStart };
+  const base = { ...names, alignment: "course" as const, isSameCourse: true, track: other, referenceStart, otherStartSec: otherFirst.elapsedSec };
   if (referenceStretch.length < 2 || otherStretch.length < 2) return { ...base, aligned: [], delta: [], samples: [] };
 
   // croppedTrack counts both from zero; shift back onto the reference's axis and the other race's own clock.

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { axisView, beerMileAxis, distanceAxis } from "./chartAxis";
+import { trackFromPace, trackFromStretches } from "@/lib/analysis/testTracks";
+import type { TrackPoint } from "@/lib/track";
+import { axisView, beerMileAxis, distanceAxis, raceClockAxis } from "./chartAxis";
+import { clockSamples, raceClockTimes } from "./chartSamples";
 
 describe("distanceAxis", () => {
   // Every 50 m at 4:00 /km.
@@ -53,6 +56,37 @@ describe("beerMileAxis", () => {
       { value: 120, label: "2:00" },
       { value: 180, label: "3:00" },
     ]);
+  });
+});
+
+describe("raceClockAxis", () => {
+  const axisFor = (track: TrackPoint[]) => raceClockAxis(track, clockSamples(track, raceClockTimes(track)));
+
+  it("counts from the start of the race, not from when the watch was started", () => {
+    const track = trackFromPace(2000, () => 300).map((point) => ({ ...point, elapsedSec: point.elapsedSec + 45 }));
+    const axis = axisFor(track);
+
+    expect(axis.full).toEqual([45, 645]);
+    expect(axis.ticks(45, 645, 2, "km")).toEqual([
+      { value: 45, label: "0:00" },
+      { value: 345, label: "5:00" },
+      { value: 645, label: "10:00" },
+    ]);
+  });
+
+  it("tells apart the moments of a stop", () => {
+    // 1 km at 4 m/s, five minutes at an aid station, then another 1 km.
+    // 800 s over 40 steps of 50 m puts a sample every 20 s.
+    const axis = axisFor(trackFromStretches([[250, 4], [300, 0], [250, 4]]));
+
+    expect(axis.pointAt(300)).toMatchObject({ distanceM: 1000, elapsedSec: 300 });
+    expect(axis.pointAt(507)).toMatchObject({ distanceM: 1000, elapsedSec: 500 });
+    expect(axis.rangeOf({ startDistanceM: 500, endDistanceM: 1200 })).toEqual([125, 600]);
+  });
+
+  it("jumps further in a race of more than an hour", () => {
+    expect(axisFor(trackFromPace(5000, () => 300)).jump("km")).toBe(30);
+    expect(axisFor(trackFromPace(20_000, () => 300)).jump("km")).toBe(300);
   });
 });
 

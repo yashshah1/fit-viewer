@@ -11,7 +11,7 @@ const START_FINISH_SNAP_M = 30;
  * Off-route stretches shorter than this are usually a few noisy GPS fixes;
  * interpolating across them is more useful than a hole in the chart.
  */
-const MAX_INTERPOLATED_GAP_M = 100;
+export const MAX_INTERPOLATED_GAP_M = 100;
 
 export type CourseDeltaPoint = {
   /** Position on the reference course, in the reference track's `distanceM`. */

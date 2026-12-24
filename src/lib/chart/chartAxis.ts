@@ -1,6 +1,8 @@
+import { timeAtDistance } from "@/lib/analysis/interpolate";
 import type { Span } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { formatDuration } from "@/lib/format";
+import type { TrackPoint } from "@/lib/track";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
 import { distanceAtBarTime, timeAtBarDistance } from "./barTimeline";
 import { durationTicks, niceTicks } from "./scale";
@@ -29,7 +31,9 @@ export type ChartAxis = {
   jump: (units: Units) => number;
 };
 
-const CLOCK_JUMP_SEC = 30;
+const SHORT_RACE_JUMP_SEC = 30;
+const LONG_RACE_JUMP_SEC = 300;
+const LONG_RACE_SEC = 3600;
 
 /** Lays the race out by distance. The pointer snaps to `points`, which must be evenly spaced along the course. */
 export function distanceAxis(points: RacePoint[]): ChartAxis {
@@ -49,16 +53,47 @@ export function distanceAxis(points: RacePoint[]): ChartAxis {
   };
 }
 
+/**
+ * Lays a race out along its clock, which reads zero at the start of `track` even if the watch was started earlier.
+ * The pointer snaps to `points`, which must be evenly spaced in time.
+ */
+export function raceClockAxis(track: TrackPoint[], points: RacePoint[]): ChartAxis {
+  const startSec = track[0].elapsedSec;
+  const finishSec = track[track.length - 1].elapsedSec;
+  return clockAxis({
+    full: [startSec, finishSec],
+    rangeOf: (range) => [timeAtDistance(track, range.startDistanceM), timeAtDistance(track, range.endDistanceM)],
+    pointAt: (elapsedSec) => nearestOnGrid(points, elapsedSec, (point) => point.elapsedSec),
+    jumpSec: finishSec - startSec > LONG_RACE_SEC ? LONG_RACE_JUMP_SEC : SHORT_RACE_JUMP_SEC,
+  });
+}
+
 /** Lays a beer mile out along the race clock, since a beer takes time but covers no distance. `legs` are its beers and laps. */
 export function beerMileAxis(legs: Span[]): ChartAxis {
-  return {
+  return clockAxis({
     full: [legs[0].startSec, legs[legs.length - 1].endSec],
-    valueOf: (point) => point.elapsedSec,
-    spanOf: (span) => [span.startSec, span.endSec],
     rangeOf: (range) => [timeAtBarDistance(legs, range.startDistanceM, "start"), timeAtBarDistance(legs, range.endDistanceM, "end")],
     pointAt: (elapsedSec) => ({ distanceM: distanceAtBarTime(legs, elapsedSec), elapsedSec }),
-    ticks: (from, to, targetCount) => durationTicks(from, to, targetCount).map((tick) => ({ value: tick, label: formatDuration(tick) })),
-    jump: () => CLOCK_JUMP_SEC,
+    jumpSec: SHORT_RACE_JUMP_SEC,
+  });
+}
+
+function clockAxis({
+  full,
+  rangeOf,
+  pointAt,
+  jumpSec,
+}: Pick<ChartAxis, "full" | "rangeOf" | "pointAt"> & { jumpSec: number }): ChartAxis {
+  const [startSec] = full;
+  return {
+    full,
+    valueOf: (point) => point.elapsedSec,
+    spanOf: (span) => [span.startSec, span.endSec],
+    rangeOf,
+    pointAt,
+    ticks: (from, to, targetCount) =>
+      durationTicks(from - startSec, to - startSec, targetCount).map((tick) => ({ value: startSec + tick, label: formatDuration(tick) })),
+    jump: () => jumpSec,
   };
 }
 

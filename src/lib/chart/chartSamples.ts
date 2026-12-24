@@ -6,7 +6,7 @@ import type { TrackPoint } from "@/lib/track";
 export type ChartSample = {
   distanceM: number;
   elapsedSec: number;
-  /** Missing while standing still to drink a beer, when pace means nothing. */
+  /** Missing on a time grid while standing still, such as to drink a beer, when pace means nothing. */
   paceSecPerKm?: number;
   altitudeM?: number;
   heartRateBpm?: number;
@@ -17,8 +17,13 @@ export type ChartSample = {
 
 export const CHART_STEP_M = 50;
 export const BEER_MILE_STEP_SEC = 2;
-/** About 200 m at beer mile pace, the same stretch road pace is measured over. */
-const BEER_MILE_PACE_WINDOW_SEC = 50;
+const PACE_WINDOW_STEPS = 4;
+/** Watch distance advances in jumps, so a shorter window reads as standing between them. */
+const MIN_STANDING_WINDOW_SEC = 10;
+/** 40:00 /km, slower than a steep hike. GPS drifts at up to about 0.3 m/s while a runner stands still. */
+const STANDING_SPEED_MPS = 1000 / (40 * 60);
+/** About 200 m at beer mile pace, the same stretch road pace is measured over. Anything shorter shows GPS noise. */
+const MIN_PACE_WINDOW_SEC = 50;
 
 type SensorKey = "altitudeM" | "heartRateBpm" | "powerW" | "stepLengthM" | "groundContactMs";
 const SENSOR_KEYS: SensorKey[] = ["altitudeM", "heartRateBpm", "powerW", "stepLengthM", "groundContactMs"];
@@ -57,41 +62,88 @@ export function chartSamples(track: TrackPoint[], stepM = CHART_STEP_M, paceWind
 }
 
 /**
+ * Samples a race at evenly spaced clock times, for a chart laid out by time. Pace is blank while standing,
+ * when it means nothing, and leaves the standing out of the running either side.
+ */
+export function clockSamples(track: TrackPoint[], timesSec: number[]): ChartSample[] {
+  const stepSec = timesSec.length > 1 ? timesSec[1] - timesSec[0] : 1;
+  const paces = movingPaces(track, timesSec, stepSec);
+  return samplesAtTimes(track, timesSec, stepSec, (_, index) => paces[index]);
+}
+
+/** Clock times from start to finish, as far apart as the race took on average to cover a step of the distance grid. */
+export function raceClockTimes(track: TrackPoint[]): number[] {
+  const start = track[0];
+  const finish = track[track.length - 1];
+  const steps = (finish.distanceM - start.distanceM) / CHART_STEP_M;
+  return evenTimes(track, Math.max(1, Math.round((finish.elapsedSec - start.elapsedSec) / steps)));
+}
+
+/**
  * Resamples a beer mile onto an even time grid, since a beer takes time but covers no distance and
  * a distance grid would skip it, losing the heart rate while drinking. Pace is measured within each
  * lap only, so the beers either side don't slow it.
  */
 export function beerMileChartSamples(track: TrackPoint[], legs: Segment[], stepSec = BEER_MILE_STEP_SEC): ChartSample[] {
-  const startSec = track[0].elapsedSec;
-  const finishSec = track[track.length - 1].elapsedSec;
-  const samples: ChartSample[] = [];
-  let pointIndex = 0;
-
-  for (let elapsedSec = startSec; elapsedSec <= finishSec; elapsedSec += stepSec) {
+  return samplesAtTimes(track, evenTimes(track, stepSec), stepSec, (elapsedSec) => {
     const leg = legs.find((candidate) => elapsedSec >= candidate.startSec && elapsedSec <= candidate.endSec);
-    const bucketEndSec = elapsedSec + stepSec / 2;
+    return leg && leg.beerMileLeg !== "beer" ? lapPaceAt(track, leg, elapsedSec) : undefined;
+  });
+}
+
+function evenTimes(track: TrackPoint[], stepSec: number): number[] {
+  const startSec = track[0].elapsedSec;
+  const count = Math.floor((track[track.length - 1].elapsedSec - startSec) / stepSec) + 1;
+  return Array.from({ length: count }, (_, index) => startSec + index * stepSec);
+}
+
+function samplesAtTimes(
+  track: TrackPoint[],
+  timesSec: number[],
+  stepSec: number,
+  paceAt: (elapsedSec: number, index: number) => number | undefined,
+): ChartSample[] {
+  let pointIndex = 0;
+  return timesSec.map((elapsedSec, index) => {
     const bucket: TrackPoint[] = [];
-    while (pointIndex < track.length && track[pointIndex].elapsedSec < bucketEndSec) {
+    while (pointIndex < track.length && track[pointIndex].elapsedSec < elapsedSec + stepSec / 2) {
       if (track[pointIndex].elapsedSec >= elapsedSec - stepSec / 2) bucket.push(track[pointIndex]);
       pointIndex++;
     }
     // Watches that record only while moving leave gaps; borrow the next point's readings.
     const readings = bucket.length > 0 ? bucket : track.slice(pointIndex, pointIndex + 1);
 
-    const sample: ChartSample = {
-      distanceM: distanceAtTime(track, elapsedSec),
-      elapsedSec,
-      paceSecPerKm: leg && leg.beerMileLeg !== "beer" ? lapPaceAt(track, leg, elapsedSec) : undefined,
-    };
+    const sample: ChartSample = { distanceM: distanceAtTime(track, elapsedSec), elapsedSec, paceSecPerKm: paceAt(elapsedSec, index) };
     for (const key of SENSOR_KEYS) sample[key] = mean(readings.map((point) => point[key]));
-    samples.push(sample);
-  }
-  return samples;
+    return sample;
+  });
+}
+
+/** Pace around each time, over the steps within about 200 m of it that weren't spent standing; missing where the runner stood. */
+function movingPaces(track: TrackPoint[], timesSec: number[], stepSec: number): (number | undefined)[] {
+  const startSec = track[0].elapsedSec;
+  const finishSec = track[track.length - 1].elapsedSec;
+  const covered = (aroundSec: number, windowSec: number) => {
+    const fromSec = Math.max(startSec, aroundSec - windowSec / 2);
+    const toSec = Math.min(finishSec, aroundSec + windowSec / 2);
+    return { sec: toSec - fromSec, distanceM: distanceAtTime(track, toSec) - distanceAtTime(track, fromSec) };
+  };
+  const steps = timesSec.map((elapsedSec) => {
+    const nearby = covered(elapsedSec, Math.max(stepSec, MIN_STANDING_WINDOW_SEC));
+    return { ...covered(elapsedSec, stepSec), isStanding: nearby.distanceM < STANDING_SPEED_MPS * nearby.sec };
+  });
+  const radius = Math.round(Math.max(PACE_WINDOW_STEPS, MIN_PACE_WINDOW_SEC / stepSec) / 2);
+  return steps.map(({ isStanding }, index) => {
+    if (isStanding) return undefined;
+    const moving = steps.slice(Math.max(0, index - radius), index + radius + 1).filter((step) => !step.isStanding);
+    const distanceM = moving.reduce((sum, step) => sum + step.distanceM, 0);
+    return distanceM > 0 ? moving.reduce((sum, step) => sum + step.sec, 0) / (distanceM / 1000) : undefined;
+  });
 }
 
 function lapPaceAt(track: TrackPoint[], lap: Segment, elapsedSec: number): number | undefined {
-  const fromSec = Math.max(lap.startSec, elapsedSec - BEER_MILE_PACE_WINDOW_SEC / 2);
-  const toSec = Math.min(lap.endSec, elapsedSec + BEER_MILE_PACE_WINDOW_SEC / 2);
+  const fromSec = Math.max(lap.startSec, elapsedSec - MIN_PACE_WINDOW_SEC / 2);
+  const toSec = Math.min(lap.endSec, elapsedSec + MIN_PACE_WINDOW_SEC / 2);
   const distanceM = distanceAtTime(track, toSec) - distanceAtTime(track, fromSec);
   return distanceM > 0 ? (toSec - fromSec) / (distanceM / 1000) : undefined;
 }

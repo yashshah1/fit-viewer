@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { trackFromPace } from "@/lib/analysis/testTracks";
+import { trackFromPace, trackFromStretches } from "@/lib/analysis/testTracks";
 import type { TrackPoint } from "@/lib/track";
-import { blendSamples, chartSamples, smoothSamples, type ChartSample } from "./chartSamples";
+import { blendSamples, chartSamples, clockSamples, raceClockTimes, smoothSamples, type ChartSample } from "./chartSamples";
 import { niceTicks, durationTicks, robustExtent } from "./scale";
 
 describe("chartSamples", () => {
@@ -29,6 +29,34 @@ describe("chartSamples", () => {
     expect(samples[0].heartRateBpm).toBe(145);
     expect(samples[1].altitudeM).toBe(14);
     expect(samples[0].powerW).toBeUndefined();
+  });
+});
+
+describe("clockSamples", () => {
+  it("samples a race about as often as the distance grid does", () => {
+    // 10 km at 5:00 /km covers 50 m in 15 s.
+    const track = trackFromPace(10_000, () => 300);
+    const times = raceClockTimes(track);
+
+    expect(times.slice(0, 3)).toEqual([0, 15, 30]);
+    expect(times).toHaveLength(chartSamples(track).length);
+  });
+
+  // 1 km at 4 m/s, five minutes standing while the GPS drifts, then another 1 km.
+  const stopped = trackFromStretches([[250, 4], [300, 0.3], [250, 4]]);
+  const samples = clockSamples(stopped, Array.from({ length: 81 }, (_, index) => index * 10));
+  const paceAt = (elapsedSec: number) => samples.find((sample) => sample.elapsedSec === elapsedSec)!.paceSecPerKm;
+
+  it("leaves pace blank while standing", () => {
+    expect(paceAt(100)).toBeCloseTo(250, 6);
+    expect(paceAt(400)).toBeUndefined();
+    expect(paceAt(700)).toBeCloseTo(250, 6);
+  });
+
+  it("doesn't let a stop slow the running either side of it", () => {
+    // Only the step across the edge of the stop mixes in; averaging over all 50 s would give about 346.
+    expect(paceAt(240)).toBeLessThan(280);
+    expect(paceAt(560)).toBeLessThan(280);
   });
 });
 

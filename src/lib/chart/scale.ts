@@ -20,7 +20,7 @@ export function niceTicks(min: number, max: number, targetCount: number): number
 /** Ticks for pace and clock axes, stepped in whole seconds a runner would read off a watch. */
 export function durationTicks(minSec: number, maxSec: number, targetCount: number): number[] {
   const roughStep = (maxSec - minSec) / Math.max(1, targetCount);
-  const step = [5, 10, 15, 20, 30, 60, 120, 300].find((candidate) => candidate >= roughStep) ?? 600;
+  const step = [5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1800, 3600].find((candidate) => candidate >= roughStep) ?? 7200;
   const ticks: number[] = [];
   for (let tick = Math.ceil(minSec / step) * step; tick <= maxSec; tick += step) ticks.push(tick);
   return ticks;
