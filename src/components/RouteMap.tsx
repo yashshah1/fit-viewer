@@ -323,24 +323,41 @@ function ResizeWithContainer({ isFramingRef }: { isFramingRef: FramingRef }) {
 
 type FramingRef = { current: boolean };
 
+/** Left free around a framed path, both sides together. */
+const FRAME_PADDING_PX = 48;
+
 /**
  * Fits the path in view. `frameKey` names what's framed (a stretch or the whole course, plus the reset count), and the map only
  * reframes when it changes, so a re-render with the same stretch never undoes the user's own zooming.
  */
 function FrameOnChange({ path, frameKey, isFramingRef }: { path: LatLon[]; frameKey: string; isFramingRef: FramingRef }) {
   const map = useMap();
+  /** On a phone the map starts behind the Chart tab, with no size to fit a route into until it's opened. */
+  const isWaitingForSize = useRef(false);
   const frame = useEffectEvent(() => {
     if (path.length < 2) return;
+    const { x: widthPx, y: heightPx } = map.getSize();
+    // Leaflet answers with its closest zoom when there's no room to fit the path, so ask only once there is.
+    isWaitingForSize.current = Math.min(widthPx, heightPx) <= FRAME_PADDING_PX;
+    if (isWaitingForSize.current) return;
     const bounds = latLngBounds(path);
-    const fittingZoom = map.getBoundsZoom(bounds, false, point(48, 48));
-    // A map that hasn't been laid out yet has no size to fit into.
-    if (!Number.isFinite(fittingZoom)) return;
+    const fittingZoom = map.getBoundsZoom(bounds, false, point(FRAME_PADDING_PX, FRAME_PADDING_PX));
     // Without animation Leaflet fires its move events during setView, while the flag is up.
     isFramingRef.current = true;
     map.setView(bounds.getCenter(), fittingZoom, { animate: false });
     isFramingRef.current = false;
   });
   useEffect(() => frame(), [frameKey]);
+  useEffect(() => {
+    // Only when a framing was missed, so opening the tab again keeps the user's own zoom.
+    const frameIfMissed = () => {
+      if (isWaitingForSize.current) frame();
+    };
+    map.on("resize", frameIfMissed);
+    return () => {
+      map.off("resize", frameIfMissed);
+    };
+  }, [map]);
   return null;
 }
 
