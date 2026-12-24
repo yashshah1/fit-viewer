@@ -13,6 +13,7 @@ import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { stopSegments } from "@/lib/analysis/stops";
 import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName } from "@/lib/analysis/unitSplits";
 import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
+import { beerMileAxis, distanceAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
@@ -303,7 +304,8 @@ export function RaceViewer() {
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
-  const [hoveredDistanceM, setHoveredDistanceM] = useState<number | null>(null);
+  /** The moment of the race under the chart's cursor, which the map marks too. */
+  const [cursor, setCursor] = useState<RacePoint | null>(null);
   const [isChartSmoothed, setIsChartSmoothed] = useStoredState("smooth", false, isBoolean);
   const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
   // On a track the pace of each lap matters more than the swings within it, so track races start with bars.
@@ -461,14 +463,18 @@ export function RaceViewer() {
     const rawSamples = beerMile ? beerMileChartSamples(measuredTrack, beerMile.legs) : chartSamples(measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS) : rawSamples;
   }, [analysis, isChartSmoothed]);
+  const axis = useMemo(
+    () => analysis && samples && (analysis.beerMile ? beerMileAxis(analysis.beerMile.legs) : distanceAxis(samples)),
+    [analysis, samples],
+  );
 
   /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
   function zoomChart(factor: number) {
     if (!samples || samples.length < 2) return;
     const full = { startDistanceM: samples[0].distanceM, endDistanceM: samples[samples.length - 1].distanceM };
     const view = zoomRange ?? full;
-    const isCursorInView = hoveredDistanceM != null && hoveredDistanceM >= view.startDistanceM && hoveredDistanceM <= view.endDistanceM;
-    const anchorM = isCursorInView ? hoveredDistanceM : (view.startDistanceM + view.endDistanceM) / 2;
+    const isCursorInView = cursor != null && cursor.distanceM >= view.startDistanceM && cursor.distanceM <= view.endDistanceM;
+    const anchorM = isCursorInView ? cursor.distanceM : (view.startDistanceM + view.endDistanceM) / 2;
     setZoomRange(zoomedRange(zoomRange, full, factor, anchorM));
   }
 
@@ -627,7 +633,7 @@ export function RaceViewer() {
   const barTab = activeTab?.isSequential ? activeTab : tabs.find((tab) => tab.id === "splits");
   const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
   // Bars are hovered a whole row at a time, so there's no single point to mark.
-  const cursorDistanceM = bars ? null : hoveredDistanceM;
+  const visibleCursor = bars ? null : cursor;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -1045,12 +1051,12 @@ export function RaceViewer() {
             raceName={loadedRace.name}
             // A ghost runs this race's own route, so there's no second line to draw.
             comparison={comparisonRace ? comparison : null}
-            hoveredDistanceM={cursorDistanceM}
+            hoveredDistanceM={visibleCursor?.distanceM ?? null}
             focusRange={mapFocusRange ?? zoomRange}
           />
         }
         chart={
-          samples && (
+          samples && axis && (
             <>
               <ChartToolbar
                 units={units}
@@ -1071,6 +1077,7 @@ export function RaceViewer() {
               />
               <div className="min-h-0 flex-1">
                 <RaceChart
+                  axis={axis}
                   samples={samples}
                   units={units}
                   paceUnit={paceUnit}
@@ -1082,11 +1089,11 @@ export function RaceViewer() {
                   hiddenPanels={[...hiddenPanels, ...flatRaceHiddenPanels]}
                   comparison={comparison}
                   raceName={loadedRace.name}
-                  hoveredDistanceM={cursorDistanceM}
-                  onHoverDistance={setHoveredDistanceM}
+                  cursor={visibleCursor}
+                  onCursorChange={setCursor}
                   bars={bars}
                   onHoverSegment={setHoveredSegmentId}
-                  clockLegs={analysis.beerMile?.legs ?? null}
+                  beers={analysis.beerMile?.legs.filter((leg) => leg.beerMileLeg === "beer") ?? []}
                 />
               </div>
             </>

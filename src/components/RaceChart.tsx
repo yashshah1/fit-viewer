@@ -14,15 +14,17 @@ import {
 } from "react";
 import type { Segment, Span } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import { distanceAtBarTime, timeAtBarDistance } from "@/lib/chart/barTimeline";
+import { axisView, gridStep, nearestOnGrid, type ChartAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
-import { formatDistance, formatPace, METRES_PER_UNIT, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
+import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 
 type Props = {
+  /** What the chart is laid out along; `samples` must be evenly spaced on it. */
+  axis: ChartAxis;
   samples: ChartSample[];
   units: Units;
   paceUnit: PaceUnit;
@@ -35,16 +37,13 @@ type Props = {
   /** A second race drawn against this one; its samples are already on this race's distance axis. */
   comparison: Comparison | null;
   raceName: string;
-  hoveredDistanceM: number | null;
-  onHoverDistance: (distanceM: number | null) => void;
+  cursor: RacePoint | null;
+  onCursorChange: (cursor: RacePoint | null) => void;
   /** Rows to draw as one bar each instead of lines, such as laps; null draws lines. */
   bars: Segment[] | null;
   onHoverSegment: (segmentId: string | null) => void;
-  /**
-   * A beer mile's beers and laps. A beer takes time but covers no distance, so when these are given the chart
-   * is laid out along the race clock, and `samples` must sit on a time grid.
-   */
-  clockLegs: Segment[] | null;
+  /** A beer mile's beers, shaded behind the lines; empty for any other race. */
+  beers: Segment[];
 };
 
 /** "form" shows step length and ground contact, a panel each, because they're read together. */
@@ -168,7 +167,6 @@ const PANEL_GAP = 30;
 const TRANSITION_MS = 350;
 /** Space between neighbouring bars so each lap reads as its own block. */
 const BAR_GAP_PX = 2;
-const SHIFT_JUMP_SEC = 30;
 /** Narrower beer bands drop their time label rather than spill onto the laps beside them. */
 const BEER_LABEL_MIN_WIDTH_PX = 28;
 /** How far below the lowest bar the panel extends, as a share of the bars' own range. */
@@ -177,6 +175,7 @@ const BAR_FLOOR_SHARE = 0.4;
 const MIN_DRAG_PX = 4;
 
 export function RaceChart({
+  axis,
   samples: targetSamples,
   units,
   paceUnit,
@@ -188,18 +187,16 @@ export function RaceChart({
   hiddenPanels,
   comparison,
   raceName,
-  hoveredDistanceM,
-  onHoverDistance,
+  cursor,
+  onCursorChange,
   bars,
   onHoverSegment,
-  clockLegs,
+  beers,
 }: Props) {
   const allSamples = useTweenedSamples(targetSamples, TRANSITION_MS);
   const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
-  // On a clock axis the pointer's time is kept here, since every moment of a beer shares one distance.
-  const [pointerSec, setPointerSec] = useState<number | null>(null);
   const { ref: containerRef, element: containerElement, width, height: paneHeight } = useElementSize<HTMLDivElement>();
   const plotRef = useRef<SVGRectElement>(null);
   const latestZoom = useRef({ allSamples, zoomRange, onZoomChange });
@@ -236,31 +233,23 @@ export function RaceChart({
   const height = MARGIN.top + panels.length * (panelHeight + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
   const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
   const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
-  const x = (distanceM: number) => MARGIN.left + ((distanceM - firstM) / (lastM - firstM)) * plotWidth;
-  const [firstSec, lastSec] = clockLegs ? clockRange(clockLegs, zoomRange) : [0, 1];
-  const xAtSec = (elapsedSec: number) => MARGIN.left + ((elapsedSec - firstSec) / (lastSec - firstSec)) * plotWidth;
-  const sampleX = (sample: ChartSample) => (clockLegs ? xAtSec(sample.elapsedSec) : x(sample.distanceM));
-  const spanX = (span: Span): [number, number] =>
-    clockLegs ? [xAtSec(span.startSec), xAtSec(span.endSec)] : [x(span.startDistanceM), x(span.endDistanceM)];
-  const rangeX = (range: DistanceRange): [number, number] =>
-    clockLegs
-      ? [xAtSec(timeAtBarDistance(clockLegs, range.startDistanceM, "start")), xAtSec(timeAtBarDistance(clockLegs, range.endDistanceM, "end"))]
-      : [x(range.startDistanceM), x(range.endDistanceM)];
+  const [firstValue, lastValue] = axisView(axis, zoomRange);
+  const x = (value: number) => MARGIN.left + ((value - firstValue) / (lastValue - firstValue)) * plotWidth;
+  const sampleX = (sample: ChartSample) => x(axis.valueOf(sample));
+  const toPixels = ([from, to]: [number, number]): [number, number] => [x(from), x(to)];
+  const spanX = (span: Span) => toPixels(axis.spanOf(span));
+  const rangeX = (range: DistanceRange) => toPixels(axis.rangeOf(range));
   const panelTop = (index: number) => MARGIN.top + index * (panelHeight + PANEL_GAP);
 
-  const hoveredSample =
-    hoveredDistanceM == null
-      ? null
-      : clockLegs
-        ? nearestSampleAtSec(samples, pointerSec ?? timeAtBarDistance(clockLegs, hoveredDistanceM, "start"))
-        : nearestSample(samples, hoveredDistanceM);
+  const hoveredSample = cursor && nearestOnGrid(samples, axis.valueOf(cursor), axis.valueOf);
   const hoveredComparisonSample =
-    hoveredSample && comparisonSamples?.length ? nearestSample(comparisonSamples, hoveredSample.distanceM) : null;
+    hoveredSample && comparisonSamples?.length ? nearestOnGrid(comparisonSamples, hoveredSample.distanceM, (sample) => sample.distanceM) : null;
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
   const visibleBars =
-    bars?.filter((bar) =>
-      clockLegs ? bar.endSec > firstSec && bar.startSec < lastSec : bar.endDistanceM > firstM && bar.startDistanceM < lastM,
-    ) ?? null;
+    bars?.filter((bar) => {
+      const [start, end] = axis.spanOf(bar);
+      return end > firstValue && start < lastValue;
+    }) ?? null;
   // In bar mode the hovered row stands in for a cursor, from the chart or from the table.
   const hoveredBar = visibleBars?.find((bar) => bar.id === highlightedSegment?.id) ?? null;
   /** The comparison's pace over the bar's stretch, marked on each pace bar. */
@@ -270,42 +259,34 @@ export function RaceChart({
     return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), paceUnit);
   };
 
-  function pointerFraction(event: MouseEvent<SVGRectElement>): number {
+  function pointAtPointer(event: MouseEvent<SVGRectElement>): RacePoint {
     const bounds = event.currentTarget.getBoundingClientRect();
-    return Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    const fraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / bounds.width));
+    return axis.pointAt(firstValue + fraction * (lastValue - firstValue));
   }
 
-  function distanceAtPointer(event: MouseEvent<SVGRectElement>): number {
-    const fraction = pointerFraction(event);
-    if (clockLegs) return distanceAtBarTime(clockLegs, firstSec + fraction * (lastSec - firstSec));
-    return nearestSample(samples, firstM + fraction * (lastM - firstM)).distanceM;
-  }
-
-  /** Found by time on a clock axis, since a beer and the laps either side of it meet at one distance. */
-  function barAtPointer(event: MouseEvent<SVGRectElement>): Segment | null {
-    if (clockLegs) {
-      const elapsedSec = firstSec + pointerFraction(event) * (lastSec - firstSec);
-      return visibleBars?.find((bar) => elapsedSec >= bar.startSec && elapsedSec <= bar.endSec) ?? null;
-    }
-    const distanceM = distanceAtPointer(event);
-    return visibleBars?.find((bar) => distanceM >= bar.startDistanceM && distanceM <= bar.endDistanceM) ?? null;
+  function barAt(point: RacePoint): Segment | null {
+    const value = axis.valueOf(point);
+    return (
+      visibleBars?.find((bar) => {
+        const [start, end] = axis.spanOf(bar);
+        return value >= start && value <= end;
+      }) ?? null
+    );
   }
 
   function handlePointerDown(event: PointerEvent<SVGRectElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragStart.current = { distanceM: distanceAtPointer(event), clientX: event.clientX };
+    dragStart.current = { distanceM: pointAtPointer(event).distanceM, clientX: event.clientX };
   }
 
   function handlePointerMove(event: PointerEvent<SVGRectElement>) {
-    const distanceM = distanceAtPointer(event);
-    if (bars) onHoverSegment(barAtPointer(event)?.id ?? null);
-    else {
-      if (clockLegs) setPointerSec(firstSec + pointerFraction(event) * (lastSec - firstSec));
-      onHoverDistance(distanceM);
-    }
+    const point = pointAtPointer(event);
+    if (bars) onHoverSegment(barAt(point)?.id ?? null);
+    else onCursorChange(point);
     const start = dragStart.current;
     if (start && Math.abs(event.clientX - start.clientX) >= MIN_DRAG_PX) {
-      setDraftSelection(orderedRange(start.distanceM, distanceM));
+      setDraftSelection(orderedRange(start.distanceM, point.distanceM));
     }
   }
 
@@ -317,7 +298,7 @@ export function RaceChart({
 
   /** Double-click inside the selection zooms to it; anywhere else zooms back out. */
   function handleDoubleClick(event: MouseEvent<SVGRectElement>) {
-    const distanceM = distanceAtPointer(event);
+    const { distanceM } = pointAtPointer(event);
     const isInsideSelection =
       selection != null && distanceM >= selection.startDistanceM && distanceM <= selection.endDistanceM;
     onZoomChange(isInsideSelection ? selection : null);
@@ -339,15 +320,11 @@ export function RaceChart({
       onHoverSegment(visibleBars[Math.min(visibleBars.length - 1, Math.max(0, index))].id);
     } else {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      // Shift jumps a whole km or mile, or half a minute on a clock axis.
-      const samplesPerJump = clockLegs
-        ? Math.round(SHIFT_JUMP_SEC / (samples[1].elapsedSec - samples[0].elapsedSec))
-        : Math.round(METRES_PER_UNIT[units] / sampleSpacingM(samples));
+      const samplesPerJump = Math.round(axis.jump(units) / gridStep(samples, axis.valueOf));
       const step = direction * (event.shiftKey ? samplesPerJump : 1);
       if (step === 0) return;
       const nextIndex = Math.min(samples.length - 1, Math.max(0, (hoveredIndex < 0 ? 0 : hoveredIndex) + step));
-      if (clockLegs) setPointerSec(samples[nextIndex].elapsedSec);
-      onHoverDistance(samples[nextIndex].distanceM);
+      onCursorChange(samples[nextIndex]);
     }
     event.preventDefault();
   }
@@ -373,7 +350,7 @@ export function RaceChart({
           role="img"
           aria-label="Pace, heart rate, power and running form over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
           onKeyDown={handleKeyDown}
-          onBlur={() => (bars ? onHoverSegment(null) : onHoverDistance(null))}
+          onBlur={() => (bars ? onHoverSegment(null) : onCursorChange(null))}
           className="block outline-none"
         >
           {panels.map((panel, panelIndex) => {
@@ -424,9 +401,9 @@ export function RaceChart({
                     ))}
                   </>
                 )}
-                {clockLegs && !panelBars && (
+                {beers.length > 0 && !panelBars && (
                   <g clipPath={`url(#${clipId})`}>
-                    {clockLegs.filter(isBeer).map((beer) => {
+                    {beers.map((beer) => {
                       const [startX, endX] = spanX(beer);
                       return (
                         <BeerBand
@@ -524,15 +501,8 @@ export function RaceChart({
             );
           })}
 
-          {(clockLegs
-            ? durationTicks(firstSec, lastSec, Math.max(2, Math.floor(plotWidth / 80))).map((tick) => ({ tick, tickX: xAtSec(tick), label: formatDuration(tick) }))
-            : niceTicks(firstM / METRES_PER_UNIT[units], lastM / METRES_PER_UNIT[units], Math.max(2, Math.floor(plotWidth / 80))).map((tick) => ({
-                tick,
-                tickX: x(tick * METRES_PER_UNIT[units]),
-                label: `${tick} ${units}`,
-              }))
-          ).map(({ tick, tickX, label }) => (
-            <text key={tick} x={tickX} y={height - 8} textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
+          {axis.ticks(firstValue, lastValue, Math.max(2, Math.floor(plotWidth / 80)), units).map(({ value, label }) => (
+            <text key={value} x={x(value)} y={height - 8} textAnchor="middle" className="fill-[var(--chart-text)] text-[11px] tabular-nums">
               {label}
             </text>
           ))}
@@ -560,9 +530,8 @@ export function RaceChart({
             onPointerUp={handlePointerUp}
             onPointerMove={handlePointerMove}
             onPointerLeave={() => {
-              setPointerSec(null);
               if (bars) onHoverSegment(null);
-              else onHoverDistance(null);
+              else onCursorChange(null);
             }}
             onDoubleClick={handleDoubleClick}
           />
@@ -584,7 +553,7 @@ export function RaceChart({
             comparisonSample={hoveredComparisonSample}
             panels={panels}
             showsElevation={showsElevation}
-            beerLabel={clockLegs?.find((leg) => isBeer(leg) && hoveredSample.elapsedSec >= leg.startSec && hoveredSample.elapsedSec <= leg.endSec)?.label}
+            beerLabel={beers.find((beer) => hoveredSample.elapsedSec >= beer.startSec && hoveredSample.elapsedSec <= beer.endSec)?.label}
             units={units}
             left={sampleX(hoveredSample)}
             containerWidth={width}
@@ -813,34 +782,8 @@ function samplesInRange(samples: ChartSample[], range: DistanceRange): ChartSamp
   return samples.slice(Math.max(0, firstInside - 1), lastInside + 2);
 }
 
-/** The stretch of race clock a time axis shows: the whole race, or the zoomed distances read off the bars. */
-function clockRange(bars: Segment[], zoomRange: DistanceRange | null): [number, number] {
-  const wholeRace: [number, number] = [bars[0].startSec, bars[bars.length - 1].endSec];
-  if (!zoomRange) return wholeRace;
-  const zoomed: [number, number] = [
-    timeAtBarDistance(bars, zoomRange.startDistanceM, "start"),
-    timeAtBarDistance(bars, zoomRange.endDistanceM, "end"),
-  ];
-  return zoomed[1] > zoomed[0] ? zoomed : wholeRace;
-}
-
 function orderedRange(aM: number, bM: number): DistanceRange {
   return { startDistanceM: Math.min(aM, bM), endDistanceM: Math.max(aM, bM) };
-}
-
-function sampleSpacingM(samples: ChartSample[]): number {
-  return samples.length > 1 ? samples[1].distanceM - samples[0].distanceM : 1;
-}
-
-function nearestSampleAtSec(samples: ChartSample[], elapsedSec: number): ChartSample {
-  const stepSec = samples.length > 1 ? samples[1].elapsedSec - samples[0].elapsedSec : 1;
-  const index = Math.round((elapsedSec - samples[0].elapsedSec) / stepSec);
-  return samples[Math.min(samples.length - 1, Math.max(0, index))];
-}
-
-function nearestSample(samples: ChartSample[], distanceM: number): ChartSample {
-  const index = Math.round((distanceM - samples[0].distanceM) / sampleSpacingM(samples));
-  return samples[Math.min(samples.length - 1, Math.max(0, index))];
 }
 
 /** Bars grow from the bottom of the panel, so the lowest needs room below it or it reads as zero. */
