@@ -23,7 +23,7 @@ type Props = {
   weather: { reference: ReactNode; other: ReactNode } | null;
   /** Each race's course and what can be done about it; null for a ghost, which runs this race's course. */
   courses: { reference: ReactNode; other: ReactNode } | null;
-  /** Switches how two races sharing part of their route are compared; absent otherwise. */
+  /** Switches how the races are compared: at the same place or time, and over what when they share only part of a route. */
   modeControl?: ReactNode;
 };
 

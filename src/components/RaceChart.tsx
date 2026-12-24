@@ -17,6 +17,7 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { axisView, gridStep, nearestOnGrid, type ChartAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import { comparisonDistanceDuring, sameTimeNote, type SameTime } from "@/lib/compare/sameTime";
 import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
@@ -36,6 +37,8 @@ type Props = {
   hiddenPanels: PanelKey[];
   /** A second race drawn against this one; its samples are already on this race's distance axis. */
   comparison: Comparison | null;
+  /** Set to compare the two races at the same race time instead of the same place; read at the times of `samples`. */
+  sameTime: SameTime | null;
   raceName: string;
   cursor: RacePoint | null;
   onCursorChange: (cursor: RacePoint | null) => void;
@@ -141,6 +144,19 @@ function deltaPanel(comparison: Comparison): Panel {
   };
 }
 
+/** Metres ahead of the comparison race at the same race time; positive means this race was ahead. */
+function distanceAheadPanel(comparison: Comparison, { gaps }: SameTime): Panel {
+  const aheadMByTime = new Map(gaps.map((gap) => [gap.elapsedSec, gap.aheadM]));
+  return {
+    key: "delta",
+    title: `${comparison.referenceLabel} ahead of ${comparison.label} (m)`,
+    value: (s) => aheadMByTime.get(s.elapsedSec),
+    format: (v) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v))} m`,
+    extent: (values) => pad([Math.min(0, ...values), Math.max(0, ...values)], 0.1, 50),
+    ticks: (min, max) => niceTicks(min, max, 3),
+  };
+}
+
 /**
  * The terrain fills the lower part of each panel so it sits behind the line rather than competing with it.
  * Its metres scale is labelled on the right; grid lines follow only the panel's own scale.
@@ -186,6 +202,7 @@ export function RaceChart({
   onZoomChange,
   hiddenPanels,
   comparison,
+  sameTime,
   raceName,
   cursor,
   onCursorChange,
@@ -194,7 +211,9 @@ export function RaceChart({
   beers,
 }: Props) {
   const allSamples = useTweenedSamples(targetSamples, TRANSITION_MS);
-  const samples = zoomRange ? samplesInRange(allSamples, zoomRange) : allSamples;
+  const [firstValue, lastValue] = axisView(axis, zoomRange);
+  const inView = (candidates: ChartSample[]) => (zoomRange ? samplesInView(candidates, axis, firstValue, lastValue) : candidates);
+  const samples = inView(allSamples);
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
   const { ref: containerRef, element: containerElement, width, height: paneHeight } = useElementSize<HTMLDivElement>();
@@ -206,8 +225,9 @@ export function RaceChart({
   useWheelZoom(containerElement, plotRef, latestZoom);
   const clipIdPrefix = useId();
 
-  const comparisonSamples = comparison && zoomRange ? samplesInRange(comparison.samples, zoomRange) : comparison?.samples;
-  const panels = [...(comparison ? [deltaPanel(comparison)] : []), ...panelsFor(paceUnit)].filter(
+  const comparisonSamples = comparison && inView(sameTime?.samples ?? comparison.samples);
+  const gapPanel = comparison && (sameTime ? distanceAheadPanel(comparison, sameTime) : deltaPanel(comparison));
+  const panels = [...(gapPanel ? [gapPanel] : []), ...panelsFor(paceUnit)].filter(
     (panel) =>
       !(panel.key !== "delta" && hiddenPanels.includes(panel.key)) &&
       // Pace is always measured, though a beer mile leaves it blank through the beers.
@@ -233,7 +253,6 @@ export function RaceChart({
   const height = MARGIN.top + panels.length * (panelHeight + PANEL_GAP) - PANEL_GAP + MARGIN.bottom;
   const firstM = zoomRange?.startDistanceM ?? samples[0].distanceM;
   const lastM = zoomRange?.endDistanceM ?? samples[samples.length - 1].distanceM;
-  const [firstValue, lastValue] = axisView(axis, zoomRange);
   const x = (value: number) => MARGIN.left + ((value - firstValue) / (lastValue - firstValue)) * plotWidth;
   const sampleX = (sample: ChartSample) => x(axis.valueOf(sample));
   const toPixels = ([from, to]: [number, number]): [number, number] => [x(from), x(to)];
@@ -242,8 +261,7 @@ export function RaceChart({
   const panelTop = (index: number) => MARGIN.top + index * (panelHeight + PANEL_GAP);
 
   const hoveredSample = cursor && nearestOnGrid(samples, axis.valueOf(cursor), axis.valueOf);
-  const hoveredComparisonSample =
-    hoveredSample && comparisonSamples?.length ? nearestOnGrid(comparisonSamples, hoveredSample.distanceM, (sample) => sample.distanceM) : null;
+  const hoveredComparisonSample = hoveredSample && comparisonSamples?.length ? comparisonSampleAt(comparisonSamples, hoveredSample) : null;
   const hoveredIndex = hoveredSample ? samples.indexOf(hoveredSample) : -1;
   const visibleBars =
     bars?.filter((bar) => {
@@ -252,12 +270,22 @@ export function RaceChart({
     }) ?? null;
   // In bar mode the hovered row stands in for a cursor, from the chart or from the table.
   const hoveredBar = visibleBars?.find((bar) => bar.id === highlightedSegment?.id) ?? null;
-  /** The comparison's pace over the bar's stretch, marked on each pace bar. */
+  /** The comparison's pace over the bar's stretch, or over the same minutes at the same time, marked on each pace bar. */
   const comparisonPace = (bar: Segment): number | undefined => {
     if (bar.endDistanceM <= bar.startDistanceM) return undefined;
+    if (comparison && sameTime) {
+      const coveredM = comparisonDistanceDuring(comparison, bar.startSec, bar.endSec);
+      return coveredM ? paceInUnits(bar.durationSec / (coveredM / 1000), paceUnit) : undefined;
+    }
     const otherSec = comparison && comparisonTimeForSpan(comparison, bar.startDistanceM, bar.endDistanceM);
     return otherSec == null ? undefined : paceInUnits(otherSec / ((bar.endDistanceM - bar.startDistanceM) / 1000), paceUnit);
   };
+
+  /** The other race's sample at the hovered time or place; at the same time there's none once it has finished. */
+  function comparisonSampleAt(candidates: ChartSample[], hovered: ChartSample): ChartSample | null {
+    if (sameTime) return candidates.find((sample) => sample.elapsedSec === hovered.elapsedSec) ?? null;
+    return nearestOnGrid(candidates, hovered.distanceM, (sample) => sample.distanceM);
+  }
 
   function pointAtPointer(event: MouseEvent<SVGRectElement>): RacePoint {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -338,7 +366,7 @@ export function RaceChart({
           <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
           <LegendKey colorVar="--chart-series-2" label={`${comparison.label} · ${comparison.name}`} />
           <span className="text-zinc-500">
-            {comparison.note ?? alignmentNote(comparison.alignment)}
+            {sameTime ? sameTimeNote(comparison) : (comparison.note ?? alignmentNote(comparison.alignment))}
           </span>
         </div>
       )}
@@ -348,7 +376,7 @@ export function RaceChart({
           height={height}
           tabIndex={0}
           role="img"
-          aria-label="Pace, heart rate, power and running form over distance, over a grey elevation profile. Arrow keys move along the course (Shift for a whole km or mile); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
+          aria-label="Pace, heart rate, power and running form through the race, over a grey elevation profile. Arrow keys move along it (Shift for a bigger step); [ and ] set a selection at the cursor; Escape clears it. Pinch or Ctrl and scroll to zoom; scroll sideways to pan when zoomed."
           onKeyDown={handleKeyDown}
           onBlur={() => (bars ? onHoverSegment(null) : onCursorChange(null))}
           className="block outline-none"
@@ -550,6 +578,8 @@ export function RaceChart({
         {!bars && hoveredSample && (
           <ChartTooltip
             sample={hoveredSample}
+            clockSec={hoveredSample.elapsedSec - allSamples[0].elapsedSec}
+            runners={comparison && sameTime ? runnersAt(comparison, sameTime, hoveredSample) : []}
             comparisonSample={hoveredComparisonSample}
             panels={panels}
             showsElevation={showsElevation}
@@ -584,8 +614,21 @@ function LegendKey({ colorVar, label }: { colorVar: string; label: string }) {
   );
 }
 
+/** How far a runner had got at the hovered time. */
+type RunnerDistance = { label: string; colorVar: string; distanceM: number };
+
+function runnersAt(comparison: Comparison, { gaps }: SameTime, sample: ChartSample): RunnerDistance[] {
+  const gap = gaps.find((candidate) => candidate.elapsedSec === sample.elapsedSec);
+  return [
+    { label: comparison.referenceLabel, colorVar: "--chart-series", distanceM: sample.distanceM },
+    ...(gap ? [{ label: comparison.label, colorVar: "--chart-series-2", distanceM: gap.positionM }] : []),
+  ];
+}
+
 function ChartTooltip({
   sample,
+  clockSec,
+  runners,
   comparisonSample,
   panels,
   showsElevation,
@@ -595,6 +638,10 @@ function ChartTooltip({
   containerWidth,
 }: {
   sample: ChartSample;
+  /** Race time, counted from the start even if the watch was started earlier. */
+  clockSec: number;
+  /** Where each runner was when comparing at the same time; empty otherwise, when the distance heads the tooltip. */
+  runners: RunnerDistance[];
   comparisonSample: ChartSample | null;
   panels: Panel[];
   showsElevation: boolean;
@@ -612,8 +659,12 @@ function ChartTooltip({
     >
       <p className="mb-1 tabular-nums text-zinc-500">
         {beerLabel && `${beerLabel} · `}
-        {formatDistance(sample.distanceM, units)} {units} · {formatDuration(sample.elapsedSec)}
+        {runners.length === 0 && `${formatDistance(sample.distanceM, units)} ${units} · `}
+        {formatDuration(clockSec)}
       </p>
+      {runners.map(({ label, colorVar, distanceM }) => (
+        <TooltipRow key={colorVar} colorVar={colorVar} value={`${formatDistance(distanceM, units)} ${units}`} label={label} />
+      ))}
       {panels.map((panel) => {
         const value = panel.value(sample);
         const comparisonValue = panel.comparable && comparisonSample ? panel.value(comparisonSample) : undefined;
@@ -775,10 +826,10 @@ function pathFor(
   return path;
 }
 
-/** Samples inside the range plus one either side, so lines run to the chart edges. */
-function samplesInRange(samples: ChartSample[], range: DistanceRange): ChartSample[] {
-  const firstInside = samples.findIndex((sample) => sample.distanceM >= range.startDistanceM);
-  const lastInside = samples.findLastIndex((sample) => sample.distanceM <= range.endDistanceM);
+/** Samples between two axis values plus one either side, so lines run to the chart edges. */
+function samplesInView(samples: ChartSample[], axis: ChartAxis, firstValue: number, lastValue: number): ChartSample[] {
+  const firstInside = samples.findIndex((sample) => axis.valueOf(sample) >= firstValue);
+  const lastInside = samples.findLastIndex((sample) => axis.valueOf(sample) <= lastValue);
   return samples.slice(Math.max(0, firstInside - 1), lastInside + 2);
 }
 

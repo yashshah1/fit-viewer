@@ -8,7 +8,7 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents }
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import { comparisonDistanceAt, comparisonPathBetween, comparisonRangeOnTrack, type Comparison } from "@/lib/compare/comparison";
+import { comparisonPathBetween, comparisonRangeOnTrack, type Comparison } from "@/lib/compare/comparison";
 import type { TrackPoint } from "@/lib/track";
 import { useStoredState } from "./useStoredState";
 
@@ -43,6 +43,8 @@ type Props = {
   /** The compared race: drawn on this map when it ran the same course, or on a map of its own beside it otherwise. */
   comparison: Comparison | null;
   hoveredDistanceM: number | null;
+  /** Where the compared race was at the hovered moment, when that's somewhere of its own. */
+  comparisonCursor: LatLon | null;
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
 };
@@ -107,6 +109,7 @@ export default function RouteMap({
   isHighlightSelected,
   comparison,
   hoveredDistanceM,
+  comparisonCursor,
   focusRange,
 }: Props) {
   const [userMovedAtReset, setUserMovedAtReset] = useState<number | null>(null);
@@ -135,6 +138,9 @@ export default function RouteMap({
     return <p className="text-sm text-zinc-500">This file has no GPS positions to map.</p>;
   }
 
+  const hoveredPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
+  const referenceCursor: MapCursor[] = hoveredPosition ? [{ position: hoveredPosition, style: REFERENCE_STYLES.cursor }] : [];
+  const otherCursor: MapCursor[] = comparisonCursor ? [{ position: comparisonCursor, style: COMPARISON_STYLES.cursor }] : [];
   const panelProps = { basemap, isHighlightSelected, frameKey, onUserMove: () => setUserMovedAtReset(resetCount) };
   return (
     <div className="relative h-full min-h-[180px]">
@@ -145,7 +151,8 @@ export default function RouteMap({
           styles={REFERENCE_STYLES}
           label={ownMapComparison && `${ownMapComparison.referenceLabel} · ${raceName}`}
           highlight={highlightedSegment}
-          cursorDistanceM={hoveredDistanceM}
+          // This race's dot comes last, so it stays on top where the two meet.
+          cursors={ownMapComparison ? referenceCursor : [...otherCursor, ...referenceCursor]}
           focusRange={focusRange}
           sameCourseComparison={ownMapComparison ? null : comparison}
         />
@@ -156,7 +163,7 @@ export default function RouteMap({
             styles={COMPARISON_STYLES}
             label={`${ownMapComparison.label} · ${ownMapComparison.name}`}
             highlight={comparisonHighlight}
-            cursorDistanceM={hoveredDistanceM == null ? null : comparisonDistanceAt(ownMapComparison, hoveredDistanceM)}
+            cursors={otherCursor}
             focusRange={comparisonFocusRange}
             sameCourseComparison={null}
           />
@@ -193,6 +200,9 @@ export default function RouteMap({
   );
 }
 
+/** A dot marking where a runner was at the hovered moment. */
+type MapCursor = { position: LatLon; style: CircleMarkerOptions };
+
 type PanelProps = {
   /** The race this map shows; every distance below is on its own axis. */
   track: TrackPoint[];
@@ -202,7 +212,7 @@ type PanelProps = {
   label: string | null;
   highlight: DistanceRange | null;
   isHighlightSelected: boolean;
-  cursorDistanceM: number | null;
+  cursors: MapCursor[];
   focusRange: DistanceRange | null;
   /** A race on the same course, drawn on this map as a dashed line with its own highlight. */
   sameCourseComparison: Comparison | null;
@@ -219,7 +229,7 @@ function RoutePanel({
   label,
   highlight,
   isHighlightSelected,
-  cursorDistanceM,
+  cursors,
   focusRange,
   sameCourseComparison: comparison,
   frameKey,
@@ -259,7 +269,6 @@ function RoutePanel({
     const comparisonPath = comparison ? comparisonPathBetween(comparison, focusRange.startDistanceM, focusRange.endDistanceM) : [];
     return [...ownPath, ...comparisonPath];
   }, [track, focusRange, comparison]);
-  const cursorPosition = cursorDistanceM == null ? null : positionAtDistance(track, cursorDistanceM);
 
   return (
     <div className="relative h-full min-h-0">
@@ -290,7 +299,9 @@ function RoutePanel({
           />
         )}
         {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
-        {cursorPosition && <CircleMarker center={cursorPosition} radius={7} pathOptions={styles.cursor} />}
+        {cursors.map(({ position, style }) => (
+          <CircleMarker key={style.fillColor} center={position} radius={7} pathOptions={style} />
+        ))}
       </MapContainer>
       {label && (
         <p className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[55%] truncate rounded-md bg-white/95 px-2 py-0.5 text-xs text-zinc-700 shadow-sm dark:bg-zinc-900/95 dark:text-zinc-300">

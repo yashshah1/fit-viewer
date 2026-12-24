@@ -12,8 +12,8 @@ import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
 import { stopSegments } from "@/lib/analysis/stops";
 import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName } from "@/lib/analysis/unitSplits";
-import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
-import { beerMileAxis, distanceAxis, type RacePoint } from "@/lib/chart/chartAxis";
+import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, clockSamples, raceClockTimes, smoothSamples } from "@/lib/chart/chartSamples";
+import { beerMileAxis, distanceAxis, raceClockAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
@@ -31,6 +31,7 @@ import {
   type ComparisonNames,
 } from "@/lib/compare/comparison";
 import { matchStops } from "@/lib/compare/matchStops";
+import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
 import { raceLabels } from "@/lib/compare/raceLabels";
 import { ghostTrack, type GhostPlan } from "@/lib/compare/ghost";
 import { cropToSharedStretch, rangeByTime, type SharedRoute, type SharedStretch } from "@/lib/compare/crop";
@@ -294,6 +295,8 @@ function defaultDistanceMode(raceType: RaceType, previous: DistanceMode): Distan
 }
 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+const COMPARE_BY: readonly CompareBy[] = ["place", "time"];
+const isCompareBy = (value: unknown): value is CompareBy => COMPARE_BY.some((option) => option === value);
 const isChartStyle = (value: unknown): value is ChartStyle => value === "line" || value === "bars";
 const isPanelKeys = (value: unknown): value is PanelKey[] =>
   Array.isArray(value) && value.every((key) => PANEL_LABELS.some((panel) => panel.key === key));
@@ -342,6 +345,9 @@ export function RaceViewer() {
   /** This race as loaded, while it's shown cropped to match a shorter comparison; stopping the comparison restores it. */
   const [uncroppedRace, setUncroppedRace] = useState<LoadedRace | null>(null);
   const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
+  const [compareBy, setCompareBy] = useStoredState<CompareBy>("compareBy", "place", isCompareBy);
+  /** The chart is laid out by race clock, to compare where the two runners were at the same time. */
+  const isSameTime = compareBy === "time" && (comparisonRace != null || ghostPlan != null);
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
   const [loadingComparisonId, setLoadingComparisonId] = useState<number | null>(null);
@@ -460,13 +466,18 @@ export function RaceViewer() {
   const samples = useMemo(() => {
     if (!analysis) return null;
     const { beerMile, measuredTrack } = analysis;
-    const rawSamples = beerMile ? beerMileChartSamples(measuredTrack, beerMile.legs) : chartSamples(measuredTrack);
+    const rawSamples = beerMile
+      ? beerMileChartSamples(measuredTrack, beerMile.legs)
+      : isSameTime
+        ? clockSamples(measuredTrack, raceClockTimes(measuredTrack))
+        : chartSamples(measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS) : rawSamples;
-  }, [analysis, isChartSmoothed]);
-  const axis = useMemo(
-    () => analysis && samples && (analysis.beerMile ? beerMileAxis(analysis.beerMile.legs) : distanceAxis(samples)),
-    [analysis, samples],
-  );
+  }, [analysis, isChartSmoothed, isSameTime]);
+  const axis = useMemo(() => {
+    if (!analysis || !samples) return null;
+    if (analysis.beerMile) return beerMileAxis(analysis.beerMile.legs);
+    return isSameTime ? raceClockAxis(analysis.measuredTrack, samples) : distanceAxis(samples);
+  }, [analysis, samples, isSameTime]);
 
   /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
   function zoomChart(factor: number) {
@@ -539,6 +550,12 @@ export function RaceViewer() {
     comparisonCourse.snap,
     comparisonCourse.course,
   ]);
+  const sameTime = useMemo(() => {
+    if (!isSameTime || !comparison || !samples) return null;
+    const read = sameTimeComparison(comparison, samples);
+    const radius = analysis?.beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS;
+    return isChartSmoothed ? { ...read, samples: smoothSamples(read.samples, radius) } : read;
+  }, [isSameTime, comparison, samples, analysis, isChartSmoothed]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -976,16 +993,21 @@ export function RaceViewer() {
           comparison: isComparingRace && sharedRoute?.mode === "crop" && sharedRoute.route.comparison != null,
         }}
         modeControl={
-          isComparingRace &&
-          sharedRoute && (
-            <ComparisonModeSelect
-              options={sharedRouteModeOptions(sharedRoute.route, (uncroppedRace ?? loadedRace).name, sharedRoute.race.name)}
-              mode={sharedRoute.mode}
-              onChange={(mode) => compareOnSharedRoute(sharedRoute.race, sharedRoute.route, mode)}
-              label="How to compare the races' shared route"
-              className="border-zinc-300 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
-            />
-          )
+          <>
+            {isComparingRace && sharedRoute && (
+              <ComparisonModeSelect
+                options={sharedRouteModeOptions(sharedRoute.route, (uncroppedRace ?? loadedRace).name, sharedRoute.race.name)}
+                mode={sharedRoute.mode}
+                onChange={(mode) => compareOnSharedRoute(sharedRoute.race, sharedRoute.route, mode)}
+                label="How to compare the races' shared route"
+                className="border-zinc-300 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+              />
+            )}
+            <span className="flex items-center gap-2">
+              Compare at
+              <SegmentedControl options={COMPARE_BY} value={compareBy} onChange={setCompareBy} label={(option) => `Same ${option}`} />
+            </span>
+          </>
         }
         onStartGhost={() => {
           setComparisonRace(null);
@@ -1052,6 +1074,7 @@ export function RaceViewer() {
             // A ghost runs this race's own route, so there's no second line to draw.
             comparison={comparisonRace ? comparison : null}
             hoveredDistanceM={visibleCursor?.distanceM ?? null}
+            comparisonCursor={comparison && visibleCursor && comparisonCursorPosition(comparison, visibleCursor, compareBy)}
             focusRange={mapFocusRange ?? zoomRange}
           />
         }
@@ -1088,6 +1111,7 @@ export function RaceViewer() {
                   onZoomChange={setZoomRange}
                   hiddenPanels={[...hiddenPanels, ...flatRaceHiddenPanels]}
                   comparison={comparison}
+                  sameTime={sameTime}
                   raceName={loadedRace.name}
                   cursor={visibleCursor}
                   onCursorChange={setCursor}
