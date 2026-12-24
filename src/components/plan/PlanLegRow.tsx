@@ -1,0 +1,173 @@
+"use client";
+
+import { faPlus, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { useState } from "react";
+import { formatDuration } from "@/lib/format";
+import { maxChangeSec, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
+import { formatDistance, formatPace, METRES_PER_UNIT, paceInUnits, type Units } from "@/lib/units";
+import { DraftInput } from "./DraftInput";
+import { LegSlider } from "./LegSlider";
+import { changeText, formatClock, legDetail, legTitle } from "./planText";
+
+export type PlannedGel = Gel & { clockSec: number };
+
+type Props = {
+  row: PlannedLeg;
+  raceSec: number;
+  units: Units;
+  isSetByHand: boolean;
+  isHighlighted: boolean;
+  note: string | undefined;
+  gels: PlannedGel[];
+  onHover: (legId: string | null) => void;
+  onChange: (savedSec: number) => void;
+  onReset: () => void;
+  onNoteChange: (note: string | null) => void;
+  onAddGel: () => void;
+  onGelChange: (gel: Gel) => void;
+  onGelRemove: (gelId: string) => void;
+};
+
+export function PlanLegRow(props: Props) {
+  const { row, raceSec, units, isSetByHand, isHighlighted, note, gels, onHover, onChange, onReset, onNoteChange, onAddGel } = props;
+  const { leg, savedSec, plannedSec, arriveSec } = row;
+  const isAid = leg.kind === "aid";
+  const title = legTitle(leg, units);
+  const change = changeText(leg, savedSec);
+  const paceSecPerKm = plannedSec / ((leg.endDistanceM - leg.startDistanceM) / 1000);
+
+  return (
+    <li
+      onPointerEnter={() => onHover(leg.id)}
+      onPointerLeave={() => onHover(null)}
+      className={`border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 ${isHighlighted ? "bg-zinc-100 dark:bg-zinc-900" : ""}`}
+    >
+      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-x-4 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem]">
+        <span className="tabular-nums text-zinc-500" title="Race clock when you get here">
+          {formatClock(arriveSec, raceSec)}
+        </span>
+        <span className="min-w-0">
+          <span className="block font-medium">{title}</span>
+          <span className="block text-sm text-zinc-500">{legDetail(row, units)}</span>
+        </span>
+        <span className="text-right tabular-nums md:order-1">
+          <span className="block font-medium">
+            {formatDuration(plannedSec)}
+            {!isAid && (
+              <span className="ml-2 text-sm font-normal text-zinc-500">
+                {formatPace(paceInUnits(paceSecPerKm, units), units)}/{units}
+              </span>
+            )}
+          </span>
+          <span
+            className="block text-sm"
+            style={{ color: savedSec === 0 ? "var(--chart-text)" : `var(${savedSec > 0 ? "--chart-series" : "--chart-series-2"})` }}
+          >
+            {change}
+          </span>
+        </span>
+        <div className="col-span-2 col-start-1 md:col-span-1 md:col-start-auto">
+          <LegSlider
+            savedSec={savedSec}
+            maxSec={maxChangeSec(leg)}
+            label={`${title}, compared with last time`}
+            valueText={`${change}, ${formatDuration(plannedSec)}`}
+            onChange={onChange}
+          />
+        </div>
+        <span className="flex items-center justify-end gap-1 text-sm md:order-2">
+          {isSetByHand && (
+            <button type="button" onClick={onReset} title="Back to last time" aria-label={`Set ${title} back to last time`} className={ROW_BUTTON}>
+              <FontAwesomeIcon icon={faRotateLeft} />
+            </button>
+          )}
+          <button type="button" onClick={onAddGel} aria-label={`Add a gel on ${title}`} className={ROW_BUTTON}>
+            <FontAwesomeIcon icon={faPlus} className="mr-1 text-xs" />
+            Gel
+          </button>
+          {note == null && (
+            <button type="button" onClick={() => onNoteChange("")} aria-label={`Add a note on ${title}`} className={ROW_BUTTON}>
+              <FontAwesomeIcon icon={faPlus} className="mr-1 text-xs" />
+              Note
+            </button>
+          )}
+        </span>
+      </div>
+      {(note != null || gels.length > 0) && (
+        <ul className="mt-1 flex flex-col gap-1 pl-[3.25rem] text-sm md:pl-[4.5rem]">
+          {note != null && (
+            <li>
+              <NoteInput note={note} onNoteChange={onNoteChange} label={`Note on ${title}`} />
+            </li>
+          )}
+          {gels.map((gel) => (
+            <GelLine key={gel.id} gel={gel} raceSec={raceSec} units={units} onChange={props.onGelChange} onRemove={props.onGelRemove} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+const ROW_BUTTON = "whitespace-nowrap rounded-md px-2 py-1 text-zinc-600 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800";
+const QUIET_INPUT =
+  "rounded-md border border-transparent bg-transparent px-2 py-0.5 hover:border-zinc-300 focus:border-zinc-400 focus:outline-none dark:hover:border-zinc-700";
+
+function NoteInput({ note, onNoteChange, label }: { note: string; onNoteChange: (note: string | null) => void; label: string }) {
+  // Opening an empty note is a request to type one; a note already written shouldn't steal focus.
+  const [isNew] = useState(note === "");
+  return (
+    <input
+      autoFocus={isNew}
+      value={note}
+      aria-label={label}
+      placeholder="Fill both bottles, poles out, keep it easy…"
+      onChange={(event) => onNoteChange(event.target.value)}
+      onBlur={() => note.trim() === "" && onNoteChange(null)}
+      className={`-ml-2 w-full ${QUIET_INPUT}`}
+    />
+  );
+}
+
+type GelLineProps = {
+  gel: PlannedGel;
+  raceSec: number;
+  units: Units;
+  onChange: (gel: Gel) => void;
+  onRemove: (gelId: string) => void;
+};
+
+function GelLine({ gel: { clockSec, ...gel }, raceSec, units, onChange, onRemove }: GelLineProps) {
+  function moveTo(text: string) {
+    const distance = Number(text);
+    if (text.trim() !== "" && Number.isFinite(distance)) onChange({ ...gel, distanceM: distance * METRES_PER_UNIT[units] });
+  }
+
+  return (
+    <li className="flex flex-wrap items-center gap-x-2">
+      <span aria-hidden className="h-3.5 w-1.5 shrink-0 rounded-full bg-(--chart-beer)" />
+      <span className="shrink-0 tabular-nums">Gel at {formatClock(clockSec, raceSec)}</span>
+      <label className="flex shrink-0 items-center text-zinc-500">
+        {units}
+        <DraftInput
+          value={formatDistance(gel.distanceM, units, 1)}
+          onCommit={moveTo}
+          inputMode="decimal"
+          aria-label={`Where to take this gel, in ${units}`}
+          className={`w-16 tabular-nums ${QUIET_INPUT}`}
+        />
+      </label>
+      <input
+        value={gel.note}
+        aria-label="Note on this gel"
+        placeholder="Which one, with water, caffeine…"
+        onChange={(event) => onChange({ ...gel, note: event.target.value })}
+        className={`order-last -ml-2 min-w-0 basis-full sm:order-none sm:ml-0 sm:flex-1 sm:basis-0 ${QUIET_INPUT}`}
+      />
+      <button type="button" onClick={() => onRemove(gel.id)} aria-label="Remove this gel" className={`ml-auto ${ROW_BUTTON}`}>
+        <FontAwesomeIcon icon={faXmark} />
+      </button>
+    </li>
+  );
+}
