@@ -35,6 +35,12 @@ describe("parseCourseGpx", () => {
     expect(parseCourseGpx(route, "file").points).toHaveLength(2);
   });
 
+  it("keeps the course's elevation when the file has it", () => {
+    const hilly = courseGpx(`
+      <trk><trkseg><trkpt lat="42.00" lon="-71.00"><ele>12.5</ele></trkpt><trkpt lat="42.01" lon="-71.00"></trkpt></trkseg></trk>`);
+    expect(parseCourseGpx(hilly, "file").points.map((point) => point.altitudeM)).toEqual([12.5, undefined]);
+  });
+
   it("drops a point repeated where two segments join", () => {
     const repeated = courseGpx(`
       <trk><trkseg><trkpt lat="42.00" lon="-71.00"></trkpt><trkpt lat="42.01" lon="-71.00"></trkpt></trkseg>

@@ -1,7 +1,7 @@
 import type { ParsedRace } from "@/lib/track";
 import { haversineM } from "@/lib/geo";
 import { buildTrack, TrackParseError, type TimedSample } from "./buildTrack";
-import { isCourseFile, pointPosition, readGpxDocument } from "./gpxDocument";
+import { isCourseFile, numberFromChild, pointPosition, readGpxDocument } from "./gpxDocument";
 
 /** GPX exports carry positions and times but no distance, so distance is summed from the GPS points. */
 export function parseGpxFile(gpxText: string): ParsedRace {
@@ -39,14 +39,4 @@ export function parseGpxFile(gpxText: string): ParsedRace {
   }
   const { track, startMs } = buildTrack(samples);
   return { track, startMs, laps: [], gaitSpans: [], hrZoneBoundariesBpm: [] };
-}
-
-/**
- * Sensor values live in vendor extensions whose namespace prefix varies by exporter
- * (gpxtpx:hr, ns3:hr, ...), so match on the unprefixed name.
- */
-function numberFromChild(trackPoint: Element, localName: string): number | undefined {
-  const child = Array.from(trackPoint.getElementsByTagName("*")).find((el) => el.localName === localName);
-  const value = child?.textContent == null ? NaN : Number(child.textContent);
-  return Number.isFinite(value) ? value : undefined;
 }

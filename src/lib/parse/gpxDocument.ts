@@ -30,3 +30,13 @@ export function isCourseFile(doc: Document): boolean {
 export function gpxName(doc: Document): string | null {
   return doc.getElementsByTagName("name")[0]?.textContent?.trim() || null;
 }
+
+/**
+ * Sensor values live in vendor extensions whose namespace prefix varies by exporter
+ * (gpxtpx:hr, ns3:hr, ...), so match on the unprefixed name.
+ */
+export function numberFromChild(point: Element, localName: string): number | undefined {
+  const child = Array.from(point.getElementsByTagName("*")).find((el) => el.localName === localName);
+  const value = child?.textContent == null ? NaN : Number(child.textContent);
+  return Number.isFinite(value) ? value : undefined;
+}

@@ -1,7 +1,7 @@
 import { positionAtDistance } from "@/lib/analysis/interpolate";
 import { haversineM, type Position } from "@/lib/geo";
 import { TrackParseError } from "@/lib/parse/buildTrack";
-import { gpxName, gpxPointElements, pointPosition, readGpxDocument } from "@/lib/parse/gpxDocument";
+import { gpxName, gpxPointElements, numberFromChild, pointPosition, readGpxDocument } from "@/lib/parse/gpxDocument";
 import type { TrackPoint } from "@/lib/track";
 
 /**
@@ -23,13 +23,18 @@ export type CourseRoute = {
 
 export function parseCourseGpx(gpxText: string, fallbackName: string): CourseRoute {
   const doc = readGpxDocument(gpxText);
-  const positions = withoutRepeats(gpxPointElements(doc).flatMap((point) => pointPosition(point) ?? []));
+  const positions = withoutRepeats(
+    gpxPointElements(doc).flatMap((point) => {
+      const position = pointPosition(point);
+      return position ? [{ ...position, altitudeM: numberFromChild(point, "ele") }] : [];
+    }),
+  );
   if (positions.length < 2) throw new TrackParseError("This GPX has no course line to follow.");
 
   let distanceM = 0;
   const points = positions.map((position, index) => {
     if (index > 0) distanceM += haversineM(positions[index - 1], position);
-    return { elapsedSec: 0, distanceM, lat: position.lat, lon: position.lon };
+    return { elapsedSec: 0, distanceM, ...position };
   });
   return { name: gpxName(doc) ?? fallbackName, points };
 }
@@ -50,7 +55,7 @@ export function cutCourseAt(course: CourseRoute, endM: number): CourseRoute {
 }
 
 /** Route tools often repeat a point where two segments join, which would put two points at one distance. */
-function withoutRepeats(positions: Position[]): Position[] {
+function withoutRepeats<T extends Position>(positions: T[]): T[] {
   return positions.filter(
     (position, index) => index === 0 || position.lat !== positions[index - 1].lat || position.lon !== positions[index - 1].lon,
   );
