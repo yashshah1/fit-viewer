@@ -8,7 +8,7 @@ import { maxChangeSec, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, METRES_PER_UNIT, type Units } from "@/lib/units";
 import { DraftInput } from "./DraftInput";
 import { LegSlider } from "./LegSlider";
-import { BASELINE_TEXT, changeText, formatClock, formatLegPace, legDetail, legTitle, type Baseline } from "./planText";
+import { BASELINE_TEXT, changeText, formatClock, formatLegPace, legDetail, legTitle, formatTimeOfDay, type Baseline } from "./planText";
 
 export type PlannedGel = Gel & { clockSec: number };
 
@@ -26,6 +26,7 @@ type Props = {
   raceSec: number;
   units: Units;
   baseline: Baseline;
+  startLocal: string | null;
   aidControls?: AidControls;
   isSetByHand: boolean;
   isHighlighted: boolean;
@@ -41,7 +42,7 @@ type Props = {
 };
 
 export function PlanLegRow(props: Props) {
-  const { row, raceSec, units, baseline, aidControls, isSetByHand, isHighlighted, note, gels, onHover, onChange, onReset, onNoteChange, onAddGel } = props;
+  const { row, raceSec, units, baseline, startLocal, aidControls, isSetByHand, isHighlighted, note, gels, onHover, onChange, onReset, onNoteChange, onAddGel } = props;
   const { leg, savedSec, plannedSec, arriveSec } = row;
   const isAid = leg.kind === "aid";
   const title = legTitle(leg, units);
@@ -53,14 +54,15 @@ export function PlanLegRow(props: Props) {
       onPointerLeave={() => onHover(null)}
       className={`border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 ${isHighlighted ? "bg-zinc-100 dark:bg-zinc-900" : ""}`}
     >
-      <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-x-4 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem]">
+      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-x-4 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem]">
         <span className="tabular-nums text-zinc-500" title="Race clock when you get here">
           {formatClock(arriveSec, raceSec)}
+          {startLocal && <span className="block whitespace-nowrap text-xs">{formatTimeOfDay(startLocal, arriveSec)}</span>}
         </span>
         <span className="min-w-0">
           <span className="block font-medium">{title}</span>
           {aidControls ? (
-            <label className="flex items-center text-sm text-zinc-500">
+            <label className="flex items-center whitespace-nowrap text-sm text-zinc-500">
               At {units}
               <DraftInput
                 value={formatDistance(leg.startDistanceM, units, 1)}
@@ -123,7 +125,7 @@ export function PlanLegRow(props: Props) {
         </span>
       </div>
       {(note != null || gels.length > 0) && (
-        <ul className="mt-1 flex flex-col gap-1 pl-[3.25rem] text-sm md:pl-[4.5rem]">
+        <ul className="mt-1 flex flex-col gap-1 pl-16 text-sm md:pl-[4.5rem]">
           {note != null && (
             <li>
               <NoteInput note={note} onNoteChange={onNoteChange} label={`Note on ${title}`} />

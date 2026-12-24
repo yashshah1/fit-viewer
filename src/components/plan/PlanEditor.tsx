@@ -18,7 +18,7 @@ import { GelBar } from "./GelBar";
 import { GoalBar } from "./GoalBar";
 import { PlanCourse } from "./PlanCourse";
 import { PlanLegRow, type AidControls, type PlannedGel } from "./PlanLegRow";
-import { BASELINE_TEXT, formatClock, type Baseline } from "./planText";
+import { BASELINE_TEXT, formatClock, formatTimeOfDay, type Baseline } from "./planText";
 import { RaceSheet } from "./RaceSheet";
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
@@ -45,11 +45,13 @@ type Props = {
   /** Settings that shape the course itself, under the goal. */
   courseSettings?: ReactNode;
   aidControls?: AidControls;
+  /** When the race starts, so the plan can show the time of day; null leaves it out. */
+  startLocal?: string | null;
 };
 
 /** The goal, the course and a slider for every leg, for a previous effort or a new course alike. */
 export function PlanEditor(props: Props) {
-  const { name, track, legs, units, baseline, plan, onPlanChange, hasTimes } = props;
+  const { name, track, legs, units, baseline, plan, onPlanChange, hasTimes, startLocal = null } = props;
   const [highlightedLegId, setHighlightedLegId] = useState<string | null>(null);
   const planned = useMemo(() => plannedLegs(legs, plan), [legs, plan]);
   const raceSec = finishSec(planned);
@@ -78,7 +80,9 @@ export function PlanEditor(props: Props) {
 
   return (
     <>
-      {hasTimes && <RaceSheet name={name} planned={planned} raceSec={raceSec} notes={plan.notes} gelsByLeg={gelsByLeg} units={units} />}
+      {hasTimes && (
+        <RaceSheet name={name} planned={planned} raceSec={raceSec} notes={plan.notes} gelsByLeg={gelsByLeg} units={units} startLocal={startLocal} />
+      )}
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-zinc-300 bg-(--background) pb-2 pt-2 sm:gap-3 sm:pt-3 print:hidden dark:border-zinc-700">
         <GoalBar
           startingPoint={props.startingPoint}
@@ -100,6 +104,8 @@ export function PlanEditor(props: Props) {
           onHoverLeg={setHighlightedLegId}
           onAddGel={hasTimes ? (distanceM) => addGels([distanceM]) : null}
         />
+      </div>
+      <div className="flex flex-col gap-2 border-b border-zinc-200 py-3 print:hidden dark:border-zinc-800">
         {props.courseSettings}
         {hasTimes && <GelBar planned={planned} gels={plan.gels} raceSec={raceSec} onAddGels={addGels} onRemoveAll={() => setGels(() => [])} />}
       </div>
@@ -123,6 +129,7 @@ export function PlanEditor(props: Props) {
                 raceSec={raceSec}
                 units={units}
                 baseline={baseline}
+                startLocal={startLocal}
                 isSetByHand={plan.changes[row.leg.id]?.isByHand ?? false}
                 isHighlighted={row.leg.id === highlightedLegId}
                 note={plan.notes[row.leg.id]}
@@ -139,8 +146,11 @@ export function PlanEditor(props: Props) {
                 onGelRemove={(gelId) => setGels((gels) => gels.filter((gel) => gel.id !== gelId))}
               />
             ))}
-            <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 px-2 py-3 font-medium md:grid-cols-[3.5rem_minmax(0,1fr)] md:gap-x-4">
-              <span className="tabular-nums">{formatClock(raceSec, raceSec)}</span>
+            <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 px-2 py-3 font-medium md:grid-cols-[3.5rem_minmax(0,1fr)] md:gap-x-4">
+              <span className="tabular-nums">
+                {formatClock(raceSec, raceSec)}
+                {startLocal && <span className="block whitespace-nowrap text-xs font-normal text-zinc-500">{formatTimeOfDay(startLocal, raceSec)}</span>}
+              </span>
               <span>Finish</span>
             </li>
           </ol>

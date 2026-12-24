@@ -30,7 +30,7 @@ export function AidStationInput({ course, aidStations, units, onAdd }: Props) {
           onChange={(event) => setText(event.target.value)}
           inputMode="text"
           placeholder="8.7, 19.6, 24.5"
-          className="w-44 rounded-md border border-zinc-300 bg-transparent px-2 py-1 tabular-nums dark:border-zinc-700"
+          className="w-36 rounded-md sm:w-44 border border-zinc-300 bg-transparent px-2 py-1 tabular-nums dark:border-zinc-700"
         />
       </label>
       <button

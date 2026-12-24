@@ -46,7 +46,8 @@ function WeatherSummary({ raceTimeAndPlace }: { raceTimeAndPlace: RaceWindow }) 
   return result === "unavailable" ? null : <WeatherPopover conditions={result} />;
 }
 
-function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
+/** Also shows a plan's forecast, which comes in the same shape. */
+export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
   const description = describeConditions(conditions);
   const panelId = useId();
   /** Pinned by a click, since Safari doesn't focus a clicked button and hover doesn't exist on touch. */

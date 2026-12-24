@@ -42,7 +42,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
   const shareAt = (distanceM: number) => (distanceM - startM) / lengthM;
   const legPaths = useMemo(() => profilePaths(track, planned.map(({ leg }) => leg)), [track, planned]);
   const unitM = METRES_PER_UNIT[units];
-  const ticks = niceTicks(startM / unitM, (startM + lengthM) / unitM, 8).filter((tick) => shareAt(tick * unitM) < 0.97);
+  const ticks = niceTicks(startM / unitM, (startM + lengthM) / unitM, 8).filter((tick) => shareAt(tick * unitM) < 0.94);
 
   function distanceUnder(event: PointerEvent | React.MouseEvent) {
     const box = event.currentTarget.getBoundingClientRect();

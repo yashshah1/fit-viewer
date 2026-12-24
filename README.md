@@ -8,7 +8,9 @@ Drop a Garmin `.fit` or `.gpx` export of a half or full marathon into the page t
 
 Each split can be measured on the watch's recorded distance or scaled to the official race distance. Hovering a split highlights that part of the course on an OpenStreetMap map.
 
-Files are decoded in the browser: `.fit` with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk), `.gpx` with the browser's XML parser. GPX files carry no distance field, so distance is summed from GPS points and reads a little higher than the watch's own figure. Nothing is uploaded or stored, except that the race's start and finish, rounded to about a kilometre, and its date and time are sent to [Open-Meteo](https://open-meteo.com/) to look up the weather during the race.
+At `/plan` you can turn a race into a plan for the next one. Start from a race you've run, and every climb, descent and aid station gets a slider for going faster or slower than last time, against a goal time. Or start from the GPX of a course you haven't run: the plan begins at an even effort for your goal, with the race's aid stations typed in and the forecast's heat allowed for. Add gels and notes, then print it as a race-day sheet.
+
+Files are decoded in the browser: `.fit` with Garmin's [`@garmin/fitsdk`](https://github.com/garmin/fit-javascript-sdk), `.gpx` with the browser's XML parser. GPX files carry no distance field, so distance is summed from GPS points and reads a little higher than the watch's own figure. Nothing is uploaded or stored, except that the race's start and finish, rounded to about a kilometre, and its date and time are sent to [Open-Meteo](https://open-meteo.com/) to look up the weather during the race. Planning a course does the same with its start and finish and the race's date, once you enter a start time, to get the forecast.
 
 ## Development
 

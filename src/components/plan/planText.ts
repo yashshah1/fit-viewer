@@ -17,6 +17,12 @@ const LONG_RACE_SEC = 2 * 3600;
 export const formatClock = (clockSec: number, raceSec: number): string =>
   raceSec > LONG_RACE_SEC ? formatHoursMinutes(clockSec) : formatDuration(clockSec);
 
+/** The time of day at the course; `startLocal` is a "2026-08-15T07:00" wall time, so no time zone comes into it. */
+export function formatTimeOfDay(startLocal: string, clockSec: number): string {
+  const timeMs = Date.parse(`${startLocal}Z`) + clockSec * 1000;
+  return new Date(timeMs).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+}
+
 export const formatPlace = (distanceM: number, units: Units): string => `${units} ${formatDistance(distanceM, units, 1)}`;
 
 export function formatLegPace({ leg, plannedSec }: PlannedLeg, units: Units): string {

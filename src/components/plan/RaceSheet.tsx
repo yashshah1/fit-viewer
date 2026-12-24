@@ -2,7 +2,7 @@ import { formatDuration } from "@/lib/format";
 import type { RacePlan, PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, type Units } from "@/lib/units";
 import type { PlannedGel } from "./PlanLegRow";
-import { formatClock, formatLegPace, formatPlace, legTitle } from "./planText";
+import { formatClock, formatLegPace, formatPlace, formatTimeOfDay, legTitle } from "./planText";
 
 type Props = {
   name: string;
@@ -11,13 +11,14 @@ type Props = {
   notes: RacePlan["notes"];
   gelsByLeg: Record<string, PlannedGel[]>;
   units: Units;
+  startLocal: string | null;
 };
 
 /**
  * The plan as a page to carry or hand to a crew. It only exists on paper: the browser's print preview shows it,
  * so the screen doesn't need a second view of the same rows. Black on white with no fills, since printers skip them.
  */
-export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units }: Props) {
+export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units, startLocal }: Props) {
   const course = planned[planned.length - 1].leg.endDistanceM - planned[0].leg.startDistanceM;
   const gelCount = Object.values(gelsByLeg).flat().length;
   const cell = "border-b border-zinc-400 py-1 pr-3 align-top";
@@ -34,9 +35,10 @@ export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units }: P
         <thead>
           <tr className="border-b-2 border-black text-left">
             <th className="pr-3 text-right font-semibold">Clock</th>
+            {startLocal && <th className="pr-3 text-right font-semibold">Time of day</th>}
             <th className="pr-3 text-right font-semibold">{units}</th>
             <th className="pr-3 font-semibold">Leg</th>
-            <th className="pr-3 text-right font-semibold">Time</th>
+            <th className="pr-3 text-right font-semibold">Takes</th>
             <th className="pr-3 text-right font-semibold">Pace</th>
             <th className="w-2/5 font-semibold">Gels and notes</th>
           </tr>
@@ -47,6 +49,7 @@ export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units }: P
             return (
               <tr key={row.leg.id} className={`break-inside-avoid ${isAid ? "font-bold" : ""}`}>
                 <td className={numberCell}>{formatClock(row.arriveSec, raceSec)}</td>
+                {startLocal && <td className={numberCell}>{formatTimeOfDay(startLocal, row.arriveSec)}</td>}
                 <td className={numberCell}>{formatDistance(row.leg.startDistanceM, units, 1)}</td>
                 <td className={cell}>{legTitle(row.leg, units)}</td>
                 <td className={numberCell}>{formatDuration(row.plannedSec)}</td>
@@ -65,6 +68,7 @@ export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units }: P
           })}
           <tr className="font-bold">
             <td className="py-1 pr-3 text-right tabular-nums">{formatClock(raceSec, raceSec)}</td>
+            {startLocal && <td className="py-1 pr-3 text-right tabular-nums">{formatTimeOfDay(startLocal, raceSec)}</td>}
             <td className="py-1 pr-3 text-right tabular-nums">{formatDistance(planned[planned.length - 1].leg.endDistanceM, units, 1)}</td>
             <td className="py-1">Finish</td>
           </tr>
