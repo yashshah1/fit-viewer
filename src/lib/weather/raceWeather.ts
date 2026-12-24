@@ -50,20 +50,23 @@ export function raceWindow(track: TrackPoint[], startMs: number): RaceWindow | n
   };
 }
 
-/** Asks for the start and the finish as two locations, since a point-to-point race can end in different weather. */
 export function openMeteoUrl({ startMs, finishMs, start, finish }: RaceWindow): string {
-  const coordinate = (value: number) => value.toFixed(COORDINATE_DECIMALS);
   const utcDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const params = new URLSearchParams({
+  return `${ARCHIVE_URL}?${hourlyParams(start, finish, utcDate(startMs), utcDate(finishMs))}`;
+}
+
+/** Asks for the start and the finish as two locations, since a point-to-point race can end in different weather. */
+export function hourlyParams(start: Position, finish: Position, startDate: string, endDate: string): URLSearchParams {
+  const coordinate = (value: number) => value.toFixed(COORDINATE_DECIMALS);
+  return new URLSearchParams({
     latitude: `${coordinate(start.lat)},${coordinate(finish.lat)}`,
     longitude: `${coordinate(start.lon)},${coordinate(finish.lon)}`,
-    start_date: utcDate(startMs),
-    end_date: utcDate(finishMs),
+    start_date: startDate,
+    end_date: endDate,
     hourly: HOURLY_FIELDS.join(","),
     timeformat: "unixtime",
     wind_speed_unit: "ms",
   });
-  return `${ARCHIVE_URL}?${params}`;
 }
 
 export function isOpenMeteoResponse(body: unknown): body is [OpenMeteoLocation, OpenMeteoLocation] {
@@ -93,21 +96,14 @@ export function summarizeConditions(
   [startLocation, finishLocation]: [OpenMeteoLocation, OpenMeteoLocation],
   window: RaceWindow,
 ): RaceConditions | null {
-  const durationMs = window.finishMs - window.startMs;
   const sampleTimesMs: number[] = [];
   for (let timeMs = window.startMs; timeMs < window.finishMs; timeMs += SAMPLE_STEP_MS) sampleTimesMs.push(timeMs);
   sampleTimesMs.push(window.finishMs);
 
   const startWind = windComponents(startLocation);
   const finishWind = windComponents(finishLocation);
-  const blended = (startSeries: Series, finishSeries: Series, timeMs: number): number | null => {
-    const progress = durationMs > 0 ? (timeMs - window.startMs) / durationMs : 0;
-    const atStart = valueAt(startSeries, timeMs);
-    const atFinish = valueAt(finishSeries, timeMs);
-    return atStart == null || atFinish == null ? null : atStart * (1 - progress) + atFinish * progress;
-  };
   const averageOverRace = (startSeries: Series, finishSeries: Series): number | null => {
-    const values = sampleTimesMs.map((timeMs) => blended(startSeries, finishSeries, timeMs));
+    const values = sampleTimesMs.map((timeMs) => blendedAt(startSeries, finishSeries, window, timeMs));
     return values.every((value) => value != null) ? mean(values)! : null;
   };
 
@@ -143,6 +139,23 @@ export function summarizeConditions(
     windFromDeg,
     precipitationMm: (startRainMm + finishRainMm) / 2,
   };
+}
+
+function blendedAt(startSeries: Series, finishSeries: Series, { startMs, finishMs }: RaceWindow, timeMs: number): number | null {
+  const progress = finishMs > startMs ? (timeMs - startMs) / (finishMs - startMs) : 0;
+  const atStart = valueAt(startSeries, timeMs);
+  const atFinish = valueAt(finishSeries, timeMs);
+  return atStart == null || atFinish == null ? null : atStart * (1 - progress) + atFinish * progress;
+}
+
+/** One reading at a moment of the race, part-way between the start's weather and the finish's. */
+export function readingAt(
+  [start, finish]: [OpenMeteoLocation, OpenMeteoLocation],
+  field: "temperature_2m" | "dew_point_2m",
+  window: RaceWindow,
+  timeMs: number,
+): number | null {
+  return blendedAt(series(start, field), series(finish, field), window, timeMs);
 }
 
 type Series = { timeSec: number[]; values: (number | null)[] };
