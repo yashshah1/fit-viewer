@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
@@ -61,6 +62,7 @@ import { StartScreen } from "./StartScreen";
 import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
 import { GaitSummary, TerrainHrZones } from "./TrailSummary";
+import { setPlanSource } from "./plan/planSource";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useRaceCourse } from "./useRaceCourse";
 import { useStoredState } from "./useStoredState";
@@ -910,9 +912,18 @@ export function RaceViewer() {
         </p>
         {/* When comparing, each race's weather sits beside its finish time instead. */}
         {!isComparingRace && <RaceWeather race={loadedRace} />}
-        <button type="button" onClick={() => setIsChooserOpen(true)} className="ml-auto text-sm text-zinc-600 underline underline-offset-2 dark:text-zinc-400">
-          Load another race
-        </button>
+        <div className="ml-auto flex gap-4 text-sm text-zinc-600 dark:text-zinc-400">
+          <Link
+            href={loadedRace.stravaActivityId ? `/plan?strava=${loadedRace.stravaActivityId}` : "/plan"}
+            onClick={() => setPlanSource(loadedRace)}
+            className="underline underline-offset-2"
+          >
+            Make a plan from this race
+          </Link>
+          <button type="button" onClick={() => setIsChooserOpen(true)} className="underline underline-offset-2">
+            Load another race
+          </button>
+        </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
         <RaceControls
