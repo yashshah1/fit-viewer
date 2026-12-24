@@ -2,7 +2,7 @@
 
 import "leaflet/dist/leaflet.css";
 import "./RouteMap.css";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GridLayer, latLngBounds, point, type CircleMarkerOptions, type PathOptions, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
@@ -227,6 +227,10 @@ function RoutePanel({
 }: PanelProps) {
   /** True while the app itself moves the map, so only the user's own panning and zooming count as moved. */
   const isFramingRef = useRef(false);
+  // Next hides a page on navigation instead of unmounting it, but react-leaflet destroys its map then and
+  // can't bring it back. A new key gives the page a fresh map when it's shown again.
+  const [hideCount, setHideCount] = useState(0);
+  useLayoutEffect(() => () => setHideCount((count) => count + 1), []);
   const coursePath = useMemo(() => pathBetween(track, track[0].distanceM, track[track.length - 1].distanceM), [track]);
   const isSpot = highlight != null && highlight.endDistanceM - highlight.startDistanceM < MIN_HIGHLIGHT_LINE_M;
   const highlightPath = useMemo(
@@ -260,6 +264,7 @@ function RoutePanel({
   return (
     <div className="relative h-full min-h-0">
       <MapContainer
+        key={hideCount}
         bounds={framePath}
         boundsOptions={{ padding: [24, 24] }}
         scrollWheelZoom={false}
