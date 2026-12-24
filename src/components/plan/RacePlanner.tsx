@@ -2,38 +2,43 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
-import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
-import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
+import { useEffect, useState } from "react";
+import { TrackParseError } from "@/lib/parse/buildTrack";
+import { readPlanFile, type PlanSource } from "@/lib/plan/readPlanFile";
 import { fetchStravaRace, parseActivityId, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
+import { isUnits, type Units } from "@/lib/units";
 import { Dialog } from "../Dialog";
 import { FileInputLabel } from "../FileInputLabel";
 import { ConnectWithStrava } from "../StartChooser";
 import { StravaActivityBrowser } from "../StravaSearch";
 import { TrackDropzone } from "../TrackDropzone";
+import { useStoredState } from "../useStoredState";
 import { useStravaAthlete } from "../useStravaAthlete";
-import { PlanEditor } from "./PlanEditor";
+import { NewCoursePlan } from "./NewCoursePlan";
 import { getPlanSource, setPlanSource, usePlanSource } from "./planSource";
+import { PreviousRacePlan } from "./PreviousRacePlan";
+
+const stravaIdOf = (source: PlanSource | null) => (source?.kind === "race" ? source.race.stravaActivityId : undefined);
 
 export function RacePlanner() {
   const router = useRouter();
-  const race = usePlanSource();
+  const source = usePlanSource();
+  const [units] = useStoredState<Units>("units", "km", isUnits);
   const { athlete } = useStravaAthlete();
   const stravaActivityId = parseActivityId(useSearchParams().get("strava"));
   const [error, setError] = useState<(LoadError & { stravaActivityId?: number }) | null>(null);
   const [isPickingFromStrava, setIsPickingFromStrava] = useState(false);
   const isLoadingStrava =
-    stravaActivityId != null && race?.stravaActivityId !== stravaActivityId && error?.stravaActivityId !== stravaActivityId;
+    stravaActivityId != null && stravaIdOf(source) !== stravaActivityId && error?.stravaActivityId !== stravaActivityId;
 
   useEffect(() => {
-    if (stravaActivityId == null || getPlanSource()?.stravaActivityId === stravaActivityId) return;
+    if (stravaActivityId == null || stravaIdOf(getPlanSource()) === stravaActivityId) return;
     // Dropping a file meanwhile removes the id from the URL, and that race must not be replaced when this resolves.
     let isCurrent = true;
     fetchStravaRace(stravaActivityId)
-      .then((loadedRace) => {
+      .then((race) => {
         if (!isCurrent) return;
-        setPlanSource(loadedRace);
+        setPlanSource({ kind: "race", race });
         setError(null);
       })
       .catch((caught) => isCurrent && setError({ ...stravaLoadError(caught), stravaActivityId }));
@@ -44,7 +49,7 @@ export function RacePlanner() {
 
   async function handleFile(file: File) {
     try {
-      setPlanSource({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
+      setPlanSource(readPlanFile(file.name, await file.arrayBuffer()));
       setError(null);
       // A file can't be fetched again, so an earlier Strava race mustn't come back on reload.
       window.history.replaceState(null, "", "/plan");
@@ -82,7 +87,7 @@ export function RacePlanner() {
     </Dialog>
   );
 
-  if (!race) {
+  if (!source) {
     return (
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 sm:px-6">
         <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
@@ -91,11 +96,10 @@ export function RacePlanner() {
         <div className="flex flex-col gap-2">
           <h1 className="text-2xl font-bold tracking-tight">Plan a race</h1>
           <p className="text-zinc-600 dark:text-zinc-400">
-            Start from the last time you ran this course. You&apos;ll see your time on every climb, descent and aid station, then set where to go
-            faster.
+            Run it before? Drop that race to start from your own times. New to you? Drop the course&apos;s GPX and plan from your goal time.
           </p>
         </div>
-        <TrackDropzone onFile={handleFile} />
+        <TrackDropzone onFile={handleFile} hint="A past race as .fit or .gpx, or a course as .gpx. The file stays on your computer." />
         {athlete === null && <ConnectWithStrava />}
         {athlete && (
           <button
@@ -115,7 +119,7 @@ export function RacePlanner() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-5 text-sm text-zinc-500 print:hidden">
-        <h1 className="text-lg font-bold tracking-tight text-(--foreground)">{race.name}</h1>
+        <h1 className="text-lg font-bold tracking-tight text-(--foreground)">{source.kind === "race" ? source.race.name : source.course.name}</h1>
         <FileInputLabel accept=".fit,.gpx" onFile={handleFile} className="underline underline-offset-2">
           Use another file
         </FileInputLabel>
@@ -129,15 +133,13 @@ export function RacePlanner() {
         </Link>
       </div>
       {loadStatus}
-      {/* A plan's legs belong to one race, so another race starts a new plan. */}
-      <PreviousRacePlan key={race.startMs} race={race} />
+      {/* A plan's legs belong to one course, so another race or course starts a new plan. */}
+      {source.kind === "race" ? (
+        <PreviousRacePlan key={source.race.startMs} race={source.race} units={units} />
+      ) : (
+        <NewCoursePlan key={`${source.course.name}-${source.course.points.length}`} course={source.course} units={units} />
+      )}
       {stravaDialog}
     </main>
   );
-}
-
-function PreviousRacePlan({ race }: { race: LoadedRace }) {
-  // Trail races ignore the distance mode; road races are planned over their official distance.
-  const analysis = useMemo(() => analyzeRace(race.track, detectRaceType(race.track), "official"), [race]);
-  return <PlanEditor name={race.name} analysis={analysis} />;
 }

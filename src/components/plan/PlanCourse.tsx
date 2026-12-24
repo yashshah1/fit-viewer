@@ -20,7 +20,8 @@ type Props = {
   units: Units;
   highlightedLegId: string | null;
   onHoverLeg: (legId: string | null) => void;
-  onAddGel: (distanceM: number) => void;
+  /** Null while there are no times to place a gel by. */
+  onAddGel: ((distanceM: number) => void) | null;
 };
 
 const VIEW_WIDTH = 1000;
@@ -56,10 +57,10 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
   return (
     <div>
       <div
-        className="relative h-20 cursor-copy sm:h-32"
+        className={`relative h-20 sm:h-32 ${onAddGel ? "cursor-copy" : ""}`}
         onPointerMove={(event) => hover(distanceUnder(event))}
         onPointerLeave={() => hover(null)}
-        onClick={(event) => onAddGel(distanceUnder(event))}
+        onClick={(event) => onAddGel?.(distanceUnder(event))}
       >
         <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} preserveAspectRatio="none" aria-hidden className="absolute inset-0 size-full">
           {planned.map((row) => (
@@ -93,7 +94,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
             style={{ left: `${shareAt(gel.distanceM) * 100}%` }}
           />
         ))}
-        {hoveredM != null && (
+        {hoveredM != null && onAddGel && (
           <>
             <span className="absolute inset-y-0 w-px bg-(--foreground)" style={{ left: `${shareAt(hoveredM) * 100}%` }} />
             <span

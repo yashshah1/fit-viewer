@@ -915,7 +915,7 @@ export function RaceViewer() {
         <div className="ml-auto flex gap-4 text-sm text-zinc-600 dark:text-zinc-400">
           <Link
             href={loadedRace.stravaActivityId ? `/plan?strava=${loadedRace.stravaActivityId}` : "/plan"}
-            onClick={() => setPlanSource(loadedRace)}
+            onClick={() => setPlanSource({ kind: "race", race: loadedRace })}
             className="underline underline-offset-2"
           >
             Make a plan from this race

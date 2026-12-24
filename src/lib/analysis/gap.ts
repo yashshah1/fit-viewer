@@ -22,8 +22,13 @@ export type GradeProfile = {
   cumulativeFlatM: number[];
 };
 
-/** Cost of each 10 m step relative to flat ground, or null when the track has no altitude. */
-export function gradeProfile(track: TrackPoint[]): GradeProfile | null {
+const energyCostRatio = (grade: number) => minettiCost(grade) / FLAT_COST;
+
+/**
+ * Cost of each 10 m step relative to flat ground, or null when the track has no altitude. The plan for a new
+ * course passes its own cost, since what a hill costs in energy isn't how much it slows people.
+ */
+export function gradeProfile(track: TrackPoint[], costRatioAt: (grade: number) => number = energyCostRatio): GradeProfile | null {
   const grid = smoothedAltitudeGrid(track);
   if (!grid) return null;
 
@@ -32,7 +37,7 @@ export function gradeProfile(track: TrackPoint[]): GradeProfile | null {
     const from = Math.max(0, step - SMOOTHING_RADIUS_STEPS);
     const to = Math.min(smoothed.length - 1, step + 1 + SMOOTHING_RADIUS_STEPS);
     const grade = (smoothed[to] - smoothed[from]) / ((to - from) * GRID_STEP_M);
-    return minettiCost(grade) / FLAT_COST;
+    return costRatioAt(grade);
   });
   const cumulativeFlatM = [0];
   for (const costRatio of costRatios) cumulativeFlatM.push(cumulativeFlatM[cumulativeFlatM.length - 1] + costRatio * GRID_STEP_M);

@@ -2,6 +2,7 @@ import type { RaceAnalysis } from "@/lib/analysis/analyzeRace";
 import { timeAtDistance } from "@/lib/analysis/interpolate";
 import { makeSegment, type Segment, type Span, type TerrainKind } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
+import type { TrackPoint } from "@/lib/track";
 
 export type PlanLegKind = TerrainKind | "stretch" | "aid";
 
@@ -14,36 +15,46 @@ const MIN_LEG_M = 750;
 const SAME_AID_STATION_M = 200;
 const SHORT_RACE_M = 15000;
 
+/** The previous effort's legs, with an aid station wherever the runner stopped. */
+export function planLegs({ measuredTrack, terrain, stops }: RaceAnalysis): PlanLeg[] {
+  return cutIntoLegs(measuredTrack, terrain, mergeStops(stops));
+}
+
+/** A stop on the track; `id` is set when the runner placed it, so edits can find it again. */
+export type AidSpan = Span & { id?: string };
+
 /**
- * The previous effort cut into legs that cover the whole course in order. Running legs end at each aid
- * station, because runners plan from one to the next and need to know when they'll arrive.
+ * Legs that cover the whole course in order. Running legs end at each aid station, because runners plan
+ * from one to the next and need to know when they'll arrive.
  */
-export function planLegs(analysis: RaceAnalysis): PlanLeg[] {
-  const { measuredTrack, terrain, totalDistanceM } = analysis;
-  const start = measuredTrack[0];
-  const finish = measuredTrack[measuredTrack.length - 1];
-  const aidStations = mergeStops(analysis.stops);
-  const boundariesM = terrain.length > 0 ? terrain.flatMap((hill) => [hill.startDistanceM, hill.endDistanceM]) : evenBoundaries(start.distanceM, totalDistanceM);
+export function cutIntoLegs(track: TrackPoint[], terrain: Segment[], aidStations: AidSpan[]): PlanLeg[] {
+  const start = track[0];
+  const finish = track[track.length - 1];
+  const boundariesM =
+    terrain.length > 0
+      ? terrain.flatMap((hill) => [hill.startDistanceM, hill.endDistanceM])
+      : evenBoundaries(start.distanceM, finish.distanceM - start.distanceM);
 
   const legs: PlanLeg[] = [];
   let from = { distanceM: start.distanceM, sec: Math.round(start.elapsedSec) };
   const addRunningLegsTo = (endM: number, endSec: number) => {
     for (const cutM of [...cutsBetween(from.distanceM, endM, boundariesM), endM]) {
-      const cutSec = cutM === endM ? Math.round(endSec) : Math.round(timeAtDistance(measuredTrack, cutM));
+      const cutSec = cutM === endM ? Math.round(endSec) : Math.round(timeAtDistance(track, cutM));
       const span = { startDistanceM: from.distanceM, endDistanceM: cutM, startSec: from.sec, endSec: cutSec };
-      if (cutM > from.distanceM) legs.push(toLeg(`leg-${legs.length + 1}`, mainTerrain(span, terrain), span));
+      if (cutM > from.distanceM) legs.push(toLeg(`from-${Math.round(from.distanceM)}`, mainTerrain(span, terrain), span));
       from = { distanceM: cutM, sec: cutSec };
     }
   };
   for (const stop of aidStations) {
     addRunningLegsTo(stop.startDistanceM, stop.startSec);
-    const span = { ...stop, startSec: from.sec, endSec: Math.round(stop.endSec) };
-    legs.push(toLeg(`leg-${legs.length + 1}`, "aid", span));
+    const { id = `aid-${Math.round(stop.startDistanceM)}`, ...stopSpan } = stop;
+    const span = { ...stopSpan, startSec: from.sec, endSec: Math.round(stop.endSec) };
+    legs.push(toLeg(id, "aid", span));
     from = { distanceM: stop.endDistanceM, sec: span.endSec };
   }
   addRunningLegsTo(finish.distanceM, finish.elapsedSec);
 
-  const stats = withStats(legs, measuredTrack, null);
+  const stats = withStats(legs, track, null);
   return legs.map((leg, index) => ({ ...stats[index], kind: leg.kind }));
 }
 

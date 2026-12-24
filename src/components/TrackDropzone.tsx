@@ -2,9 +2,11 @@
 
 import { useState, type DragEvent } from "react";
 
-type Props = { onFile: (file: File) => void };
+type Props = { onFile: (file: File) => void; hint?: string };
 
-export function TrackDropzone({ onFile }: Props) {
+const RACE_FILE_HINT = ".fit or .gpx from Garmin, Strava, etc. The file stays on your computer.";
+
+export function TrackDropzone({ onFile, hint = RACE_FILE_HINT }: Props) {
   const [isDragging, setIsDragging] = useState(false);
 
   function handleDrop(event: DragEvent<HTMLLabelElement>) {
@@ -27,7 +29,7 @@ export function TrackDropzone({ onFile }: Props) {
       }`}
     >
       <span className="font-medium">Drop a race file here, or click to choose</span>
-      <span className="text-sm text-zinc-500">.fit or .gpx from Garmin, Strava, etc. The file stays on your computer.</span>
+      <span className="text-sm text-zinc-500">{hint}</span>
       <input
         type="file"
         accept=".fit,.gpx"

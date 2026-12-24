@@ -3,6 +3,14 @@ import type { PlanLeg } from "@/lib/plan/planLegs";
 import type { PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, formatPace, paceInUnits, type Units } from "@/lib/units";
 
+/** What a plan starts from: the runner's last time on this course, or an even effort on one they haven't run. */
+export type Baseline = "last-time" | "even-effort";
+
+export const BASELINE_TEXT: Record<Baseline, { name: string; unchanged: string; reset: string }> = {
+  "last-time": { name: "Last time", unchanged: "Same as last time", reset: "Back to last time" },
+  "even-effort": { name: "Even effort", unchanged: "Even effort", reset: "Back to even effort" },
+};
+
 const LONG_RACE_SEC = 2 * 3600;
 
 /** Seconds are noise on an arrival time hours into a race. */
@@ -31,8 +39,8 @@ export function legDetail({ leg, arriveSec }: PlannedLeg, units: Units): string 
   return `From ${start}${{ climb: `, ${up}`, descent: `, ${down}`, rolling: `, ${up}, ${down}`, stretch: "" }[leg.kind]}`;
 }
 
-export function changeText(leg: PlanLeg, savedSec: number): string {
-  if (savedSec === 0) return "Same as last time";
+export function changeText(leg: PlanLeg, savedSec: number, baseline: Baseline): string {
+  if (savedSec === 0) return BASELINE_TEXT[baseline].unchanged;
   const [less, more] = leg.kind === "aid" ? ["shorter", "longer"] : ["faster", "slower"];
   return `${formatDuration(savedSec)} ${savedSec > 0 ? less : more}`;
 }

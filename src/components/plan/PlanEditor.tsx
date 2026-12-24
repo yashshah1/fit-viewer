@@ -1,28 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import type { RaceAnalysis } from "@/lib/analysis/analyzeRace";
-import { planLegs } from "@/lib/plan/planLegs";
+import { useMemo, useState, type ReactNode } from "react";
+import type { PlanLeg } from "@/lib/plan/planLegs";
 import {
   clockAtDistance,
-  EMPTY_PLAN,
   evenOutRest,
   finishSec,
-  gelDistances,
   legAtDistance,
-  longestGelGapSec,
   nextGelDistance,
   plannedLegs,
-  totalSec,
   type Gel,
   type RacePlan,
 } from "@/lib/plan/racePlan";
-import { isUnits, type Units } from "@/lib/units";
-import { useStoredState } from "../useStoredState";
+import type { TrackPoint } from "@/lib/track";
+import type { Units } from "@/lib/units";
+import { GelBar } from "./GelBar";
 import { GoalBar } from "./GoalBar";
 import { PlanCourse } from "./PlanCourse";
-import { PlanLegRow, type PlannedGel } from "./PlanLegRow";
-import { formatClock } from "./planText";
+import { PlanLegRow, type AidControls, type PlannedGel } from "./PlanLegRow";
+import { BASELINE_TEXT, formatClock, type Baseline } from "./planText";
 import { RaceSheet } from "./RaceSheet";
 
 const without = <T,>(record: Record<string, T>, key: string): Record<string, T> =>
@@ -30,15 +26,31 @@ const without = <T,>(record: Record<string, T>, key: string): Record<string, T> 
 
 const newGel = (distanceM: number): Gel => ({ id: crypto.randomUUID(), distanceM, note: "" });
 
-const GEL_INTERVALS_MIN = [30, 40, 45, 60];
+type Props = {
+  name: string;
+  track: TrackPoint[];
+  legs: PlanLeg[];
+  units: Units;
+  /** What the middle of every slider means. */
+  baseline: Baseline;
+  /** Shown before the goal: the time to beat, or the course to run. */
+  startingPoint: { label: string; value: string };
+  /** Tells whether a goal of "4:30" means hours or minutes, and suggests one. */
+  typicalSec: number;
+  plan: RacePlan;
+  onPlanChange: (change: (plan: RacePlan) => RacePlan) => void;
+  onGoalChange: (goalSec: number) => void;
+  /** False hides the legs, for a new course that has no times until it has a goal. */
+  hasTimes: boolean;
+  /** Settings that shape the course itself, under the goal. */
+  courseSettings?: ReactNode;
+  aidControls?: AidControls;
+};
 
-/** The goal, the course and a slider for every leg. */
-export function PlanEditor({ name, analysis }: { name: string; analysis: RaceAnalysis }) {
-  const [plan, setPlan] = useState<RacePlan>(EMPTY_PLAN);
+/** The goal, the course and a slider for every leg, for a previous effort or a new course alike. */
+export function PlanEditor(props: Props) {
+  const { name, track, legs, units, baseline, plan, onPlanChange, hasTimes } = props;
   const [highlightedLegId, setHighlightedLegId] = useState<string | null>(null);
-  const [gelIntervalMin, setGelIntervalMin] = useState(45);
-  const [units] = useStoredState<Units>("units", "km", isUnits);
-  const legs = useMemo(() => planLegs(analysis), [analysis]);
   const planned = useMemo(() => plannedLegs(legs, plan), [legs, plan]);
   const raceSec = finishSec(planned);
   const finishM = legs[legs.length - 1].endDistanceM;
@@ -52,116 +64,88 @@ export function PlanEditor({ name, analysis }: { name: string; analysis: RaceAna
     return byLeg;
   }, [plan.gels, planned]);
 
-  const addGels = (distancesM: number[]) => setPlan((current) => ({ ...current, gels: [...current.gels, ...distancesM.map(newGel)] }));
+  const setGels = (change: (gels: Gel[]) => Gel[]) => onPlanChange((current) => ({ ...current, gels: change(current.gels) }));
+  const addGels = (distancesM: number[]) => setGels((gels) => [...gels, ...distancesM.map(newGel)]);
 
   function changeGel(changed: Gel) {
     const distanceM = Math.min(finishM, Math.max(legs[0].startDistanceM, changed.distanceM));
-    setPlan((current) => ({ ...current, gels: current.gels.map((gel) => (gel.id === changed.id ? { ...changed, distanceM } : gel)) }));
+    setGels((gels) => gels.map((gel) => (gel.id === changed.id ? { ...changed, distanceM } : gel)));
   }
 
   function setNote(legId: string, note: string | null) {
-    setPlan((current) => ({ ...current, notes: note == null ? without(current.notes, legId) : { ...current.notes, [legId]: note } }));
+    onPlanChange((current) => ({ ...current, notes: note == null ? without(current.notes, legId) : { ...current.notes, [legId]: note } }));
   }
 
   return (
     <>
-      <RaceSheet name={name} planned={planned} raceSec={raceSec} notes={plan.notes} gelsByLeg={gelsByLeg} units={units} />
+      {hasTimes && <RaceSheet name={name} planned={planned} raceSec={raceSec} notes={plan.notes} gelsByLeg={gelsByLeg} units={units} />}
       <div className="sticky top-0 z-10 flex flex-col gap-2 border-b border-zinc-300 bg-(--background) pb-2 pt-2 sm:gap-3 sm:pt-3 print:hidden dark:border-zinc-700">
         <GoalBar
-          previousSec={totalSec(legs)}
-          planSec={raceSec}
+          startingPoint={props.startingPoint}
+          typicalSec={props.typicalSec}
+          planSec={hasTimes ? raceSec : null}
           goalSec={plan.goalSec}
           hasChanges={Object.keys(plan.changes).length > 0}
-          onGoalChange={(goalSec) => setPlan((current) => ({ ...current, goalSec }))}
-          onEvenOut={() => setPlan((current) => evenOutRest(legs, current))}
-          onReset={() => setPlan((current) => ({ ...current, changes: {} }))}
+          onGoalChange={props.onGoalChange}
+          onEvenOut={() => onPlanChange((current) => evenOutRest(legs, current))}
+          onReset={() => onPlanChange((current) => ({ ...current, changes: {} }))}
         />
         <PlanCourse
-          track={analysis.measuredTrack}
+          track={track}
           planned={planned}
           gels={plan.gels}
           raceSec={raceSec}
           units={units}
           highlightedLegId={highlightedLegId}
           onHoverLeg={setHighlightedLegId}
-          onAddGel={(distanceM) => addGels([distanceM])}
+          onAddGel={hasTimes ? (distanceM) => addGels([distanceM]) : null}
         />
-        <div className="flex flex-wrap items-center gap-x-2 text-sm text-zinc-600 dark:text-zinc-400">
-          {plan.gels.length === 0 ? (
-            <>
-              <span>Click the course to add a gel, or</span>
-              <button
-                type="button"
-                onClick={() => addGels(gelDistances(planned, gelIntervalMin * 60))}
-                className="font-medium text-zinc-900 underline underline-offset-2 dark:text-zinc-100"
-              >
-                add one every
-              </button>
-              <select
-                value={gelIntervalMin}
-                aria-label="Minutes between gels"
-                onChange={(event) => setGelIntervalMin(Number(event.target.value))}
-                className="rounded-md border border-zinc-300 bg-transparent px-1 py-0.5 dark:border-zinc-700"
-              >
-                {GEL_INTERVALS_MIN.map((minutes) => (
-                  <option key={minutes} value={minutes}>
-                    {minutes} min
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <>
-              <span className="tabular-nums">
-                {plan.gels.length} {plan.gels.length === 1 ? "gel" : "gels"}, longest gap {formatClock(longestGelGapSec(planned, plan.gels), raceSec)}
-              </span>
-              <button type="button" onClick={() => setPlan((current) => ({ ...current, gels: [] }))} className="underline underline-offset-2">
-                Remove all
-              </button>
-            </>
-          )}
-          <button type="button" onClick={() => window.print()} className="ml-auto underline underline-offset-2">
-            Print race sheet
-          </button>
-        </div>
+        {props.courseSettings}
+        {hasTimes && <GelBar planned={planned} gels={plan.gels} raceSec={raceSec} onAddGels={addGels} onRemoveAll={() => setGels(() => [])} />}
       </div>
-      <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-zinc-500 md:grid print:hidden">
-        <span>Clock</span>
-        <span>Leg</span>
-        <span className="flex justify-between">
-          <span>Slower</span>
-          <span>Last time</span>
-          <span>Faster</span>
-        </span>
-        <span className="text-right">Planned</span>
-      </div>
-      <ol className="print:hidden">
-        {planned.map((row) => (
-          <PlanLegRow
-            key={row.leg.id}
-            row={row}
-            raceSec={raceSec}
-            units={units}
-            isSetByHand={plan.changes[row.leg.id]?.isByHand ?? false}
-            isHighlighted={row.leg.id === highlightedLegId}
-            note={plan.notes[row.leg.id]}
-            gels={gelsByLeg[row.leg.id] ?? []}
-            onHover={setHighlightedLegId}
-            onChange={(savedSec) =>
-              setPlan((current) => ({ ...current, changes: { ...current.changes, [row.leg.id]: { savedSec, isByHand: true } } }))
-            }
-            onReset={() => setPlan((current) => ({ ...current, changes: without(current.changes, row.leg.id) }))}
-            onNoteChange={(note) => setNote(row.leg.id, note)}
-            onAddGel={() => addGels([nextGelDistance(row.leg, plan.gels)])}
-            onGelChange={changeGel}
-            onGelRemove={(gelId) => setPlan((current) => ({ ...current, gels: current.gels.filter((gel) => gel.id !== gelId) }))}
-          />
-        ))}
-        <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 px-2 py-3 md:grid-cols-[3.5rem_minmax(0,1fr)] md:gap-x-4 font-medium">
-          <span className="tabular-nums">{formatClock(raceSec, raceSec)}</span>
-          <span>Finish</span>
-        </li>
-      </ol>
+      {hasTimes && (
+        <>
+          <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-zinc-500 md:grid print:hidden">
+            <span>Clock</span>
+            <span>Leg</span>
+            <span className="flex justify-between">
+              <span>Slower</span>
+              <span>{BASELINE_TEXT[baseline].name}</span>
+              <span>Faster</span>
+            </span>
+            <span className="text-right">Planned</span>
+          </div>
+          <ol className="print:hidden">
+            {planned.map((row) => (
+              <PlanLegRow
+                key={row.leg.id}
+                row={row}
+                raceSec={raceSec}
+                units={units}
+                baseline={baseline}
+                isSetByHand={plan.changes[row.leg.id]?.isByHand ?? false}
+                isHighlighted={row.leg.id === highlightedLegId}
+                note={plan.notes[row.leg.id]}
+                gels={gelsByLeg[row.leg.id] ?? []}
+                aidControls={row.leg.kind === "aid" ? props.aidControls : undefined}
+                onHover={setHighlightedLegId}
+                onChange={(savedSec) =>
+                  onPlanChange((current) => ({ ...current, changes: { ...current.changes, [row.leg.id]: { savedSec, isByHand: true } } }))
+                }
+                onReset={() => onPlanChange((current) => ({ ...current, changes: without(current.changes, row.leg.id) }))}
+                onNoteChange={(note) => setNote(row.leg.id, note)}
+                onAddGel={() => addGels([nextGelDistance(row.leg, plan.gels)])}
+                onGelChange={changeGel}
+                onGelRemove={(gelId) => setGels((gels) => gels.filter((gel) => gel.id !== gelId))}
+              />
+            ))}
+            <li className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 px-2 py-3 font-medium md:grid-cols-[3.5rem_minmax(0,1fr)] md:gap-x-4">
+              <span className="tabular-nums">{formatClock(raceSec, raceSec)}</span>
+              <span>Finish</span>
+            </li>
+          </ol>
+        </>
+      )}
     </>
   );
 }

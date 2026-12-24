@@ -9,10 +9,12 @@ import {
   gelDistances,
   legAtDistance,
   longestGelGapSec,
+  movePlan,
   maxChangeSec,
   nextGelDistance,
   parseGoalTime,
   plannedLegs,
+  totalSec,
   type RacePlan,
 } from "./racePlan";
 
@@ -106,5 +108,32 @@ describe("parseGoalTime", () => {
   it("rejects anything that isn't a time", () => {
     expect(parseGoalTime("fast", HOUR)).toBeNull();
     expect(parseGoalTime("", HOUR)).toBeNull();
+  });
+});
+
+describe("movePlan", () => {
+  /** The same course with the climb split by an aid station at 3 km. */
+  const SPLIT = [
+    leg("up-1", "climb", [0, 3], [0, 1700]),
+    leg("table", "aid", [3, 3.01], [1700, 1820]),
+    leg("up-2", "climb", [3.01, 6], [1820, 3520]),
+    leg("aid", "aid", [6, 6.01], [3520, 3820]),
+    leg("down", "descent", [6.01, 20], [3820, 3 * HOUR]),
+  ];
+
+  it("keeps each stretch's share of time gained when an aid station splits a leg", () => {
+    const plan = movePlan(withGoal(3 * HOUR, { up: { savedSec: 360, isByHand: true } }), LEGS, SPLIT);
+    expect(plan.changes).toEqual({ "up-1": { savedSec: 170, isByHand: true }, "up-2": { savedSec: 170, isByHand: true } });
+  });
+
+  it("stays on the goal when it was on it before", () => {
+    const evened = evenOutRest(LEGS, withGoal(3 * HOUR, { up: { savedSec: -300, isByHand: true } }));
+    const moved = movePlan(evened, LEGS, SPLIT);
+    expect(finishSec(plannedLegs(SPLIT, moved))).toBe(totalSec(SPLIT));
+  });
+
+  it("keeps notes with their place, and drops one from a removed aid station", () => {
+    const plan = { ...withGoal(3 * HOUR), notes: { "up-1": "Easy", "up-2": "Push", table: "Water", aid: "Poles" } };
+    expect(movePlan(plan, SPLIT, LEGS).notes).toEqual({ up: "Easy. Push", aid: "Poles" });
   });
 });

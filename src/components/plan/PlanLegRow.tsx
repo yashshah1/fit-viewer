@@ -8,14 +8,25 @@ import { maxChangeSec, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, METRES_PER_UNIT, type Units } from "@/lib/units";
 import { DraftInput } from "./DraftInput";
 import { LegSlider } from "./LegSlider";
-import { changeText, formatClock, formatLegPace, legDetail, legTitle } from "./planText";
+import { BASELINE_TEXT, changeText, formatClock, formatLegPace, legDetail, legTitle, type Baseline } from "./planText";
 
 export type PlannedGel = Gel & { clockSec: number };
+
+/** Edits to an aid station the runner placed; one found in a previous effort has a slider instead. */
+export type AidControls = {
+  onStopChange: (id: string, changeSec: number) => void;
+  onMove: (id: string, distance: number) => void;
+  onRemove: (id: string) => void;
+};
+
+const STOP_STEP_SEC = 30;
 
 type Props = {
   row: PlannedLeg;
   raceSec: number;
   units: Units;
+  baseline: Baseline;
+  aidControls?: AidControls;
   isSetByHand: boolean;
   isHighlighted: boolean;
   note: string | undefined;
@@ -30,11 +41,11 @@ type Props = {
 };
 
 export function PlanLegRow(props: Props) {
-  const { row, raceSec, units, isSetByHand, isHighlighted, note, gels, onHover, onChange, onReset, onNoteChange, onAddGel } = props;
+  const { row, raceSec, units, baseline, aidControls, isSetByHand, isHighlighted, note, gels, onHover, onChange, onReset, onNoteChange, onAddGel } = props;
   const { leg, savedSec, plannedSec, arriveSec } = row;
   const isAid = leg.kind === "aid";
   const title = legTitle(leg, units);
-  const change = changeText(leg, savedSec);
+  const change = changeText(leg, savedSec, baseline);
 
   return (
     <li
@@ -48,7 +59,20 @@ export function PlanLegRow(props: Props) {
         </span>
         <span className="min-w-0">
           <span className="block font-medium">{title}</span>
-          <span className="block text-sm text-zinc-500">{legDetail(row, units)}</span>
+          {aidControls ? (
+            <label className="flex items-center text-sm text-zinc-500">
+              At {units}
+              <DraftInput
+                value={formatDistance(leg.startDistanceM, units, 1)}
+                onCommit={(text) => aidControls.onMove(leg.id, Number(text))}
+                inputMode="decimal"
+                aria-label={`Where this aid station is, in ${units}`}
+                className={`w-16 tabular-nums ${QUIET_INPUT}`}
+              />
+            </label>
+          ) : (
+            <span className="block text-sm text-zinc-500">{legDetail(row, units)}</span>
+          )}
         </span>
         <span className="text-right tabular-nums md:order-1">
           <span className="block font-medium">
@@ -59,22 +83,31 @@ export function PlanLegRow(props: Props) {
             className="block text-sm"
             style={{ color: savedSec === 0 ? "var(--chart-text)" : `var(${savedSec > 0 ? "--chart-series" : "--chart-series-2"})` }}
           >
-            {change}
+            {aidControls ? "Stop" : change}
           </span>
         </span>
         <div className="col-span-2 col-start-1 md:col-span-1 md:col-start-auto">
-          <LegSlider
-            savedSec={savedSec}
-            maxSec={maxChangeSec(leg)}
-            label={`${title}, compared with last time`}
-            valueText={`${change}, ${formatDuration(plannedSec)}`}
-            onChange={onChange}
-          />
+          {aidControls ? (
+            <StopStepper onStep={(changeSec) => aidControls.onStopChange(leg.id, changeSec)} />
+          ) : (
+            <LegSlider
+              savedSec={savedSec}
+              maxSec={maxChangeSec(leg)}
+              label={`${title}, compared with ${BASELINE_TEXT[baseline].name.toLowerCase()}`}
+              valueText={`${change}, ${formatDuration(plannedSec)}`}
+              onChange={onChange}
+            />
+          )}
         </div>
         <span className="flex items-center justify-end gap-1 text-sm md:order-2">
           {isSetByHand && (
-            <button type="button" onClick={onReset} title="Back to last time" aria-label={`Set ${title} back to last time`} className={ROW_BUTTON}>
+            <button type="button" onClick={onReset} title={BASELINE_TEXT[baseline].reset} aria-label={`${title}: ${BASELINE_TEXT[baseline].reset}`} className={ROW_BUTTON}>
               <FontAwesomeIcon icon={faRotateLeft} />
+            </button>
+          )}
+          {aidControls && (
+            <button type="button" onClick={() => aidControls.onRemove(leg.id)} title="Remove this aid station" aria-label="Remove this aid station" className={ROW_BUTTON}>
+              <FontAwesomeIcon icon={faXmark} />
             </button>
           )}
           <button type="button" onClick={onAddGel} aria-label={`Add a gel on ${title}`} className={ROW_BUTTON}>
@@ -108,6 +141,21 @@ export function PlanLegRow(props: Props) {
 const ROW_BUTTON = "whitespace-nowrap rounded-md px-2 py-1 text-zinc-600 hover:bg-zinc-200 dark:text-zinc-400 dark:hover:bg-zinc-800";
 const QUIET_INPUT =
   "rounded-md border border-transparent bg-transparent px-2 py-0.5 hover:border-zinc-300 focus:border-zinc-400 focus:outline-none dark:hover:border-zinc-700";
+
+/** A new course has no earlier stop to compare with, so its stops are set outright. */
+function StopStepper({ onStep }: { onStep: (changeSec: number) => void }) {
+  const button = "rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900";
+  return (
+    <div className="flex justify-center gap-2">
+      <button type="button" onClick={() => onStep(-STOP_STEP_SEC)} aria-label="Stop 30 seconds less" className={button}>
+        − 30 s
+      </button>
+      <button type="button" onClick={() => onStep(STOP_STEP_SEC)} aria-label="Stop 30 seconds more" className={button}>
+        + 30 s
+      </button>
+    </div>
+  );
+}
 
 function NoteInput({ note, onNoteChange, label }: { note: string; onNoteChange: (note: string | null) => void; label: string }) {
   // Opening an empty note is a request to type one; a note already written shouldn't steal focus.

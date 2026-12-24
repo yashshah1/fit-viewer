@@ -147,3 +147,35 @@ const ON_GOAL_SHARE = 0.001;
 
 export const isOnGoal = (planSec: number, goalSec: number): boolean =>
   Math.abs(goalGapSec(planSec, goalSec)) <= goalSec * ON_GOAL_SHARE;
+
+/**
+ * Carries a plan over when its course is cut differently, such as after adding an aid station or changing the
+ * goal. Each new leg keeps the share of time its stretch had gained, and each note stays with its place.
+ */
+export function movePlan(plan: RacePlan, from: PlanLeg[], to: PlanLeg[]): RacePlan {
+  const wasOnGoal = plan.goalSec != null && finishSec(plannedLegs(from, plan)) === totalSec(from);
+  const changes = Object.fromEntries(
+    to
+      .filter((leg) => leg.kind !== "aid")
+      .flatMap((leg) => {
+        const source = runningLegCovering(from, leg);
+        const change = source && plan.changes[source.id];
+        return change ? [[leg.id, { ...change, savedSec: Math.round((change.savedSec / source.durationSec) * leg.durationSec) }]] : [];
+      }),
+  );
+  const notes: Record<string, string> = {};
+  for (const leg of from) {
+    const note = plan.notes[leg.id];
+    const target = leg.kind === "aid" ? to.find(({ id }) => id === leg.id) : runningLegCovering(to, leg);
+    if (note && target) notes[target.id] = notes[target.id] ? `${notes[target.id]}. ${note}` : note;
+  }
+  const moved = { ...plan, changes, notes };
+  // Rounding each leg's share can lose a few seconds, which shouldn't take a finished plan off its goal.
+  return wasOnGoal && Object.keys(changes).length > 0 ? evenOutRest(to, moved) : moved;
+}
+
+function runningLegCovering(legs: PlanLeg[], target: PlanLeg): PlanLeg | undefined {
+  const overlapM = (leg: PlanLeg) =>
+    Math.min(leg.endDistanceM, target.endDistanceM) - Math.max(leg.startDistanceM, target.startDistanceM);
+  return legs.filter((leg) => leg.kind !== "aid").sort((a, b) => overlapM(b) - overlapM(a))[0];
+}
