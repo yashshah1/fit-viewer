@@ -14,9 +14,9 @@ import { isTrackSplitName, TRACK_SPLIT_NAMES, trackSplits, type TrackSplitName }
 import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, smoothSamples } from "@/lib/chart/chartSamples";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
-import { parseStravaActivity } from "@/lib/parse/parseStravaActivity";
+import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
-import type { StravaActivityPayload, StravaApiError } from "@/lib/strava/types";
+import { fetchStravaRace, parseActivityId, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState } from "@/lib/viewState";
@@ -76,44 +76,6 @@ const TERRAIN_COLUMNS: ColumnKey[] = ["distance", "elevation", "grade", "pace", 
 const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 /** A beer mile is charted on a time grid; 100 m takes about 25 s at its pace. */
 const BEER_MILE_SMOOTHING_RADIUS = Math.round(25 / BEER_MILE_STEP_SEC / 2);
-
-type LoadedRace = ParsedRace & { name: string; stravaActivityId?: number };
-
-/** `needsReconnect`: Strava refused the session, so the fix is to connect again. */
-type LoadError = { message: string; needsReconnect?: boolean };
-
-class StravaLoadError extends Error {
-  constructor(
-    message: string,
-    readonly needsReconnect: boolean,
-  ) {
-    super(message);
-  }
-}
-
-const raceNameFromFile = (fileName: string) => fileName.replace(/\.(fit|gpx)$/i, "");
-
-async function fetchStravaRace(activityId: number): Promise<{ parsedRace: ParsedRace; name: string }> {
-  const response = await fetch(`/api/strava/activities/${activityId}`);
-  if (!response.ok) {
-    const apiError = (await response.json().catch(() => null)) as StravaApiError | null;
-    throw new StravaLoadError(apiError?.message ?? "Could not load this activity from Strava.", apiError?.error === "reconnect");
-  }
-  const payload = (await response.json()) as StravaActivityPayload;
-  return { parsedRace: parseStravaActivity(payload), name: payload.activity.name };
-}
-
-function stravaLoadError(error: unknown): LoadError {
-  if (error instanceof StravaLoadError) return { message: error.message, needsReconnect: error.needsReconnect };
-  if (error instanceof TrackParseError) return { message: error.message };
-  return { message: "Could not load this activity from Strava." };
-}
-
-/** Ignores anything but a positive whole number, since the query string can be edited by hand. */
-function parseActivityId(param: string | null): number | null {
-  const activityId = Number(param);
-  return param && Number.isSafeInteger(activityId) && activityId > 0 ? activityId : null;
-}
 
 /**
  * A stop covers only a few metres, so timing the other race over the same metres says nothing.
@@ -746,10 +708,9 @@ export function RaceViewer() {
     setIsCompareDialogOpen(false);
     setLoadingComparisonId(activityId);
     try {
-      const { parsedRace, name } = await fetchStravaRace(activityId);
+      const race = await fetchStravaRace(activityId);
       // The same race in other years shares a name, so the year tells them apart in the legend.
-      const year = new Date(parsedRace.startMs).getFullYear();
-      showComparison({ ...parsedRace, name: `${name} (${year})`, stravaActivityId: activityId });
+      showComparison({ ...race, name: `${race.name} (${new Date(race.startMs).getFullYear()})` });
     } catch (error) {
       const { message, needsReconnect } = stravaLoadError(error);
       // Reconnecting needs the Connect button, which sits with the page's load errors.
@@ -846,16 +807,14 @@ export function RaceViewer() {
     }
   }
 
-  const showStravaRace = useEffectEvent((parsedRace: ParsedRace, name: string, activityId: number) =>
-    showRace(parsedRace, name, activityId),
-  );
+  const showStravaRace = useEffectEvent((race: LoadedRace) => showRace(race, race.name, race.stravaActivityId));
 
   useEffect(() => {
     if (stravaActivityId == null) return;
     // Dropping a file meanwhile removes the id from the URL, and that race must not be replaced when this resolves.
     let isCurrent = true;
     fetchStravaRace(stravaActivityId)
-      .then(({ parsedRace, name }) => isCurrent && showStravaRace(parsedRace, name, stravaActivityId))
+      .then((race) => isCurrent && showStravaRace(race))
       .catch((error) => isCurrent && setLoadError(stravaLoadError(error)))
       .finally(() => isCurrent && setSettledStravaActivityId(stravaActivityId));
     return () => {
