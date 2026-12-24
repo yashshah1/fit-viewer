@@ -24,9 +24,26 @@ export type GradeProfile = {
 
 const energyCostRatio = (grade: number) => minettiCost(grade) / FLAT_COST;
 
+/** Runners gain at most 12% downhill, at a 9% grade, by the heart rates in Strava's 2017 pace model. */
+const BEST_DOWNHILL_GRADE = 0.09;
+const BEST_DOWNHILL_GAIN = 0.12;
+/** Past that grade braking and footing take over. Fitted to four Squamish trail races, where Strava's curve ran descents too fast. */
+const STEEP_DOWNHILL_COST = 4;
+
 /**
- * Cost of each 10 m step relative to flat ground, or null when the track has no altitude. The plan for a new
- * course passes its own cost, since what a hill costs in energy isn't how much it slows people.
+ * How much longer a stretch takes at an even effort than flat ground does. Uphill follows energy cost, but
+ * downhill energy cost falls to half, a pace nobody holds on a trail.
+ */
+export function evenEffortCost(grade: number): number {
+  if (grade >= 0) return energyCostRatio(grade);
+  const downhill = -grade;
+  if (downhill <= BEST_DOWNHILL_GRADE) return 1 - BEST_DOWNHILL_GAIN * (downhill / BEST_DOWNHILL_GRADE);
+  return 1 - BEST_DOWNHILL_GAIN + (downhill - BEST_DOWNHILL_GRADE) * STEEP_DOWNHILL_COST;
+}
+
+/**
+ * Cost of each 10 m step relative to flat ground, or null when the track has no altitude. Trail races
+ * and course plans pass `evenEffortCost`, since what a hill costs in energy isn't how much it slows people.
  */
 export function gradeProfile(track: TrackPoint[], costRatioAt: (grade: number) => number = energyCostRatio): GradeProfile | null {
   const grid = smoothedAltitudeGrid(track);

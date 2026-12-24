@@ -5,7 +5,7 @@ import { withCalories } from "./calories";
 import { climbsAndDescents, rollingSections } from "./climbs";
 import { elevationChange } from "./elevation";
 import { extremeWindow, type Extreme } from "./extremeWindow";
-import { gradeProfile, type GradeProfile } from "./gap";
+import { evenEffortCost, gradeProfile, type GradeProfile } from "./gap";
 import { timeAtDistance } from "./interpolate";
 import { lapSegments } from "./lapSegments";
 import { lapSpread, type LapSpread } from "./lapSpread";
@@ -132,7 +132,9 @@ export function analyzeRace(
     movingSec: movingSec(measuredTrack),
     ...elevationChange(runningTrack),
   };
-  const profile = gradeProfile(measuredTrack);
+  const energyProfile = gradeProfile(measuredTrack);
+  // Energy cost makes a steep trail descent look far easier than it runs; road hills are too gentle for it to matter.
+  const profile = raceType === "trail" ? gradeProfile(measuredTrack, evenEffortCost) : energyProfile;
   const splits = withStats(unitSplits(measuredTrack, units), measuredTrack, profile);
   const lapRows = withStats(lapSegments(measuredTrack, laps), measuredTrack, profile);
 
@@ -145,14 +147,14 @@ export function analyzeRace(
     return {
       ...totals,
       profile,
-      splits: withCalories(splits, measuredTrack, profile, totalKcal),
+      splits: withCalories(splits, measuredTrack, energyProfile, totalKcal),
       laps: lapRows,
       climbs,
       descents,
       terrain: withCalories(
         [...hills, ...rolling].sort((a, b) => a.startDistanceM - b.startDistanceM),
         measuredTrack,
-        profile,
+        energyProfile,
         totalKcal,
       ),
       // GAP of standing still means nothing, so stops get no grade profile.

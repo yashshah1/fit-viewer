@@ -231,3 +231,22 @@ describe("track race highlights", () => {
     expect(analyzeRace(track, "track-5000", "watch").lapSpread).toBeNull();
   });
 });
+
+describe("hills on trail and road races", () => {
+  /** Down 750 m at 15%, with flat ground either side. */
+  const steepDescent = trackFromPace(10000, () => 360).map((point) => ({
+    ...point,
+    altitudeM: 750 - 0.15 * Math.min(5000, Math.max(0, point.distanceM - 2500)),
+  }));
+  const kmDownhill = (raceType: "trail" | "10k") => analyzeRace(steepDescent, raceType, "watch").splits[4];
+
+  it("counts a steep trail descent as harder than flat ground, and a road one by energy cost", () => {
+    expect(kmDownhill("trail").gapPaceSecPerKm!).toBeLessThan(360);
+    expect(kmDownhill("10k").gapPaceSecPerKm!).toBeGreaterThan(500);
+  });
+
+  it("still shares calories by energy, so a descent burns fewer than the flat", () => {
+    const { splits } = analyzeRace(steepDescent, "trail", "watch", "km", [], 700);
+    expect(splits[4].caloriesKcal!).toBeLessThan(splits[0].caloriesKcal! * 0.7);
+  });
+});

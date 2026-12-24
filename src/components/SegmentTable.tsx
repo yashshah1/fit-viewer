@@ -80,7 +80,7 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
   {
     key: "gap",
     header: `GAP /${paceUnit}`,
-    title: "Grade-adjusted pace: the flat-ground pace for the same effort (Minetti energy-cost model)",
+    title: "Grade-adjusted pace: the flat-ground pace for the same effort",
     value: (s) => (s.gapPaceSecPerKm == null ? null : formatPace(paceInUnits(s.gapPaceSecPerKm, paceUnit), paceUnit)),
   },
   { key: "heartRate", header: "HR", title: "Average heart rate, bpm", value: (s) => rounded(s.avgHeartRateBpm) },

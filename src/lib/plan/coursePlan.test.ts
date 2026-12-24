@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeRace } from "@/lib/analysis/analyzeRace";
 import { parseTrackFile } from "@/lib/parse/parseTrackFile";
 import type { TrackPoint } from "@/lib/track";
-import { evenEffortCost, planCourse, readAidDistances, type AidStation } from "./coursePlan";
+import { planCourse, readAidDistances, type AidStation } from "./coursePlan";
 import { planLegs, type PlanLeg } from "./planLegs";
 import { clockAtDistance, EMPTY_PLAN, plannedLegs } from "./racePlan";
 
@@ -63,15 +63,6 @@ describe("readAidDistances", () => {
 
   it("hands back what isn't on the course or is already there", () => {
     expect(readAidDistances("4, 12, table, 7", "km", OVER_ONE_HILL, [AID])).toEqual({ distancesM: [7000], rejected: ["4", "12", "table"] });
-  });
-});
-
-describe("evenEffortCost", () => {
-  it("is quickest on a gentle descent and slower than flat on a steep one", () => {
-    expect(evenEffortCost(0)).toBe(1);
-    expect(evenEffortCost(-0.09)).toBeCloseTo(0.88, 6);
-    expect(evenEffortCost(-0.2)).toBeGreaterThan(1);
-    expect(evenEffortCost(0.1)).toBeGreaterThan(1.5);
   });
 });
 

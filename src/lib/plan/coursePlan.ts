@@ -1,6 +1,6 @@
 import { detectRaceType, OFFICIAL_DISTANCE_M } from "@/lib/analysis/analyzeRace";
 import { climbsAndDescents, rollingSections } from "@/lib/analysis/climbs";
-import { flatEquivalentAt, gradeProfile, minettiCost } from "@/lib/analysis/gap";
+import { evenEffortCost, flatEquivalentAt, gradeProfile } from "@/lib/analysis/gap";
 import type { Segment } from "@/lib/analysis/segment";
 import { stretchCourse, type CourseRoute } from "@/lib/course/parseCourseGpx";
 import type { TrackPoint } from "@/lib/track";
@@ -25,23 +25,6 @@ export type CoursePlan = {
 
 /** Gives a stop some course of its own, so a gel taken there belongs to the aid station and not the next leg. */
 const AID_LENGTH_M = 10;
-
-/** Runners gain at most 12% downhill, at a 9% grade, by the heart rates in Strava's 2017 pace model. */
-const BEST_DOWNHILL_GRADE = 0.09;
-const BEST_DOWNHILL_GAIN = 0.12;
-/** Past that grade braking and footing take over. Fitted to four Squamish trail races, where Strava's curve ran descents too fast. */
-const STEEP_DOWNHILL_COST = 4;
-
-/**
- * How much longer a stretch takes at an even effort than flat ground does. Uphill follows energy cost, but
- * downhill energy cost falls to half, a pace nobody holds on a trail.
- */
-export function evenEffortCost(grade: number): number {
-  if (grade >= 0) return minettiCost(grade) / minettiCost(0);
-  const downhill = -grade;
-  if (downhill <= BEST_DOWNHILL_GRADE) return 1 - BEST_DOWNHILL_GAIN * (downhill / BEST_DOWNHILL_GRADE);
-  return 1 - BEST_DOWNHILL_GAIN + (downhill - BEST_DOWNHILL_GRADE) * STEEP_DOWNHILL_COST;
-}
 
 /** A road race's course is drawn a little off its certified distance, which is what the runner's goal is for. */
 export function atOfficialDistance(course: CourseRoute): CourseRoute {

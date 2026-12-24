@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gradeAdjustedPace, gradeProfile, minettiCost } from "./gap";
+import { evenEffortCost, gradeAdjustedPace, gradeProfile, minettiCost } from "./gap";
 import { trackFromPace } from "./testTracks";
 
 const span = (startDistanceM: number, endDistanceM: number, startSec: number, endSec: number) => ({
@@ -24,5 +24,14 @@ describe("gradeAdjustedPace", () => {
 
   it("is unavailable without altitude", () => {
     expect(gradeProfile(trackFromPace(2000, () => 300))).toBeNull();
+  });
+});
+
+describe("evenEffortCost", () => {
+  it("is quickest on a gentle descent and slower than flat on a steep one", () => {
+    expect(evenEffortCost(0)).toBe(1);
+    expect(evenEffortCost(-0.09)).toBeCloseTo(0.88, 6);
+    expect(evenEffortCost(-0.2)).toBeGreaterThan(1);
+    expect(evenEffortCost(0.1)).toBeGreaterThan(1.5);
   });
 });
