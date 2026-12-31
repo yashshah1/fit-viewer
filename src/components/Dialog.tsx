@@ -27,7 +27,7 @@ export function Dialog({ title, onClose, widthClassName = "max-w-4xl", children 
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className={`flex w-full ${widthClassName} flex-col gap-6 rounded-lg border border-floating-border bg-floating p-5 shadow-lg dark:scheme-dark`}
+        className={`flex w-full ${widthClassName} flex-col gap-6 rounded-lg border border-floating-border bg-floating p-5 shadow-lg`}
       >
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>

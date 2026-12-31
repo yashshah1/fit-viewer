@@ -32,7 +32,7 @@ export function RaceStartInput({ startLocal, onStartChange, status, conditions, 
           type="datetime-local"
           value={startLocal}
           onChange={(event) => onStartChange(event.target.value)}
-          className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 tabular-nums dark:border-zinc-700 dark:scheme-dark"
+          className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 tabular-nums dark:border-zinc-700"
         />
       </label>
       {conditions && <WeatherPopover conditions={conditions} />}

@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  /* Native selects, date pickers and scrollbars stay light on the dark page without this. */
+  color-scheme: light dark;
   --background: #ffffff;
   --foreground: #171717;
   --muted: var(--color-zinc-500);
@@ -41,6 +43,9 @@ body {
 
 /* Printing with background graphics on would otherwise fill the paper with the dark theme. */
 @media print {
+  :root {
+    color-scheme: light;
+  }
   body {
     background: white;
   }

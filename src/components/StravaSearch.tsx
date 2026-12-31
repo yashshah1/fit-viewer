@@ -88,7 +88,7 @@ export function StravaActivityBrowser({ onReconnectNeeded, onPick }: BrowserProp
   );
 
   return (
-    <div className="flex flex-col gap-4 dark:scheme-dark">
+    <div className="flex flex-col gap-4">
       <DateRangeInputs dateRange={dateRange} onChange={setDateRange} />
       <StravaSearchFilters inputs={filterInputs} onChange={setFilterInputs} presentSportTypes={presentSportTypes} units={units} />
       <p className="text-sm text-muted tabular-nums" aria-live="polite">
