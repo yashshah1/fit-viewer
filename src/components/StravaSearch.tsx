@@ -32,7 +32,7 @@ const subscribeToNothing = () => () => {};
 export function StravaSearch() {
   const router = useRouter();
   const isInBrowser = useSyncExternalStore(subscribeToNothing, () => true, () => false);
-  if (!isInBrowser) return <p className="text-sm text-zinc-500">Loading…</p>;
+  if (!isInBrowser) return <p className="text-sm text-muted">Loading…</p>;
   return <StravaActivityBrowser onReconnectNeeded={() => router.replace("/")} />;
 }
 
@@ -91,7 +91,7 @@ export function StravaActivityBrowser({ onReconnectNeeded, onPick }: BrowserProp
     <div className="flex flex-col gap-4 dark:scheme-dark">
       <DateRangeInputs dateRange={dateRange} onChange={setDateRange} />
       <StravaSearchFilters inputs={filterInputs} onChange={setFilterInputs} presentSportTypes={presentSportTypes} units={units} />
-      <p className="text-sm text-zinc-500 tabular-nums" aria-live="polite">
+      <p className="text-sm text-muted tabular-nums" aria-live="polite">
         {!isRangeValid
           ? "Pick a start date on or before the end date."
           : isLoading
@@ -128,11 +128,11 @@ function DateRangeInputs({ dateRange, onChange }: { dateRange: DateRange; onChan
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
       <label className="flex items-center gap-2">
-        <span className="text-zinc-500">From</span>
+        <span className="text-muted">From</span>
         <input type="date" value={dateRange.from} max={dateRange.to} onChange={(event) => onChange({ ...dateRange, from: event.target.value })} className={inputClassName} />
       </label>
       <label className="flex items-center gap-2">
-        <span className="text-zinc-500">To</span>
+        <span className="text-muted">To</span>
         <input type="date" value={dateRange.to} min={dateRange.from} onChange={(event) => onChange({ ...dateRange, to: event.target.value })} className={inputClassName} />
       </label>
     </div>
@@ -143,7 +143,7 @@ function EmptyState({ title, hint }: { title: string; hint: string }) {
   return (
     <div className="rounded-lg border border-dashed border-zinc-300 px-4 py-8 text-center text-sm dark:border-zinc-700">
       <p className="font-medium">{title}</p>
-      <p className="mt-1 text-zinc-500">{hint}</p>
+      <p className="mt-1 text-muted">{hint}</p>
     </div>
   );
 }

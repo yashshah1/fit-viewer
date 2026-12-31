@@ -21,8 +21,8 @@ export function HrZoneTable({ times, boundariesBpm }: Props) {
   return (
     <div className="overflow-x-auto">
       <table className="text-sm tabular-nums">
-        <caption className="pb-1 text-left text-xs uppercase tracking-wide text-zinc-500">Time in heart-rate zones</caption>
-        <thead className="text-xs text-zinc-500">
+        <caption className="pb-1 text-left text-xs uppercase tracking-wide text-muted">Time in heart-rate zones</caption>
+        <thead className="text-xs text-muted">
           <tr>
             <th />
             {zones.map((zone) => (
@@ -41,7 +41,7 @@ export function HrZoneTable({ times, boundariesBpm }: Props) {
               {zones.map((zone) => (
                 <td key={zone} className="whitespace-nowrap py-1 pl-4 text-right">
                   {Math.round((row.seconds[zone] / sum(row.seconds)) * 100)}%{" "}
-                  <span className="text-zinc-500">{formatHoursMinutes(row.seconds[zone])}</span>
+                  <span className="text-muted">{formatHoursMinutes(row.seconds[zone])}</span>
                 </td>
               ))}
             </tr>

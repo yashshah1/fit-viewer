@@ -114,7 +114,7 @@ export function CourseNotice(props: Props) {
 function DistanceCorrection({ distanceError, units }: { distanceError: DistanceError; units: Units }) {
   return (
     <p className="flex items-baseline gap-2 tabular-nums">
-      <s className="text-zinc-500">
+      <s className="text-muted">
         {formatDistance(distanceError.watchDistanceM, units)} {units}
       </s>
       <span className="font-semibold">
@@ -126,7 +126,7 @@ function DistanceCorrection({ distanceError, units }: { distanceError: DistanceE
 
 function DismissButton({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <button type="button" onClick={onDismiss} aria-label="Dismiss" className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+    <button type="button" onClick={onDismiss} aria-label="Dismiss" className="text-muted hover:text-zinc-900 dark:hover:text-zinc-100">
       ✕
     </button>
   );

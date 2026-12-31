@@ -111,7 +111,7 @@ export function PlanEditor(props: Props) {
       </div>
       {hasTimes && (
         <>
-          <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-zinc-500 md:grid print:hidden">
+          <div className="hidden grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem] gap-x-4 px-2 py-2 text-sm text-muted md:grid print:hidden">
             <span>Clock</span>
             <span>Leg</span>
             <span className="flex justify-between">
@@ -149,7 +149,7 @@ export function PlanEditor(props: Props) {
             <li className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3 px-2 py-3 font-medium md:grid-cols-[3.5rem_minmax(0,1fr)] md:gap-x-4">
               <span className="tabular-nums">
                 {formatClock(raceSec, raceSec)}
-                {startLocal && <span className="block whitespace-nowrap text-xs font-normal text-zinc-500">{formatTimeOfDay(startLocal, raceSec)}</span>}
+                {startLocal && <span className="block whitespace-nowrap text-xs font-normal text-muted">{formatTimeOfDay(startLocal, raceSec)}</span>}
               </span>
               <span>Finish</span>
             </li>

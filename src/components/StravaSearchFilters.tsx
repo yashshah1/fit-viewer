@@ -105,7 +105,7 @@ const INPUT_CLASS_NAME = "rounded-md border border-zinc-300 bg-transparent px-2 
 function RangeField({ label, children }: { label: string; children: [ReactNode, ReactNode] }) {
   return (
     <div className="flex items-center gap-2">
-      <span className="text-zinc-500">{label}</span>
+      <span className="text-muted">{label}</span>
       {children[0]}
       <span className="text-zinc-400">–</span>
       {children[1]}

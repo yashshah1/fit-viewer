@@ -135,7 +135,7 @@ export default function RouteMap({
   );
 
   if (!hasGps(measuredTrack)) {
-    return <p className="text-sm text-zinc-500">This file has no GPS positions to map.</p>;
+    return <p className="text-sm text-muted">This file has no GPS positions to map.</p>;
   }
 
   const hoveredPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);

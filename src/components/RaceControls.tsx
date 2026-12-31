@@ -51,7 +51,7 @@ export function RaceControls({
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
       <label className="flex items-center gap-2">
-        <span className="text-zinc-500">Race</span>
+        <span className="text-muted">Race</span>
         <select
           value={raceType}
           onChange={(event) => onRaceTypeChange(event.target.value as RaceType)}
@@ -66,7 +66,7 @@ export function RaceControls({
       </label>
 
       <div className="flex items-center gap-2">
-        <span className="text-zinc-500">Distance</span>
+        <span className="text-muted">Distance</span>
         <div role="radiogroup" className="flex rounded-md border border-zinc-300 p-0.5 dark:border-zinc-700">
           {distanceOptions.map(({ mode, label, distanceM, title }) => (
             <button
@@ -90,7 +90,7 @@ export function RaceControls({
       </div>
 
       <div className="flex items-center gap-2">
-        <span className="text-zinc-500">Units</span>
+        <span className="text-muted">Units</span>
         <SegmentedControl options={["km", "mi"] as const} value={units} onChange={onUnitsChange} />
       </div>
     </div>

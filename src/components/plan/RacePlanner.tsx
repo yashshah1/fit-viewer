@@ -66,7 +66,7 @@ export function RacePlanner() {
 
   const loadStatus = (
     <>
-      {isLoadingStrava && <p className="text-sm text-zinc-500">Loading from Strava…</p>}
+      {isLoadingStrava && <p className="text-sm text-muted">Loading from Strava…</p>}
       {error && !isLoadingStrava && (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="text-sm text-red-600 dark:text-red-400">{error.message}</p>
@@ -90,7 +90,7 @@ export function RacePlanner() {
   if (!source) {
     return (
       <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10 sm:px-6">
-        <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+        <Link href="/" className="text-sm text-muted hover:text-zinc-900 dark:hover:text-zinc-100">
           Review a race instead
         </Link>
         <div className="flex flex-col gap-2">
@@ -118,7 +118,7 @@ export function RacePlanner() {
 
   return (
     <main className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6">
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-5 text-sm text-zinc-500 print:hidden">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 pt-5 text-sm text-muted print:hidden">
         <h1 className="text-lg font-bold tracking-tight text-(--foreground)">{source.kind === "race" ? source.race.name : source.course.name}</h1>
         <FileInputLabel accept=".fit,.gpx" onFile={handleFile} className="underline underline-offset-2">
           Use another file

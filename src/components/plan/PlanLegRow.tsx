@@ -55,14 +55,14 @@ export function PlanLegRow(props: Props) {
       className={`border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 ${isHighlighted ? "bg-zinc-100 dark:bg-zinc-900" : ""}`}
     >
       <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-x-4 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem]">
-        <span className="tabular-nums text-zinc-500" title="Race clock when you get here">
+        <span className="tabular-nums text-muted" title="Race clock when you get here">
           {formatClock(arriveSec, raceSec)}
           {startLocal && <span className="block whitespace-nowrap text-xs">{formatTimeOfDay(startLocal, arriveSec)}</span>}
         </span>
         <span className="min-w-0">
           <span className="block font-medium">{title}</span>
           {aidControls ? (
-            <label className="flex items-center whitespace-nowrap text-sm text-zinc-500">
+            <label className="flex items-center whitespace-nowrap text-sm text-muted">
               At {units}
               <DraftInput
                 value={formatDistance(leg.startDistanceM, units, 1)}
@@ -73,13 +73,13 @@ export function PlanLegRow(props: Props) {
               />
             </label>
           ) : (
-            <span className="block text-sm text-zinc-500">{legDetail(row, units)}</span>
+            <span className="block text-sm text-muted">{legDetail(row, units)}</span>
           )}
         </span>
         <span className="text-right tabular-nums md:order-1">
           <span className="block font-medium">
             {formatDuration(plannedSec)}
-            {!isAid && <span className="ml-2 text-sm font-normal text-zinc-500">{formatLegPace(row, units)}</span>}
+            {!isAid && <span className="ml-2 text-sm font-normal text-muted">{formatLegPace(row, units)}</span>}
           </span>
           <span
             className="block text-sm"
@@ -193,7 +193,7 @@ function GelLine({ gel: { clockSec, ...gel }, raceSec, units, onChange, onRemove
     <li className="flex flex-wrap items-center gap-x-2">
       <span aria-hidden className="h-3.5 w-1.5 shrink-0 rounded-full bg-(--chart-beer)" />
       <span className="shrink-0 tabular-nums">Gel at {formatClock(clockSec, raceSec)}</span>
-      <label className="flex shrink-0 items-center text-zinc-500">
+      <label className="flex shrink-0 items-center text-muted">
         {units}
         <DraftInput
           value={formatDistance(gel.distanceM, units, 1)}

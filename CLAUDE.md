@@ -74,7 +74,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **Tests build synthetic tracks** with `testTracks.ts` and `testRoutes.ts`. Tests on real races read `fixtures/`, which is personal and gitignored, and skip files that aren't there.
 - **Anything a user can edit is validated and falls back quietly:** the URL, `localStorage`, cookies and Strava's JSON never throw. A file that can't be read throws `TrackParseError`, whose message is shown to the user.
 - **Comments say why**, usually as a short JSDoc above the declaration.
-- **Styling** is Tailwind v4 with `zinc` greys and `dark:` variants. Dialogs, popovers and tooltips use the `floating` colours from `globals.css`, because plain greys picked per component vanished in dark mode. Icons are Font Awesome Free, imported one at a time (`.font-awesome.md`).
+- **Styling** is Tailwind v4 with `zinc` greys and `dark:` variants. Dialogs, popovers and tooltips use the `floating` colours from `globals.css`, and secondary text uses `text-muted`, because plain greys picked per component vanished in dark mode. Icons are Font Awesome Free, imported one at a time (`.font-awesome.md`).
 - **Commit subjects** describe the user-visible change in the imperative; the body says why.
 
 ## Traps

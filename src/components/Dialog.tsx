@@ -31,7 +31,7 @@ export function Dialog({ title, onClose, widthClassName = "max-w-4xl", children 
       >
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" autoFocus className="text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+          <button type="button" onClick={onClose} aria-label="Close" autoFocus className="text-muted hover:text-zinc-900 dark:hover:text-zinc-100">
             ✕
           </button>
         </div>

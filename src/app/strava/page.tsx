@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Search Strava" };
 export default function StravaSearchPage() {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
-      <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">
+      <Link href="/" className="text-sm text-muted hover:text-zinc-900 dark:hover:text-zinc-100">
         ← Back
       </Link>
       <div className="mb-6 mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">

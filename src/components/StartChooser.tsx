@@ -73,7 +73,7 @@ function Choices({ athlete, onFile, onDisconnect }: ChoicesProps) {
         <TrackDropzone onFile={onFile} />
         <ChoiceCard>
           <ConnectWithStrava />
-          <span className="text-sm text-zinc-500">Pick a race from your Strava activities.</span>
+          <span className="text-sm text-muted">Pick a race from your Strava activities.</span>
         </ChoiceCard>
       </div>
     );
@@ -88,11 +88,11 @@ function Choices({ athlete, onFile, onDisconnect }: ChoicesProps) {
           >
             Search Strava
           </Link>
-          <span className="text-sm text-zinc-500">Find a race among your Strava activities.</span>
+          <span className="text-sm text-muted">Find a race among your Strava activities.</span>
         </ChoiceCard>
         <TrackDropzone onFile={onFile} />
       </div>
-      <p className="text-sm text-zinc-500">
+      <p className="text-sm text-muted">
         Connected as {athlete.firstname} ·{" "}
         <button type="button" onClick={onDisconnect} className="underline underline-offset-2 hover:text-zinc-800 dark:hover:text-zinc-200">
           Disconnect

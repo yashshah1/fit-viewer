@@ -19,7 +19,7 @@ export function StravaSearchTable({ activities, units, onPick }: Props) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm tabular-nums">
-        <thead className="text-xs uppercase tracking-wide text-zinc-500">
+        <thead className="text-xs uppercase tracking-wide text-muted">
           <tr>
             <th className="py-2 pl-1 font-medium">Date</th>
             <th className="py-2 pl-3 font-medium">Name</th>

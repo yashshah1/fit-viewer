@@ -25,11 +25,11 @@ export function GoalBar({ startingPoint, typicalSec, planSec, goalSec, hasChange
   return (
     <div className="flex flex-wrap items-end gap-x-4 gap-y-1 sm:gap-x-8 sm:gap-y-3">
       <div>
-        <span className="block text-sm text-zinc-500">{startingPoint.label}</span>
+        <span className="block text-sm text-muted">{startingPoint.label}</span>
         <span className="block py-1 text-xl font-semibold tabular-nums sm:text-2xl">{startingPoint.value}</span>
       </div>
       <label>
-        <span className="block text-sm text-zinc-500">Goal time</span>
+        <span className="block text-sm text-muted">Goal time</span>
         <DraftInput
           autoFocus
           value={goalSec == null ? "" : formatDuration(goalSec)}
@@ -39,7 +39,7 @@ export function GoalBar({ startingPoint, typicalSec, planSec, goalSec, hasChange
         />
       </label>
       <div className="flex-1 sm:min-w-56">
-        <span className="hidden text-sm text-zinc-500 sm:block">{planSec == null ? "\u00a0" : `This plan finishes in ${formatDuration(planSec)}`}</span>
+        <span className="hidden text-sm text-muted sm:block">{planSec == null ? "\u00a0" : `This plan finishes in ${formatDuration(planSec)}`}</span>
         <output className="block whitespace-nowrap py-1 text-lg font-semibold tabular-nums sm:text-2xl">{statusText(planSec, goalSec)}</output>
       </div>
       <div className="flex items-center gap-1 whitespace-nowrap text-sm sm:gap-2 sm:pb-1">

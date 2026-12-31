@@ -193,7 +193,7 @@ export function SegmentTable({
           aria-controls={tableId}
           aria-label={isCollapsed ? "Show table" : "Hide table"}
           onClick={() => onCollapsedChange(!isCollapsed)}
-          className="rounded-md p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+          className="rounded-md p-1 text-muted hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
           <svg viewBox="0 0 16 16" className={`h-4 w-4 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden>
             <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
@@ -227,7 +227,7 @@ export function SegmentTable({
       </div>
       <div id={tableId} hidden={isCollapsed} className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-left tabular-nums">
-          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide text-muted">
             <tr className="bg-[var(--background)]">
               <th className={`${STICKY_CELL} py-2 font-medium`}>Split</th>
               {comparison ? (
@@ -260,7 +260,7 @@ export function SegmentTable({
           {groups.map((group, groupIndex) => (
             <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
               {groupIndex === 0 && activeTab.unrecordedFirstRow && (
-                <tr className="bg-[var(--background)] text-zinc-500">
+                <tr className="bg-[var(--background)] text-muted">
                   <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{activeTab.unrecordedFirstRow}</td>
                   <td className="whitespace-nowrap py-2 pl-3 text-right italic">not recorded</td>
                 </tr>
@@ -342,7 +342,7 @@ function RaceTimeHeader({ colorVar, label }: { colorVar: string; label: string }
 function RunningGap({ aheadSec }: { aheadSec: number | null }) {
   if (aheadSec == null) return "–";
   const roundedSec = Math.round(aheadSec);
-  if (roundedSec === 0) return <span className="text-zinc-500">0:00</span>;
+  if (roundedSec === 0) return <span className="text-muted">0:00</span>;
   const colorVar = roundedSec > 0 ? "--chart-series" : "--chart-series-2";
   return (
     <span className="font-medium" style={{ color: `var(${colorVar})` }}>

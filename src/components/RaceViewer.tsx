@@ -849,7 +849,7 @@ export function RaceViewer() {
 
   const loadStatus = (
     <>
-      {isLoadingStrava && <p className="text-sm text-zinc-500">Loading from Strava…</p>}
+      {isLoadingStrava && <p className="text-sm text-muted">Loading from Strava…</p>}
       {loadError && !isLoadingStrava && (
         <div className="flex flex-col items-start gap-2">
           <p className="text-sm text-red-600 dark:text-red-400">{loadError.message}</p>
@@ -915,7 +915,7 @@ export function RaceViewer() {
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="text-sm font-bold tracking-tight text-zinc-500">Race splits</span>
+        <span className="text-sm font-bold tracking-tight text-muted">Race splits</span>
         <h1 className="text-lg font-semibold">{loadedRace.name}</h1>
         {loadedRace.stravaActivityId && (
           <a
@@ -1019,7 +1019,7 @@ export function RaceViewer() {
         onRemove={stopComparing}
       />
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
-      {loadingComparisonId != null && <p className="text-sm text-zinc-500">Loading the comparison from Strava…</p>}
+      {loadingComparisonId != null && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
       {comparisonSuggestion && (
         <ComparisonSuggestionPrompt
           key={raceKey(comparisonSuggestion.race)}

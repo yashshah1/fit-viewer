@@ -29,7 +29,7 @@ export function TrackDropzone({ onFile, hint = RACE_FILE_HINT }: Props) {
       }`}
     >
       <span className="font-medium">Drop a race file here, or click to choose</span>
-      <span className="text-sm text-zinc-500">{hint}</span>
+      <span className="text-sm text-muted">{hint}</span>
       <input
         type="file"
         accept=".fit,.gpx"

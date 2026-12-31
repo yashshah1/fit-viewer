@@ -80,7 +80,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
             <span
               key={leg.id}
               title={`Aid station at ${formatPlace(leg.startDistanceM, units)}`}
-              className={`absolute inset-y-0 -translate-x-1/2 text-xs ${leg.id === highlightedLegId ? "" : "text-zinc-500"}`}
+              className={`absolute inset-y-0 -translate-x-1/2 text-xs ${leg.id === highlightedLegId ? "" : "text-muted"}`}
               style={{ left: `${shareAt(leg.startDistanceM) * 100}%` }}
             >
               <FontAwesomeIcon icon={faBottleWater} />
@@ -108,7 +108,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
           </>
         )}
       </div>
-      <div aria-hidden className="relative h-5 text-xs tabular-nums text-zinc-500">
+      <div aria-hidden className="relative h-5 text-xs tabular-nums text-muted">
         {ticks.map((tick) => (
           <span key={tick} className="absolute top-0.5 -translate-x-1/2 first:translate-x-0" style={{ left: `${shareAt(tick * unitM) * 100}%` }}>
             {tick}

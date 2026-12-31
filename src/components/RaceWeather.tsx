@@ -95,12 +95,12 @@ export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
             {description.details.map(({ label, value }) => (
               <Fragment key={label}>
-                <dt className="text-zinc-500">{label}</dt>
+                <dt className="text-muted">{label}</dt>
                 <dd>{value}</dd>
               </Fragment>
             ))}
           </dl>
-          <p className="mt-3 border-t border-floating-border pt-2 text-xs text-zinc-500">
+          <p className="mt-3 border-t border-floating-border pt-2 text-xs text-muted">
             Hourly model weather near the start and finish. Wind is measured 10 m up, so runners feel less.{" "}
             {/* Open-Meteo's licence asks for this credit wherever its data is shown. */}
             <a href="https://open-meteo.com/" target="_blank" rel="noopener" className="underline underline-offset-2">

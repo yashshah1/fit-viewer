@@ -3,6 +3,7 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  --muted: var(--color-zinc-500);
   --floating: #ffffff;
   --floating-border: var(--color-zinc-200);
   --scrim: rgb(0 0 0 / 0.3);
@@ -11,6 +12,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
   --color-floating: var(--floating);
   --color-floating-border: var(--floating-border);
   --color-scrim: var(--scrim);
@@ -22,6 +24,8 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    /* zinc-500 is too dim to read here, most of all on a floating panel; zinc-400 is already the brighter secondary text. */
+    --muted: #8b8b95;
     /* A shadow can't show on a near-black page, so dialogs and popovers stand out by a lighter fill and border. */
     --floating: var(--color-zinc-900);
     --floating-border: var(--color-zinc-700);

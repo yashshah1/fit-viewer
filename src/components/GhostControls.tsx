@@ -49,7 +49,7 @@ export function GhostControls({ plan, onPlanChange, canPaceByEffort }: Props) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
       <label className="flex items-center gap-2">
-        <span className="text-zinc-500">Target</span>
+        <span className="text-muted">Target</span>
         <input
           value={targetText}
           inputMode="numeric"
@@ -61,7 +61,7 @@ export function GhostControls({ plan, onPlanChange, canPaceByEffort }: Props) {
         />
       </label>
       <label className="flex items-center gap-2">
-        <span className="text-zinc-500">Strategy</span>
+        <span className="text-muted">Strategy</span>
         <select
           value={plan.strategy}
           onChange={(event) => onPlanChange({ ...plan, strategy: event.target.value as PacingStrategy })}
@@ -76,7 +76,7 @@ export function GhostControls({ plan, onPlanChange, canPaceByEffort }: Props) {
       </label>
       {plan.strategy === "negative-split" && (
         <label className="flex items-center gap-2">
-          <span className="text-zinc-500">Second half faster by</span>
+          <span className="text-muted">Second half faster by</span>
           <input
             value={marginText}
             inputMode="numeric"

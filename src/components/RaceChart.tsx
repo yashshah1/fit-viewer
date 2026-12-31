@@ -365,7 +365,7 @@ export function RaceChart({
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
           <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
           <LegendKey colorVar="--chart-series-2" label={`${comparison.label} · ${comparison.name}`} />
-          <span className="text-zinc-500">
+          <span className="text-muted">
             {sameTime ? sameTimeNote(comparison) : (comparison.note ?? alignmentNote(comparison.alignment))}
           </span>
         </div>
@@ -600,7 +600,7 @@ function TooltipRow({ colorVar, value, label, isArea }: { colorVar: string; valu
     <p className="flex items-center gap-2 tabular-nums">
       <span className={`inline-block w-3 ${isArea ? "h-2 rounded-sm" : "h-0.5"}`} style={{ background: `var(${colorVar})` }} />
       <span className="font-semibold">{value}</span>
-      <span className="text-zinc-500">{label}</span>
+      <span className="text-muted">{label}</span>
     </p>
   );
 }
@@ -657,7 +657,7 @@ function ChartTooltip({
       className="pointer-events-none absolute top-2 rounded-md border border-floating-border bg-floating/95 px-3 py-2 text-xs shadow-sm"
       style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
     >
-      <p className="mb-1 tabular-nums text-zinc-500">
+      <p className="mb-1 tabular-nums text-muted">
         {beerLabel && `${beerLabel} · `}
         {runners.length === 0 && `${formatDistance(sample.distanceM, units)} ${units} · `}
         {formatDuration(clockSec)}
@@ -787,7 +787,7 @@ function BarTooltip({
       className="pointer-events-none absolute top-2 rounded-md border border-floating-border bg-floating/95 px-3 py-2 text-xs shadow-sm"
       style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
     >
-      <p className="mb-1 tabular-nums text-zinc-500">
+      <p className="mb-1 tabular-nums text-muted">
         {bar.label} · {formatDuration(bar.durationSec)}
       </p>
       {panels.map((panel) => {

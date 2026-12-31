@@ -33,11 +33,11 @@ export function StravaCompareDialog({ race, onPick, onReconnectNeeded, onClose }
     <Dialog title="Compare with a Strava activity" onClose={onClose}>
       <section className="flex flex-col gap-2">
         <h3 className="font-medium">Same race, other years</h3>
-        <p className="text-sm text-zinc-500">Activities within three weeks of this date in other years, of a similar distance, from the same start.</p>
-        {sameRace == null && <p className="text-sm text-zinc-500">Looking through other years…</p>}
+        <p className="text-sm text-muted">Activities within three weeks of this date in other years, of a similar distance, from the same start.</p>
+        {sameRace == null && <p className="text-sm text-muted">Looking through other years…</p>}
         {sameRace && "errorMessage" in sameRace && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{sameRace.errorMessage}</p>}
         {sameRace && "activities" in sameRace && sameRace.activities.length === 0 && (
-          <p className="text-sm text-zinc-500">None found. Search all activities below.</p>
+          <p className="text-sm text-muted">None found. Search all activities below.</p>
         )}
         {sameRace && "activities" in sameRace && sameRace.activities.length > 0 && (
           <StravaSearchTable activities={sameRace.activities} units={units} onPick={onPick} />

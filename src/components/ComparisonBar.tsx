@@ -18,7 +18,7 @@ type Props = {
  */
 export function ComparisonBar({ fasterBySec, scaleSec, referenceLabel, label }: Props) {
   if (fasterBySec == null) return <span className="text-zinc-400">–</span>;
-  if (Math.abs(fasterBySec) < 1) return <span className="block text-center text-zinc-500">same</span>;
+  if (Math.abs(fasterBySec) < 1) return <span className="block text-center text-muted">same</span>;
 
   const isReferenceFaster = fasterBySec > 0;
   const marginSec = Math.abs(fasterBySec);
