@@ -5,7 +5,6 @@ import {
   Fragment,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -25,6 +24,7 @@ import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
+import { useElementSize } from "./useElementSize";
 
 type Props = {
   /** What the chart is laid out along; `samples` must be evenly spaced on it. */
@@ -949,24 +949,6 @@ function useTweenedSamples(target: ChartSample[], durationMs: number): ChartSamp
 
 function easeInOutCubic(progress: number): number {
   return progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
-}
-
-/**
- * The element's content size, kept current as the pane is resized. A callback ref, so the observer
- * moves to the new element when the chart swaps its placeholder for the real thing.
- */
-function useElementSize<T extends HTMLElement>() {
-  const [element, setElement] = useState<T | null>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  useLayoutEffect(() => {
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setSize({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) }),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return { ref: setElement, element, ...size };
 }
 
 /** Pixels of pinch or Ctrl-scroll per doubling of the visible stretch, roughly; matches the map's pinch feel. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { trackFromPace, trackFromStretches } from "@/lib/analysis/testTracks";
 import type { TrackPoint } from "@/lib/track";
 import { blendSamples, chartSamples, clockSamples, raceClockTimes, smoothSamples, type ChartSample } from "./chartSamples";
-import { niceTicks, durationTicks, robustExtent } from "./scale";
+import { dateTicks, niceTicks, durationTicks, robustExtent } from "./scale";
 
 describe("chartSamples", () => {
   it("puts samples on an even distance grid with windowed pace", () => {
@@ -96,6 +96,21 @@ describe("blendSamples", () => {
     const to: ChartSample[] = [{ distanceM: 0, elapsedSec: 0, paceSecPerKm: 260, heartRateBpm: 160 }];
 
     expect(blendSamples(from, to, 0.25)[0]).toMatchObject({ paceSecPerKm: 290, heartRateBpm: 145 });
+  });
+});
+
+describe("dateTicks", () => {
+  const at = (year: number, month: number, day = 1) => new Date(year, month - 1, day).getTime();
+
+  it("marks years across several of them", () => {
+    expect(dateTicks(at(2018, 10, 7), at(2026, 10, 11), 4).map(({ label }) => label)).toEqual(["2020", "2022", "2024", "2026"]);
+  });
+
+  it("marks months within one", () => {
+    const ticks = dateTicks(at(2026, 1, 20), at(2026, 9, 2), 4);
+
+    expect(ticks.map(({ ms }) => ms)).toEqual([at(2026, 3), at(2026, 5), at(2026, 7), at(2026, 9)]);
+    expect(ticks[0].label).toMatch(/2026/);
   });
 });
 

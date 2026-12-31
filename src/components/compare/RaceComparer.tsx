@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { classMerge } from "@/lib/classMerge";
+import { RACE_METRICS, type RaceMetricKey } from "@/lib/compare/raceMetrics";
 import { distanceGroups, raceSummary, type SummaryDistanceMode } from "@/lib/compare/raceSummary";
 import { parseActivityIds } from "@/lib/strava/fetchRace";
 import { isUnits, type Units } from "@/lib/units";
@@ -19,12 +20,15 @@ import { useStoredState } from "../useStoredState";
 import { useStravaAthlete } from "../useStravaAthlete";
 import { clearComparedRaces, MAX_COMPARED_RACES, removeComparedRace, useComparedRaces } from "./comparedRaces";
 import { SummaryTable } from "./SummaryTable";
+import { TrendChart } from "./TrendChart";
 import { useRaceConditions } from "./useRaceConditions";
 import { useRaceLoader, type LoadProblem, type StravaPick } from "./useRaceLoader";
 
 const DISTANCE_MODES: readonly SummaryDistanceMode[] = ["official", "watch"];
 const DISTANCE_MODE_LABELS: Record<SummaryDistanceMode, string> = { official: "Official", watch: "Watch" };
 const isDistanceMode = (value: unknown): value is SummaryDistanceMode => DISTANCE_MODES.some((mode) => mode === value);
+const TREND_METRICS = RACE_METRICS.filter(({ trendTicks }) => trendTicks != null);
+const isTrendKey = (value: unknown): value is RaceMetricKey => TREND_METRICS.some(({ key }) => key === value);
 const UNITS: readonly Units[] = ["km", "mi"];
 
 const ADD_BUTTON = "rounded-md border border-zinc-400 px-3 py-1.5 font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
@@ -36,6 +40,8 @@ export function RaceComparer() {
   const { athlete } = useStravaAthlete();
   const [units, setUnits] = useStoredState<Units>("units", "km", isUnits);
   const [distanceMode, setDistanceMode] = useStoredState<SummaryDistanceMode>("compareDistance", "official", isDistanceMode);
+  const [trendKey, setTrendKey] = useStoredState<RaceMetricKey>("compareTrend", "adjustedPace", isTrendKey);
+  const trendMetric = TREND_METRICS.find(({ key }) => key === trendKey)!;
   const [isPickingFromStrava, setIsPickingFromStrava] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const conditionsById = useRaceConditions(races);
@@ -112,6 +118,20 @@ export function RaceComparer() {
             <span className="text-muted">Units</span>
             <SegmentedControl options={UNITS} value={units} onChange={setUnits} />
           </span>
+          <label className="flex items-center gap-2">
+            <span className="text-muted">Trend</span>
+            <select
+              value={trendKey}
+              onChange={(event) => setTrendKey(event.target.value as RaceMetricKey)}
+              className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
+            >
+              {TREND_METRICS.map(({ key, label, fullName }) => (
+                <option key={key} value={key}>
+                  {fullName ?? label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
       {loadingStrava.length > 0 && (
@@ -127,7 +147,13 @@ export function RaceComparer() {
           units={units}
           hoveredId={hoveredId}
           onHover={setHoveredId}
-          renderGroupChart={() => null}
+          renderGroupChart={({ summaries }) => {
+            const points = summaries.flatMap((summary) => {
+              const value = trendMetric.value(summary, conditionsById.get(summary.id));
+              return value == null ? [] : [{ id: summary.id, name: summary.race.name, startMs: summary.race.startMs, value }];
+            });
+            return points.length > 1 && <TrendChart metric={trendMetric} points={points} units={units} hoveredId={hoveredId} onHover={setHoveredId} />;
+          }}
           renderActions={({ id, race }) => (
             <button
               type="button"

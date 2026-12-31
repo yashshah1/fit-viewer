@@ -19,6 +19,16 @@ describe("adjusted pace", () => {
   });
 });
 
+describe("trend ticks", () => {
+  it("fall on whole seconds of the pace being shown", () => {
+    // 4:10 to 4:30 per km is about 6:42 to 7:15 per mile.
+    const { trendTicks, format } = metric("pace");
+
+    expect(trendTicks!(250, 270, 3, "km").map((tick) => format(tick, "km"))).toEqual(["4:10", "4:20", "4:30"]);
+    expect(trendTicks!(250, 270, 3, "mi").map((tick) => format(tick, "mi"))).toEqual(["6:45", "7:00"]);
+  });
+});
+
 describe("bestValue", () => {
   it("picks the lowest pace and the most metres per beat", () => {
     expect(bestValue(metric("pace"), [260, undefined, 250])).toBe(250);

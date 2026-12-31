@@ -41,6 +41,7 @@ export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover
           </tr>
         </thead>
         {groups.map((group) => {
+          const chart = renderGroupChart(group);
           const best = new Map(metrics.map((metric) => [metric.key, bestValue(metric, group.summaries.map((summary) => valueOf(summary, metric)))]));
           return (
             <tbody key={group.id} className="border-t-2 border-zinc-300 dark:border-zinc-700">
@@ -50,7 +51,13 @@ export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover
                   <span className="ml-2 text-sm font-normal text-muted">{group.summaries.length === 1 ? "1 race" : `${group.summaries.length} races`}</span>
                 </th>
               </tr>
-              {renderGroupChart(group)}
+              {chart && (
+                <tr>
+                  <td colSpan={columnCount} className="py-2">
+                    {chart}
+                  </td>
+                </tr>
+              )}
               {group.summaries.map((summary) => {
                 const { id, race } = summary;
                 return (

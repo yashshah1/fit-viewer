@@ -17,6 +17,27 @@ export function niceTicks(min: number, max: number, targetCount: number): number
   return ticks;
 }
 
+export type DateTick = { ms: number; label: string };
+
+const MONTH_STEPS = [1, 2, 3, 6, 12, 24, 60, 120];
+const MONTH_MS = (365.25 / 12) * 24 * 60 * 60 * 1000;
+
+/** Ticks on the first of a month, or of a year once they're a year or more apart. */
+export function dateTicks(minMs: number, maxMs: number, targetCount: number): DateTick[] {
+  const roughMonths = (maxMs - minMs) / MONTH_MS / Math.max(1, targetCount);
+  // A little closer together than asked beats jumping to a step more than twice as wide.
+  const step = MONTH_STEPS.find((candidate) => candidate >= roughMonths * 0.8) ?? MONTH_STEPS[MONTH_STEPS.length - 1];
+  const first = new Date(minMs);
+  const firstMonth = Math.ceil((first.getFullYear() * 12 + first.getMonth()) / step) * step;
+  const ticks: DateTick[] = [];
+  for (let month = firstMonth; ; month += step) {
+    const date = new Date(Math.floor(month / 12), month % 12, 1);
+    if (date.getTime() > maxMs) return ticks;
+    const label = step >= 12 ? String(date.getFullYear()) : date.toLocaleDateString(undefined, { month: "short", year: "numeric" });
+    if (date.getTime() >= minMs) ticks.push({ ms: date.getTime(), label });
+  }
+}
+
 /** Ticks for pace and clock axes, stepped in whole seconds a runner would read off a watch. */
 export function durationTicks(minSec: number, maxSec: number, targetCount: number): number[] {
   const roughStep = (maxSec - minSec) / Math.max(1, targetCount);
