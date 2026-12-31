@@ -60,7 +60,7 @@ export function Cockpit({ header, table, map, chart, isTableCollapsed }: Props) 
           {table}
         </section>
         <div className={classMerge(phonePane === "table" ? "hidden lg:flex" : "flex", "min-h-0 flex-col gap-4")}>
-          <section aria-label="Map" className={classMerge(visibility("map"), "min-h-[180px] flex-[2] flex-col")}>
+          <section aria-label="Map" className={classMerge(visibility("map"), "relative min-h-[180px] flex-[2] flex-col")}>
             {map}
           </section>
           <section aria-label="Chart" className={classMerge(visibility("chart"), "min-h-0 flex-[3] flex-col gap-2")}>

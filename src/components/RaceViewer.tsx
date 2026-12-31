@@ -23,10 +23,11 @@ import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { ANY_COMPARED_RACE, decodeViewState, encodeViewState, readableParams, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
-import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, routeModeOf, type EntrantComparison, type RaceEntrant } from "@/lib/compare/entrant";
+import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, OPEN_RACE_ID, routeModeOf, type EntrantComparison, type RaceEntrant } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { MAX_RACES, REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonCursorPosition, lastFinishSec, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
+import { standingsAt } from "@/lib/compare/standings";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
 import { fetchLibraryCourse, finishedWhereRunStopped, NO_COURSE, readCourse, withoutProblem } from "@/lib/course/fitCourse";
@@ -38,6 +39,7 @@ import { GhostControls } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
+import type { RaceMark } from "./RaceMarker";
 import { RouteQuestionPrompt } from "./RouteQuestionPrompt";
 import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
@@ -47,6 +49,7 @@ import { CourseNotice } from "./CourseNotice";
 import { CourseName, CourseStatus } from "./CourseStatus";
 import { Dialog } from "./Dialog";
 import { ConnectWithStrava, StartChooser } from "./StartChooser";
+import { Standings } from "./Standings";
 import { StartScreen } from "./StartScreen";
 import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
@@ -593,6 +596,11 @@ export function RaceViewer() {
   const watchDistanceM = openRace.track[openRace.track.length - 1].distanceM;
   /** Each race's course and weather sit beside it while races are compared, rather than in the header. */
   const hasRaceDetails = comparison != null && (compared != null || comparisons.length > 1);
+  const standings = isSameTime && visibleCursor ? standingsAt(analysis.measuredTrack, comparisons, visibleCursor.elapsedSec) : null;
+  const raceMarks = new Map<string, RaceMark>([
+    [OPEN_RACE_ID, { label: comparison?.referenceLabel ?? "", colorVar: REFERENCE_COLOR_VAR }],
+    ...comparisons.map(({ id, label, colorVar }) => [id, { label, colorVar }] as const),
+  ]);
   /**
    * The compared race can be snapped onto a course of its own unless it's already measured along this race's
    * course, or played backwards along it.
@@ -800,21 +808,29 @@ export function RaceViewer() {
           />
         }
         map={
-          <RouteMap
-            key={raceKey(openRace)}
-            measuredTrack={analysis.measuredTrack}
-            onReset={resetMap}
-            hasViewToReset={selection != null || zoomRange != null}
-            resetCount={mapResetCount}
-            highlightedSegment={highlightedSegment}
-            isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
-            raceName={openRace.name}
-            comparisons={comparisons}
-            focusedId={entrant?.id ?? null}
-            hoveredDistanceM={visibleCursor?.distanceM ?? null}
-            comparisonCursors={visibleCursor ? cursorsOf(comparisons, visibleCursor, compareBy) : []}
-            focusRange={mapFocusRange ?? zoomRange}
-          />
+          <>
+            <RouteMap
+              key={raceKey(openRace)}
+              measuredTrack={analysis.measuredTrack}
+              onReset={resetMap}
+              hasViewToReset={selection != null || zoomRange != null}
+              resetCount={mapResetCount}
+              highlightedSegment={highlightedSegment}
+              isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
+              raceName={openRace.name}
+              comparisons={comparisons}
+              focusedId={entrant?.id ?? null}
+              hoveredDistanceM={visibleCursor?.distanceM ?? null}
+              comparisonCursors={visibleCursor ? cursorsOf(comparisons, visibleCursor, compareBy) : []}
+              focusRange={mapFocusRange ?? zoomRange}
+            />
+            {standings && (
+              // Above Leaflet's panes and controls, clear of its credits and a second map's label.
+              <div className="pointer-events-none absolute bottom-9 left-2 z-[1000] rounded-md border border-floating-border bg-floating/95 px-2.5 py-1.5 shadow-sm">
+                <Standings standings={standings} raceById={raceMarks} />
+              </div>
+            )}
+          </>
         }
         chart={
           samples && axis && (

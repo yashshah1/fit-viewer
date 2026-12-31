@@ -88,17 +88,19 @@ export function sameTimeNote(comparison: Comparison): string {
 }
 
 /** The other race's own clock at a moment of the reference's, both counted from where the comparison starts. */
-function otherSecAt({ referenceStart, otherStartSec }: Comparison, referenceSec: number): number {
+export function otherSecAt({ referenceStart, otherStartSec }: Comparison, referenceSec: number): number {
   return otherStartSec + (referenceSec - referenceStart.elapsedSec);
 }
 
-function referenceSecAt({ referenceStart, otherStartSec }: Comparison, otherSec: number): number {
+/** The reference's clock when the other race's own read `otherSec`. */
+export function referenceSecAt({ referenceStart, otherStartSec }: Comparison, otherSec: number): number {
   return referenceStart.elapsedSec + (otherSec - otherStartSec);
 }
 
-const finishSec = (track: TrackPoint[]) => track[track.length - 1].elapsedSec;
+export const finishSec = (track: TrackPoint[]) => track[track.length - 1].elapsedSec;
 
-function positionAtTime(comparison: Comparison, referenceSec: number): number | null {
+/** The other race's position on the reference's axis at a moment of its clock, its finish once it's in; null before it reached this route. */
+export function positionAtTime(comparison: Comparison, referenceSec: number): number | null {
   const { aligned, track } = comparison;
   if (aligned.length < 2) return null;
   const otherSec = Math.min(otherSecAt(comparison, referenceSec), finishSec(track));
