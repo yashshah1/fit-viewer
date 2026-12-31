@@ -41,6 +41,13 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
+/* Tailwind leaves buttons with the arrow cursor, which makes the quieter ones, like a dialog's ✕, look like plain text. */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 /* Printing with background graphics on would otherwise fill the paper with the dark theme. */
 @media print {
   :root {
