@@ -2,97 +2,95 @@
 
 # fit-viewer
 
-A Next.js 16 app that analyses a race recording. The recording comes from a `.fit`/`.gpx` file dropped in the browser or from a Strava activity. The app shows fastest/slowest windows, halves, km/mile splits, watch laps, trail terrain and stops, plus a chart, an OSM map, a comparison against another race or a "ghost" pace plan, and the race-day weather. A separate Plan mode at `/plan` turns a previous effort, or the GPX of a course not run yet, into a race plan. Files are parsed in the browser. The only server code is the Strava proxy and the course listing. There is no database.
+A Next.js 16 app for runners. It has two modes:
 
-Read this file before exploring. It should be enough to find where a change goes without listing the tree.
+- **Review** (`/`): open a race from a `.fit`/`.gpx` file or Strava and see its splits, climbs, stops and weather in a table, chart and map. The race can be compared with another race, or with a "ghost" that runs the same course at a planned pace.
+- **Plan** (`/plan`): turn a past race, or the GPX of a course not run yet, into a leg-by-leg plan for a goal time, printed as a race-day sheet.
+
+Files are parsed and analysed in the browser. The server only proxies Strava, keeping its tokens in an encrypted cookie, and lists the course library. There is no database.
 
 ## Commands
 
 ```bash
 npm run dev            # http://localhost:3000
-npm test               # vitest; only src/**/*.test.ts
+npm test               # vitest, src/**/*.test.ts only
 npm run lint
-npx tsc --noEmit       # no typecheck script; `npm run build` also typechecks
-npm run courses:build  # see scripts/courses/README.md
-npm run courses:verify
+npx tsc --noEmit       # there is no typecheck script
+npm run courses:verify # course library; see scripts/courses/README.md
 ```
 
-`fixtures/` holds personal race files and is gitignored. Fixture-based tests (`src/lib/fixtures.test.ts`, `src/lib/compare/compareFixtures.test.ts`) skip any file that's missing. Other tests build synthetic tracks with `src/lib/analysis/testTracks.ts` and `src/lib/compare/testRoutes.ts`.
-
-## Data flow
+## How it works
 
 ```
-.fit/.gpx file ─┐                                     ┌─> SegmentTable (tabs of Segment rows)
-                ├─> lib/parse/* ─> ParsedRace ─> RaceViewer ─> analyzeRace ─> RaceAnalysis ─┼─> chartSamples ─> RaceChart
-Strava activity ┘   (track.ts)     (state hub)    ▲                          └─> RouteMap
-                                                  └ course mode: snapToCourse(track, course) first
-comparison race / ghost plan ─> lib/compare/buildComparison ─> Comparison (aligned track, delta, samples, sharedRange) ─> table, chart, map
-  (partly shared route: the user picks crop / shared stretch / different courses, switchable while comparing)
+file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─┬─> table, chart, map
+                       second race or ghost ─> buildComparison ─> Comparison ─┘
 ```
 
-- **`ParsedRace`** (`src/lib/track.ts`): `track: TrackPoint[]` plus `startMs`, `laps`, `gaitSpans`, `hrZoneBoundariesBpm` and the watch's `totalKcal`. Every parser returns this type.
-- **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`): the single entry point for all stats. `measuredTrack` is the trimmed track, scaled to the official distance in `official` mode.
-- **`Segment`** (`src/lib/analysis/segment.ts`): one table row, a `Span` plus `SegmentStats`. Every tab (Highlights, Beer mile, splits, laps, Terrain, Stops, a dragged selection) is a list of these.
-- **`RacePlan`** (`src/lib/plan/racePlan.ts`): the goal time, seconds saved per leg, notes and gels for `/plan`. Its rows are `PlanLeg`s (`planLegs.ts`), which are `Segment`s that cover the whole course and end at each aid station. `PreviousRacePlan` or `NewCoursePlan` owns this state.
-- **`RaceViewer`** (`src/components/RaceViewer.tsx`, ~780 lines): owns all page state and wires every feature together. Most UI features touch it.
+- **`ParsedRace`** (`src/lib/track.ts`) is what every parser returns: a `TrackPoint[]` plus whatever the watch recorded about laps, gait, heart-rate zones and calories.
+- **`RaceAnalysis`** (`src/lib/analysis/analyzeRace.ts`) holds the race's stats. Use its `measuredTrack` from there on, not the parsed track: standing around before the start and after the finish is trimmed, and distances follow the distance mode.
+- **`Segment`** (`src/lib/analysis/segment.ts`) is a stretch of the race with its stats. Every table row is one, whatever its tab, and so is every leg of a plan (`PlanLeg`).
+- **Race type** is guessed by `detectRaceType`, and the user can change it. It decides what gets computed. Road races get fastest and slowest windows and halves. Trail races get climbs, descents and stops instead. A track 5000 gets laps, from a 400 m oval fitted to the GPS. A beer mile is split into beers and laps, and charted by time because a beer covers no distance.
+- **Distance mode** is `watch` (as recorded), `official` (stretched to the race's official distance, or counted in laps on a track; trail races have none) or `course` (snapped onto a course line from the library or a GPX). One place has a different `distanceM` in each mode, so changing mode clears the selection.
+- **`Comparison`** (`src/lib/compare/comparison.ts`) lines up another race with the open one, called the reference. `aligned` is the other race on the reference's distance axis; `track` is the same race on its own axis. Races on the same course are matched by GPS position, others by distance. When the other race ran the course backwards or shares only part of the route, the user is asked how to compare them.
+- **`RacePlan`** (`src/lib/plan/racePlan.ts`) is only the runner's changes: goal, seconds saved per leg, notes and gels. The legs under it come from the past race's times, or from an even effort on a new course.
+
+`RaceViewer` owns all of Review's state. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
+
+**After a reload:** Strava races are fetched again from the `strava` and `compare` query params, the view comes back from the URL hash (`viewState.ts`), and preferences from `localStorage` (`useStoredState`). Dropped files, uploaded courses, ghosts and edits to a plan are lost.
 
 ## Where code lives
 
-| Path | Contents |
+| Path | What it's for |
 |---|---|
-| `src/lib/parse/` | `parseTrackFile` dispatches to `parseFitFile` (Garmin SDK) or `parseGpxFile`. `parseStravaActivity` converts Strava streams. `buildTrack` turns timed samples into a `TrackPoint[]`. |
-| `src/lib/analysis/` | Pure stats. `analyzeRace` calls `extremeWindow`, `halves`, `unitSplits`, `lapSegments`, `climbs`, `stops`, `gap` (grade-adjusted pace: Minetti's energy cost on the road, `evenEffortCost` on trail races, where energy cost ran the sample races' descents about 30% too fast), `segmentStats`, `selection`, `hrZones` and `gait`. `beerMile` finds a beer mile's beers and laps (detected from three long stops a lap apart) and measures each lap as a quarter mile in official mode. `calories` shares the watch's calorie total across trail splits and Terrain rows by power, falling back to energy cost by grade. |
-| `src/lib/compare/` | Lining up two races. `comparison.ts` (`buildComparison`: by GPS position on the same course, stretched to a shared finish across courses; `buildSharedStretchComparison`: both races whole, timed only over the stretch of route they shared), `sameTime.ts` (`sameTimeComparison` reads a comparison by race clock instead: where the other runner was at each moment, and how many metres apart they were), `crop.ts` (`cropToSharedStretch` finds that stretch, for cropping to it or comparing over it), `projectOntoCourse`/`courseDelta` (GPS alignment, `isSameCourse`), `matchStops` (pairs aid-station stops), `ghost.ts` (synthetic pace-plan track), `raceLabels` (year labels). |
-| `src/lib/course/` | Course mode. `parseCourseGpx` (parse, then stretch to the official distance), `snapToCourse`, `courseLibrary` (matches a race to a library course), `courseSuggestion` (notice wording). `library.ts` is **generated**. |
-| `src/lib/plan/` | Plan mode. `planLegs` cuts a track into climbs, descents, rolling ground and aid stations (5 km stretches on the road). `coursePlan` gives a new course its times: an even effort for the goal, with the aid stations the runner adds and the forecast's heat. `readPlanFile` tells a race from a course. `racePlan` does the plan's arithmetic: arrival times, `evenOutRest` (spreads the time still to find over legs not set by hand), and gel placement; `movePlan` carries the runner's changes over when the course is cut differently. |
-| `src/lib/chart/` | `chartSamples` resamples onto a 50 m grid, or for a chart laid out by time onto even clock times (`clockSamples`, and `beerMileChartSamples` every 2 s, since beers cover no distance), and smooths. `scale.ts` computes axis ticks. `zoom.ts` zooms and pans the chart's visible range (`zoomedRange`, `pannedRange`). `chartAxis.ts` is what the chart is laid out along: `distanceAxis`, or by race clock `raceClockAxis` (comparing at the same time) and `beerMileAxis` (which reads times off the beers and laps with `barTimeline.ts`). |
-| `src/lib/strava/` | Server-side OAuth (`oauth.ts`), the sealed-cookie session (`session.ts`), the API client (`api.ts`: `stravaGet`, `stravaJson`), activity search and filtering, `fetchRace` (the browser's side: loads one activity as a `LoadedRace`), and `sameRace` (finds the same race in other years). |
-| `src/lib/weather/` | `raceWeather` looks up a past race's weather from Open-Meteo and words it. `raceForecast` gets the forecast for a planned one and turns temperature plus dew point into a slowdown (`heatSlowdown`). |
-| `src/lib/viewState.ts` | Encodes and decodes the URL hash (`type`, `mode`, `sel`, `zoom`, `course`, `compareCourse`). `zoom` only means "zoomed to `sel`"; a free zoom from `+`/`−` or a pinch isn't saved. |
-| `src/lib/loadedRace.ts` | `LoadedRace`: a `ParsedRace` with its name and Strava id, as the viewer and the planner hold it. |
-| `src/lib/{format,units,geo,mean}.ts` | Small shared helpers. Search these before writing a new formatter or distance function. |
-| `src/components/` | React. `Cockpit` lays out the full-window header/table/map/chart. `RaceChart` (~940 lines) draws the SVG chart panels. `RouteMap` is Leaflet, loaded through `dynamic(..., { ssr: false })`; a race on a different course gets its own `RoutePanel` beside this one. `SegmentTable` renders tabs and columns. Header pieces: `RaceControls`, `CourseNotice` (this race's course, from the `useRaceCourse` hook), `ComparisonPicker` (while comparing, a row per race with its `CourseStatus`), `ComparisonModeSelect` (how to compare a partly shared route), `GhostControls`, `RaceWeather`, `TrailSummary`. The Strava search page uses `StravaSearch*`. `plan/` holds the Plan page: `RacePlanner` (loads the race from a file, Strava or the review), `planSource` (what's being planned, kept outside React so the review can hand its race over), `PreviousRacePlan` and `NewCoursePlan` (each owns its plan's state), `PlanEditor` (the screen both share), `GoalBar`, `GelBar`, `AidStationInput`, `RaceStartInput` (start time and forecast), `PlanCourse` (the course profile coloured by the plan), `PlanLegRow`, `LegSlider` and `RaceSheet` (the race-day page, which only shows in print). |
-| `src/app/` | `page.tsx` (the viewer, wrapped in Suspense because it reads search params), `strava/page.tsx` (activity search), `plan/page.tsx` (Plan mode), `api/strava/*` (login, callback, logout, me, activities, activities/[id]), `api/courses` (the library listing, prerendered). |
-| `scripts/courses/` | Node scripts that build and verify `public/courses/<id>.gpx` and regenerate `src/lib/course/library.ts`. Their README covers the acceptance checks and how to add a course. |
+| `src/lib/parse/` | Files and Strava data into a `ParsedRace` |
+| `src/lib/analysis/` | All stats about one race |
+| `src/lib/compare/` | Lining up two races: same course, reversed, or partly shared; also the ghost |
+| `src/lib/course/` | Course lines: parsing, matching a race to the library, snapping a race onto one |
+| `src/lib/plan/` | Cutting a course into legs, timing them, and the plan's arithmetic |
+| `src/lib/chart/` | Resampling a race for the chart, and its axes and zoom |
+| `src/lib/strava/` | OAuth, the session cookie and the API client (server); loading and searching activities (browser). `types.ts` documents every endpoint |
+| `src/lib/weather/` | Past weather and forecasts from Open-Meteo, and how much heat slows a runner |
+| `src/components/` | Review's UI. `Cockpit` is the page layout |
+| `src/components/plan/` | Plan's UI. `PlanEditor` is the screen both kinds of plan share |
+| `scripts/courses/` | Builds and checks the course library in `public/courses` |
 
-## Where a change goes
+## Changes that touch several files
 
-- **New stat column** (e.g. stride length): add the field to `SegmentStats` in `segment.ts`, compute it in `segmentStats.ts`, then add a `ColumnKey` and a column in `SegmentTable.tsx`. A column is hidden automatically when no row has a value.
-- **New sensor field from the watch**: add it to `TrackPoint` in `track.ts`, then fill it in `parseFitFile`, `parseGpxFile` and `parseStravaActivity`. For Strava, also add the stream to `STREAM_KEYS` in `src/app/api/strava/activities/[id]/route.ts` and to `StravaStreams` in `strava/types.ts`.
-- **New chart panel**: add the field to `ChartSample`/`SENSOR_KEYS` in `chartSamples.ts`, add a `PanelKey` and a `PANEL_LABELS` entry in `RaceChart.tsx` (number keys toggle panels in that order), and update the `1 – 5` row in `ShortcutHelp.tsx`.
-- **New table tab or segment kind**: produce the segments in `analyzeRace` (add them to `RaceAnalysis`, and a `SegmentGroup` if needed), then add the tab in the `tabs` `useMemo` in `RaceViewer`.
-- **New race type or distance mode**: change `RaceType`/`OFFICIAL_DISTANCE_M`/`DistanceMode` in `analyzeRace.ts`, the `RACE_TYPES`/`DISTANCE_MODES` lists in `viewState.ts`, and `RaceControls.tsx`.
-- **View state that survives a reload**: if it should be shareable in the URL, change `viewState.ts`, the `replaceState` effect in `RaceViewer`, and `showRace` (which restores it). If it's a per-browser preference, use `useStoredState(key, fallback, validator)`, which prefixes `localStorage` keys with `race-splits:`.
-- **Keyboard shortcut**: add it to the main `useGlobalShortcuts` map in `RaceViewer` (the chart's `+`/`=`/`-` zoom keys have their own call next to `zoomChart`) and to `SHORTCUTS` in `ShortcutHelp.tsx`.
-- **New Strava endpoint**: add a route under `src/app/api/strava/` that wraps its work in `stravaJson(async () => ...)` and calls `stravaGet`. Those two handle token refresh, reconnect, the rate limit and `unstable_rethrow`. The client reads errors as `StravaApiError`.
-- **New library course**: follow `scripts/courses/README.md`. Never hand-edit `src/lib/course/library.ts`.
-- **Anything that sends data off the browser** (a new external API): update the privacy sentence in `README.md`, which lists exactly what leaves the browser.
+- **Table column:** `SegmentStats` in `segment.ts`, `segmentStats.ts`, then a `ColumnKey`, a column and a place in `DEFAULT_COLUMN_ORDER` in `SegmentTable.tsx`. The Terrain tab has its own order, `TERRAIN_COLUMNS` in `RaceViewer`. Columns with no values hide themselves.
+- **Table tab:** a new list on `RaceAnalysis`, filled in every branch of `analyzeRace`, then the `tabs` memo in `RaceViewer`. Set `isSequential` when rows run from start to finish; it turns on the Lead column and lets the bar chart use them.
+- **Sensor field:** `TrackPoint`, then each parser. For Strava, also `STREAM_KEYS` in `api/strava/activities/[id]/route.ts` and `StravaStreams` in `strava/types.ts`.
+- **Chart panel:** `ChartSample` and `SENSOR_KEYS` in `chartSamples.ts`; `PanelKey`, `PANEL_LABELS` and `panelsFor` in `RaceChart.tsx`. Number keys follow the order of `PANEL_LABELS`, so update `ShortcutHelp.tsx` too.
+- **Race type:** `RaceType`, `OFFICIAL_DISTANCE_M` and `detectRaceType` in `analyzeRace.ts`; `RACE_TYPES` in `viewState.ts`; the label in `RaceControls.tsx`; `defaultDistanceMode` and `isFlatRace` in `RaceViewer`; `watchDistanceError` in `courseSuggestion.ts`.
+- **Saved view state:** if a link should carry it, `viewState.ts`, the `replaceState` effect in `RaceViewer`, and `showRace`, which restores it. If it's a personal preference, `useStoredState`.
+- **Keyboard shortcut:** `useGlobalShortcuts` in `RaceViewer` and the list in `ShortcutHelp.tsx`.
+- **Strava endpoint:** wrap the route in `stravaJson` and call `stravaGet`, which handle token refresh, reconnecting and rate limits.
+- **Library course:** follow `scripts/courses/README.md`. `src/lib/course/library.ts` is generated.
+- **New external request:** update the privacy paragraph in `README.md`.
 
 ## Conventions
 
-- **Units in names.** Every numeric name carries its unit: `distanceM`, `elapsedSec`, `startMs`, `paceSecPerKm`, `heartRateBpm`, `powerW`, `cadenceSpm`. Store everything internally in metres and sec/km. `Units` (`km` | `mi`) only affects display, through `lib/units.ts`.
-- **Logic in `src/lib`, React in `src/components`.** New calculations go in a pure function in `src/lib` with a colocated `*.test.ts`. Components have no tests.
-- **Comments say why**, usually as a one-line JSDoc above the declaration (see `RaceViewer.tsx` and `analyzeRace.ts`).
-- **Validate anything a user can edit.** The URL hash, query params, `localStorage`, cookies and Strava JSON are checked and fall back quietly; they never throw (see `decodeViewState`, `parseActivityId`, `openSession`).
-- **Parse failures** throw `TrackParseError` with a user-facing message. Callers show `error.message` for that type and a generic message otherwise.
-- **Strava allows 100 reads per 15 minutes.** Cache scans and lookups per page, as `StravaCompareDialog` and `RaceWeather` do. Strava brand guidelines forbid restyling the Connect button and the "Powered by Strava" marks.
-- **Next 16 config** sets `cacheComponents: true`. A component that reads search params needs a Suspense boundary. Route handlers that read the request must let `unstable_rethrow` through. Check `node_modules/next/dist/docs/` before using any Next API.
-- **Next hides a page you navigate away from** instead of unmounting it, so its state survives but its effects are cleaned up and run again on return. Anything that can't restart, like a Leaflet map, needs a new `key` when that happens (see `RoutePanel` in `RouteMap.tsx`).
-- **Styling** is Tailwind v4 utility classes with `zinc` greys and `dark:` variants. The only CSS files are `globals.css`, `RouteMap.css` and `chart.css`, plus Font Awesome's stylesheet imported in `layout.tsx`.
-- **Icons** are Font Awesome Free: import each one (`faCheck` from `@fortawesome/free-solid-svg-icons`) and render `<FontAwesomeIcon>`. `.font-awesome.md` has the setup.
-- **Commits** use a subject that describes the user-visible change in the imperative ("Show the race's weather under the race controls") and a body that explains why. PRs stay small.
+- **Units go in names:** `distanceM`, `elapsedSec`, `paceSecPerKm`, `heartRateBpm`. Everything is stored in metres and seconds per km; `Units` (`km` or `mi`) only affects display.
+- **Calculations go in `src/lib`** as pure functions with a test beside them. Components have no tests. Look in `format.ts`, `units.ts`, `geo.ts` and `analysis/interpolate.ts` before writing a helper.
+- **Tests build synthetic tracks** with `testTracks.ts` and `testRoutes.ts`. Tests on real races read `fixtures/`, which is personal and gitignored, and skip files that aren't there.
+- **Anything a user can edit is validated and falls back quietly:** the URL, `localStorage`, cookies and Strava's JSON never throw. A file that can't be read throws `TrackParseError`, whose message is shown to the user.
+- **Comments say why**, usually as a short JSDoc above the declaration.
+- **Styling** is Tailwind v4 with `zinc` greys and `dark:` variants. Icons are Font Awesome Free, imported one at a time (`.font-awesome.md`).
+- **Commit subjects** describe the user-visible change in the imperative; the body says why.
 
-## Env
+## Traps
 
-`.env.development` is committed with empty Strava values and a localhost-only `SESSION_SECRET`. Real values go in `.env.development.local`. The code reads `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `SESSION_SECRET`.
+- **Grade-adjusted pace uses two cost curves on purpose.** Road races use energy cost. Trail races and course plans use `evenEffortCost`, because energy cost makes steep descents look much faster than anyone runs them.
+- **Next hides a page you leave instead of unmounting it.** Its state survives, but effects are cleaned up and run again on return. A Leaflet map can't restart, so it needs a new `key` (see `RoutePanel`).
+- **`cacheComponents` is on.** A component that reads search params needs a Suspense boundary, and a route handler that reads the request must let `unstable_rethrow` through.
+- **Leaflet reads `window` on import**, so `RouteMap` is loaded with `ssr: false`.
+- **Strava allows 100 reads per 15 minutes.** Cache lookups for the life of the page, as `StravaCompareDialog` does. Its brand rules forbid restyling the Connect button and "Powered by Strava" marks.
 
-## Keeping this file current
+## Environment
 
-This file only saves tokens if it's accurate. When a change does any of the following, update this file in the same commit:
+Only Strava needs env vars: `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` and `SESSION_SECRET` (from `openssl rand -base64 32`). `.env.development` is committed with empty values; real ones go in `.env.development.local`.
 
-- adds, renames, moves or deletes a file or folder named above, or adds a new folder under `src/lib`, `src/components` or `src/app`;
-- adds a feature that needs a new "Where a change goes" entry, or changes the files an existing entry lists;
-- changes a core type named in "Data flow" (`ParsedRace`, `TrackPoint`, `RaceAnalysis`, `Segment`, `Comparison`) enough that its description here is wrong;
-- adds a command, env var, external service or convention.
+## Keeping this file useful
 
-Edit the relevant line instead of appending a changelog, and keep the file short: name files and say what goes in them, and leave the details in the code. If you find a statement here that's wrong while working, fix it, even when your task is unrelated.
+Every session loads this file, so a line belongs here only if it saves more reading than it costs: what the app does, ideas that span files, steps that are easy to miss, and traps. Leave out what the code shows at a glance or what goes stale by itself, such as line counts, file lists and descriptions of single functions.
+
+When a change makes a line here wrong, fix it in the same commit. If you come across a wrong line during other work, fix that too.
