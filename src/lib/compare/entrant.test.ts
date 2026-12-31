@@ -103,7 +103,7 @@ describe("an entrant sharing part of the route", () => {
   const partial = raceAlong([{ x: 2000, y: 0 }, { x: 9000, y: 0 }], { secPerKm: 250 });
   const match = matchRoutes(reference, partial.track);
   if (match.kind !== "shared") throw new Error("expected a shared stretch");
-  const entrantIn = (mode: SharedRouteMode) => raceEntrant(partial, { shared: { route: match.route, mode } });
+  const entrantIn = (mode: SharedRouteMode) => raceEntrant(partial, "--chart-series-2", { shared: { route: match.route, mode } });
   const openRace = { ...raceAlong(L_COURSE), name: "This" };
   const compareIn = (mode: SharedRouteMode) =>
     compareEntrant({ race: openRace, analysis: { measuredTrack: reference, profile: null }, course: null }, entrantIn(mode));

@@ -4,8 +4,10 @@ import { useId, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { classMerge } from "@/lib/classMerge";
-import { aheadAt, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import { aheadAt, comparisonTimeForSpan } from "@/lib/compare/comparison";
+import type { EntrantComparison } from "@/lib/compare/entrant";
 import type { StopTimes } from "@/lib/compare/matchStops";
+import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
@@ -33,7 +35,7 @@ type Props = {
   onActiveTabChange: (tabId: string) => void;
   units: Units;
   paceUnit: PaceUnit;
-  comparison: Comparison | null;
+  comparison: EntrantComparison | null;
   /** Columns that mean nothing for this race, like GAP and elevation on a flat track. */
   hiddenColumns: ColumnKey[];
   isCollapsed: boolean;
@@ -234,8 +236,8 @@ export function SegmentTable({
               <th className={classMerge(STICKY_CELL, "py-2 font-medium")}>Split</th>
               {comparison ? (
                 <>
-                  <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
-                  <RaceTimeHeader colorVar="--chart-series-2" label={comparison.label} />
+                  <RaceTimeHeader colorVar={REFERENCE_COLOR_VAR} label={comparison.referenceLabel} />
+                  <RaceTimeHeader colorVar={comparison.colorVar} label={comparison.label} />
                   <th className="whitespace-nowrap py-2 pl-4 font-medium">
                     <ComparisonBarHeader referenceLabel={comparison.referenceLabel} label={comparison.label} />
                   </th>
@@ -299,11 +301,12 @@ export function SegmentTable({
                               scaleSec={barScaleSec}
                               referenceLabel={comparison.referenceLabel}
                               label={comparison.label}
+                              colorVar={comparison.colorVar}
                             />
                           </td>
                           {showsLead && (
                             <td className="whitespace-nowrap py-2 pl-3 text-right">
-                              <RunningGap aheadSec={aheadAt(comparison, segment.endDistanceM, segment.endSec)} />
+                              <RunningGap aheadSec={aheadAt(comparison, segment.endDistanceM, segment.endSec)} otherColorVar={comparison.colorVar} />
                             </td>
                           )}
                         </>
@@ -341,11 +344,11 @@ function RaceTimeHeader({ colorVar, label }: { colorVar: string; label: string }
 }
 
 /** Coloured like the comparison bars: the reference's colour while it leads, the other race's while it trails. */
-function RunningGap({ aheadSec }: { aheadSec: number | null }) {
+function RunningGap({ aheadSec, otherColorVar }: { aheadSec: number | null; otherColorVar: string }) {
   if (aheadSec == null) return "–";
   const roundedSec = Math.round(aheadSec);
   if (roundedSec === 0) return <span className="text-muted">0:00</span>;
-  const colorVar = roundedSec > 0 ? "--chart-series" : "--chart-series-2";
+  const colorVar = roundedSec > 0 ? REFERENCE_COLOR_VAR : otherColorVar;
   return (
     <span className="font-medium" style={{ color: `var(${colorVar})` }}>
       {roundedSec > 0 ? "+" : "−"}

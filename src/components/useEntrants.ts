@@ -11,11 +11,14 @@ import {
   type SharedRouteMode,
 } from "@/lib/compare/entrant";
 import type { GhostPlan } from "@/lib/compare/ghost";
+import { RACE_COLOR_VARS } from "@/lib/compare/raceColors";
 import { cropRace } from "@/lib/cropRace";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, stravaLoadError } from "@/lib/strava/fetchRace";
 import type { ReverseMode, RouteQuestion } from "./RouteQuestionPrompt";
+
+const ENTRANT_COLOR_VAR = RACE_COLOR_VARS[1];
 
 /**
  * What the open race is compared with. `loadedRace` is that race whole; the hook hands back `openRace`, which is
@@ -44,7 +47,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   function addRace(race: LoadedRace) {
     const match = loadedRace ? matchRoutes(loadedRace.track, race.track) : ({ kind: "direct" } as const);
     if (match.kind === "direct") {
-      enter(raceEntrant(race));
+      enter(raceEntrant(race, ENTRANT_COLOR_VAR));
       return;
     }
     setQuestion({ race, ...match });
@@ -53,8 +56,8 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
 
   function answerQuestion(mode: ReverseMode | SharedRouteMode) {
     if (!question) return;
-    if (question.kind === "reverse") enter(raceEntrant(question.race, { isReversed: mode === "reverse" }));
-    else enter(raceEntrant(question.race, { shared: { route: question.route, mode: mode as SharedRouteMode } }));
+    if (question.kind === "reverse") enter(raceEntrant(question.race, ENTRANT_COLOR_VAR, { isReversed: mode === "reverse" }));
+    else enter(raceEntrant(question.race, ENTRANT_COLOR_VAR, { shared: { route: question.route, mode: mode as SharedRouteMode } }));
   }
 
   async function addFile(file: File) {
@@ -85,8 +88,8 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   }
 
   /** Starts from the race as loaded, so the mode can be switched back and forth; a course picked for the old crop goes with it. */
-  function setSharedRouteMode({ race, shared }: RaceEntrant, mode: SharedRouteMode) {
-    if (shared) enter(raceEntrant(race, { shared: { ...shared, mode } }));
+  function setSharedRouteMode({ race, colorVar, shared }: RaceEntrant, mode: SharedRouteMode) {
+    if (shared) enter(raceEntrant(race, colorVar, { shared: { ...shared, mode } }));
   }
 
   function updateCourse(id: string, change: (choice: CourseChoice) => CourseChoice) {
@@ -114,7 +117,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     addFile,
     addStravaRace,
     answerQuestion,
-    setGhost: (plan: GhostPlan) => enter({ kind: "ghost", id: "ghost", plan }),
+    setGhost: (plan: GhostPlan) => enter({ kind: "ghost", id: "ghost", colorVar: ENTRANT_COLOR_VAR, plan }),
     setSharedRouteMode,
     updateCourse,
     pickCourse,

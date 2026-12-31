@@ -18,6 +18,8 @@ import { axisView, gridStep, nearestOnGrid, type ChartAxis, type RacePoint } fro
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
 import { classMerge } from "@/lib/classMerge";
 import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
+import type { EntrantComparison } from "@/lib/compare/entrant";
+import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonDistanceDuring, sameTimeNote, type SameTime } from "@/lib/compare/sameTime";
 import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
 import { pannedRange, zoomedRange } from "@/lib/chart/zoom";
@@ -37,7 +39,7 @@ type Props = {
   onZoomChange: (zoomRange: DistanceRange | null) => void;
   hiddenPanels: PanelKey[];
   /** A second race drawn against this one; its samples are already on this race's distance axis. */
-  comparison: Comparison | null;
+  comparison: EntrantComparison | null;
   /** Set to compare the two races at the same race time instead of the same place; read at the times of `samples`. */
   sameTime: SameTime | null;
   raceName: string;
@@ -364,8 +366,8 @@ export function RaceChart({
     <div className="flex h-full min-h-0 flex-col">
       {comparison && (
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-          <LegendKey colorVar="--chart-series" label={`${comparison.referenceLabel} · ${raceName}`} />
-          <LegendKey colorVar="--chart-series-2" label={`${comparison.label} · ${comparison.name}`} />
+          <LegendKey colorVar={REFERENCE_COLOR_VAR} label={`${comparison.referenceLabel} · ${raceName}`} />
+          <LegendKey colorVar={comparison.colorVar} label={`${comparison.label} · ${comparison.name}`} />
           <span className="text-muted">
             {sameTime ? sameTimeNote(comparison) : (comparison.note ?? alignmentNote(comparison.alignment))}
           </span>
@@ -456,7 +458,7 @@ export function RaceChart({
                     width={Math.max(0, rangeX(comparison.sharedRange)[1] - rangeX(comparison.sharedRange)[0])}
                     height={panelHeight}
                     clipPath={`url(#${clipId})`}
-                    style={{ fill: "var(--chart-series-2)" }}
+                    style={{ fill: `var(${comparison.colorVar})` }}
                     opacity={0.07}
                   >
                     <title>The stretch of route both races ran</title>
@@ -502,6 +504,7 @@ export function RaceChart({
                       bars={panelBars}
                       value={panel.barValue!}
                       markerValue={panel.key === "pace" ? comparisonPace : undefined}
+                      markerColorVar={comparison?.colorVar}
                       spanX={spanX}
                       y={y}
                       top={top}
@@ -510,8 +513,8 @@ export function RaceChart({
                     />
                   ) : (
                     <>
-                      {overlayPath && (
-                        <path d={overlayPath} fill="none" style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+                      {overlayPath && comparison && (
+                        <path d={overlayPath} fill="none" style={{ stroke: `var(${comparison.colorVar})` }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                       )}
                       <path d={linePath} fill="none" style={{ stroke: "var(--chart-series)" }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                     </>
@@ -571,7 +574,7 @@ export function RaceChart({
             bar={hoveredBar}
             panels={panels}
             comparisonPace={comparison ? comparisonPace(hoveredBar) : undefined}
-            comparisonLabel={comparison?.label}
+            comparison={comparison}
             left={(spanX(hoveredBar)[0] + spanX(hoveredBar)[1]) / 2}
             containerWidth={width}
           />
@@ -582,6 +585,7 @@ export function RaceChart({
             clockSec={hoveredSample.elapsedSec - allSamples[0].elapsedSec}
             runners={comparison && sameTime ? runnersAt(comparison, sameTime, hoveredSample) : []}
             comparisonSample={hoveredComparisonSample}
+            comparisonColorVar={comparison?.colorVar}
             panels={panels}
             showsElevation={showsElevation}
             beerLabel={beers.find((beer) => hoveredSample.elapsedSec >= beer.startSec && hoveredSample.elapsedSec <= beer.endSec)?.label}
@@ -618,11 +622,11 @@ function LegendKey({ colorVar, label }: { colorVar: string; label: string }) {
 /** How far a runner had got at the hovered time. */
 type RunnerDistance = { label: string; colorVar: string; distanceM: number };
 
-function runnersAt(comparison: Comparison, { gaps }: SameTime, sample: ChartSample): RunnerDistance[] {
+function runnersAt(comparison: EntrantComparison, { gaps }: SameTime, sample: ChartSample): RunnerDistance[] {
   const gap = gaps.find((candidate) => candidate.elapsedSec === sample.elapsedSec);
   return [
-    { label: comparison.referenceLabel, colorVar: "--chart-series", distanceM: sample.distanceM },
-    ...(gap ? [{ label: comparison.label, colorVar: "--chart-series-2", distanceM: gap.positionM }] : []),
+    { label: comparison.referenceLabel, colorVar: REFERENCE_COLOR_VAR, distanceM: sample.distanceM },
+    ...(gap ? [{ label: comparison.label, colorVar: comparison.colorVar, distanceM: gap.positionM }] : []),
   ];
 }
 
@@ -631,6 +635,7 @@ function ChartTooltip({
   clockSec,
   runners,
   comparisonSample,
+  comparisonColorVar,
   panels,
   showsElevation,
   beerLabel,
@@ -644,6 +649,7 @@ function ChartTooltip({
   /** Where each runner was when comparing at the same time; empty otherwise, when the distance heads the tooltip. */
   runners: RunnerDistance[];
   comparisonSample: ChartSample | null;
+  comparisonColorVar: string | undefined;
   panels: Panel[];
   showsElevation: boolean;
   /** Names the beer being drunk at this moment, since its pace row is blank. */
@@ -672,9 +678,9 @@ function ChartTooltip({
         const label = panel.title.replace(/ \S+$/, "");
         return (
           <Fragment key={panel.title}>
-            {value != null && <TooltipRow colorVar="--chart-series" value={panel.format(value)} label={label} />}
-            {comparisonValue != null && (
-              <TooltipRow colorVar="--chart-series-2" value={panel.format(comparisonValue)} label={label} />
+            {value != null && <TooltipRow colorVar={REFERENCE_COLOR_VAR} value={panel.format(value)} label={label} />}
+            {comparisonValue != null && comparisonColorVar && (
+              <TooltipRow colorVar={comparisonColorVar} value={panel.format(comparisonValue)} label={label} />
             )}
           </Fragment>
         );
@@ -691,6 +697,7 @@ function Bars({
   bars,
   value,
   markerValue,
+  markerColorVar,
   spanX,
   y,
   top: panelTop,
@@ -700,6 +707,7 @@ function Bars({
   bars: Segment[];
   value: (segment: Segment) => number | undefined;
   markerValue?: (segment: Segment) => number | undefined;
+  markerColorVar?: string;
   spanX: (span: Span) => [number, number];
   y: (value: number) => number;
   top: number;
@@ -729,7 +737,7 @@ function Bars({
           opacity={bar.id === highlightedId ? 1 : 0.7}
         />
         {marker != null && (
-          <line x1={left} x2={left + width} y1={y(marker)} y2={y(marker)} style={{ stroke: "var(--chart-series-2)" }} strokeWidth={2.5} />
+          <line x1={left} x2={left + width} y1={y(marker)} y2={y(marker)} style={{ stroke: `var(${markerColorVar})` }} strokeWidth={2.5} />
         )}
       </g>
     );
@@ -771,14 +779,14 @@ function BarTooltip({
   bar,
   panels,
   comparisonPace,
-  comparisonLabel,
+  comparison,
   left,
   containerWidth,
 }: {
   bar: Segment;
   panels: Panel[];
   comparisonPace: number | undefined;
-  comparisonLabel: string | undefined;
+  comparison: EntrantComparison | null;
   left: number;
   containerWidth: number;
 }) {
@@ -796,9 +804,9 @@ function BarTooltip({
         const label = panel.title.replace(/ \S+$/, "");
         return (
           <Fragment key={panel.title}>
-            {value != null && <TooltipRow colorVar="--chart-series" value={panel.format(value)} label={label} />}
-            {panel.key === "pace" && comparisonPace != null && (
-              <TooltipRow colorVar="--chart-series-2" value={panel.format(comparisonPace)} label={`${comparisonLabel} pace`} />
+            {value != null && <TooltipRow colorVar={REFERENCE_COLOR_VAR} value={panel.format(value)} label={label} />}
+            {panel.key === "pace" && comparison && comparisonPace != null && (
+              <TooltipRow colorVar={comparison.colorVar} value={panel.format(comparisonPace)} label={`${comparison.label} pace`} />
             )}
           </Fragment>
         );

@@ -1,4 +1,5 @@
 import { classMerge } from "@/lib/classMerge";
+import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 
 /** The longest bar on each side; the biggest margin in the table gets it, the rest scale down. */
@@ -11,13 +12,15 @@ type Props = {
   scaleSec: number;
   referenceLabel: string;
   label: string;
+  /** The other race's colour. */
+  colorVar: string;
 };
 
 /**
  * A bar pointing toward whichever race was faster over this stretch, in that race's colour,
  * with the margin written beside it. The column header names each side.
  */
-export function ComparisonBar({ fasterBySec, scaleSec, referenceLabel, label }: Props) {
+export function ComparisonBar({ fasterBySec, scaleSec, referenceLabel, label, colorVar }: Props) {
   if (fasterBySec == null) return <span className="text-zinc-400">–</span>;
   if (Math.abs(fasterBySec) < 1) return <span className="block text-center text-muted">same</span>;
 
@@ -27,7 +30,7 @@ export function ComparisonBar({ fasterBySec, scaleSec, referenceLabel, label }: 
   const bar = (
     <span
       className={classMerge("inline-block h-2.5", isReferenceFaster ? "rounded-l" : "rounded-r")}
-      style={{ width: barPx, background: `var(${isReferenceFaster ? "--chart-series" : "--chart-series-2"})` }}
+      style={{ width: barPx, background: `var(${isReferenceFaster ? REFERENCE_COLOR_VAR : colorVar})` }}
     />
   );
   const margin = <span className="tabular-nums text-zinc-600 dark:text-zinc-400">{formatDuration(marginSec)}</span>;

@@ -3,13 +3,15 @@
 import "leaflet/dist/leaflet.css";
 import "./RouteMap.css";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { GridLayer, latLngBounds, point, type CircleMarkerOptions, type PathOptions, type Point } from "leaflet";
+import { GridLayer, latLngBounds, point, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { classMerge } from "@/lib/classMerge";
-import { comparisonPathBetween, comparisonRangeOnTrack, type Comparison } from "@/lib/compare/comparison";
+import { comparisonPathBetween, comparisonRangeOnTrack } from "@/lib/compare/comparison";
+import type { EntrantComparison } from "@/lib/compare/entrant";
+import { REFERENCE_COLOR_VAR, type RaceColorVar } from "@/lib/compare/raceColors";
 import type { TrackPoint } from "@/lib/track";
 import { useStoredState } from "./useStoredState";
 
@@ -42,7 +44,7 @@ type Props = {
   /** The highlight is the clicked selection rather than a hovered row. */
   isHighlightSelected: boolean;
   /** The compared race: drawn on this map when it ran the same course, or on a map of its own beside it otherwise. */
-  comparison: Comparison | null;
+  comparison: EntrantComparison | null;
   hoveredDistanceM: number | null;
   /** Where the compared race was at the hovered moment, when that's somewhere of its own. */
   comparisonCursor: LatLon | null;
@@ -85,22 +87,17 @@ const COURSE_STYLE = { weight: 3, opacity: 0.9 };
 const HIGHLIGHT_STYLE = { color: "#ea580c", weight: 6, opacity: 0.95 };
 /** Hovering marks both races in orange, this race bolder; a selection uses each race's chart colour. */
 const COMPARISON_HOVER_STYLE = { color: "#ea580c", weight: 3, opacity: 0.85 };
-const SELECTED_STYLE = { color: "#257de0", weight: 6, opacity: 0.95 };
-const COMPARISON_SELECTED_STYLE = { color: "#f47230", weight: 4, opacity: 0.95 };
+const SELECTED_STYLE = { weight: 6, opacity: 0.95 };
+/** Thinner on a map it shares with this race; on a map of its own the compared race is drawn as boldly. */
+const COMPARISON_SELECTED_STYLE = { weight: 4, opacity: 0.95 };
 const COMPARISON_COURSE_STYLE = { weight: 2, opacity: 0.6, dashArray: "4 6" };
-const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillColor: "#257de0", fillOpacity: 1 };
+const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillOpacity: 1 };
 const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.color, fillOpacity: 1 };
 /** Stops drift up to about 50 m of GPS distance, too short to see as a line at race zoom, so they get a spot. */
 const MIN_HIGHLIGHT_LINE_M = 100;
 
-/** How one race's selection and cursor are drawn on its own map. */
-type RaceStyles = { selected: PathOptions; cursor: CircleMarkerOptions };
-const REFERENCE_STYLES: RaceStyles = { selected: SELECTED_STYLE, cursor: CURSOR_STYLE };
-/** On its own map the compared race is drawn as boldly as this one, in its chart colour. */
-const COMPARISON_STYLES: RaceStyles = {
-  selected: { ...COMPARISON_SELECTED_STYLE, weight: SELECTED_STYLE.weight },
-  cursor: { ...CURSOR_STYLE, fillColor: COMPARISON_SELECTED_STYLE.color },
-};
+/** Leaflet writes colours into the SVG as given, so a race's chart colour works here and follows the theme. */
+const raceColor = (colorVar: RaceColorVar) => `var(${colorVar})`;
 
 export default function RouteMap({
   measuredTrack,
@@ -142,8 +139,8 @@ export default function RouteMap({
   }
 
   const hoveredPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
-  const referenceCursor: MapCursor[] = hoveredPosition ? [{ position: hoveredPosition, style: REFERENCE_STYLES.cursor }] : [];
-  const otherCursor: MapCursor[] = comparisonCursor ? [{ position: comparisonCursor, style: COMPARISON_STYLES.cursor }] : [];
+  const referenceCursor: MapCursor[] = hoveredPosition ? [{ position: hoveredPosition, colorVar: REFERENCE_COLOR_VAR }] : [];
+  const otherCursor: MapCursor[] = comparison && comparisonCursor ? [{ position: comparisonCursor, colorVar: comparison.colorVar }] : [];
   const panelProps = { basemap, isHighlightSelected, frameKey, onUserMove: () => setUserMovedAtReset(resetCount) };
   return (
     <div className="relative h-full min-h-[180px]">
@@ -151,7 +148,7 @@ export default function RouteMap({
         <RoutePanel
           {...panelProps}
           track={measuredTrack}
-          styles={REFERENCE_STYLES}
+          colorVar={REFERENCE_COLOR_VAR}
           label={ownMapComparison && `${ownMapComparison.referenceLabel} · ${raceName}`}
           highlight={highlightedSegment}
           // This race's dot comes last, so it stays on top where the two meet.
@@ -163,7 +160,7 @@ export default function RouteMap({
           <RoutePanel
             {...panelProps}
             track={ownMapComparison.track}
-            styles={COMPARISON_STYLES}
+            colorVar={ownMapComparison.colorVar}
             label={`${ownMapComparison.label} · ${ownMapComparison.name}`}
             highlight={comparisonHighlight}
             cursors={otherCursor}
@@ -207,13 +204,14 @@ export default function RouteMap({
 }
 
 /** A dot marking where a runner was at the hovered moment. */
-type MapCursor = { position: LatLon; style: CircleMarkerOptions };
+type MapCursor = { position: LatLon; colorVar: RaceColorVar };
 
 type PanelProps = {
   /** The race this map shows; every distance below is on its own axis. */
   track: TrackPoint[];
   basemap: Basemap;
-  styles: RaceStyles;
+  /** This race's colour, for its selected stretch. */
+  colorVar: RaceColorVar;
   /** Names the race when each race has a map of its own. */
   label: string | null;
   highlight: DistanceRange | null;
@@ -221,7 +219,7 @@ type PanelProps = {
   cursors: MapCursor[];
   focusRange: DistanceRange | null;
   /** A race on the same course, drawn on this map as a dashed line with its own highlight. */
-  sameCourseComparison: Comparison | null;
+  sameCourseComparison: EntrantComparison | null;
   /** Names what's framed; the map reframes only when it changes. */
   frameKey: string;
   onUserMove: () => void;
@@ -231,7 +229,7 @@ type PanelProps = {
 function RoutePanel({
   track,
   basemap,
-  styles,
+  colorVar,
   label,
   highlight,
   isHighlightSelected,
@@ -295,18 +293,18 @@ function RoutePanel({
         {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
         <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
         {highlightPath && !isSpot && (
-          <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? styles.selected : HIGHLIGHT_STYLE} />
+          <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? { ...SELECTED_STYLE, color: raceColor(colorVar) } : HIGHLIGHT_STYLE} />
         )}
-        {comparisonHighlightPath && comparisonHighlightPath.length >= 2 && !isSpot && (
+        {comparison && comparisonHighlightPath && comparisonHighlightPath.length >= 2 && !isSpot && (
           <Polyline
             key={`comparison-${isHighlightSelected}`}
             positions={comparisonHighlightPath}
-            pathOptions={isHighlightSelected ? COMPARISON_SELECTED_STYLE : COMPARISON_HOVER_STYLE}
+            pathOptions={isHighlightSelected ? { ...COMPARISON_SELECTED_STYLE, color: raceColor(comparison.colorVar) } : COMPARISON_HOVER_STYLE}
           />
         )}
         {spotPosition && <CircleMarker center={spotPosition} radius={9} pathOptions={SPOT_STYLE} />}
-        {cursors.map(({ position, style }) => (
-          <CircleMarker key={style.fillColor} center={position} radius={7} pathOptions={style} />
+        {cursors.map(({ position, colorVar: cursorColorVar }) => (
+          <CircleMarker key={cursorColorVar} center={position} radius={7} pathOptions={{ ...CURSOR_STYLE, fillColor: raceColor(cursorColorVar) }} />
         ))}
       </MapContainer>
       {label && (

@@ -2,12 +2,14 @@
 
 import type { ReactNode } from "react";
 import type { ComparisonTotals } from "@/lib/compare/entrant";
+import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 import { FileInputLabel } from "./FileInputLabel";
 import { RaceMarker } from "./RaceMarker";
 
 type Props = {
   totals: ComparisonTotals | null;
+  otherColorVar: string;
   onFile: (file: File) => void;
   /** Absent while Strava isn't connected. */
   onCompareStrava?: () => void;
@@ -32,7 +34,7 @@ const GHOST_LABEL = "Race a ghost";
 const ACTION_BUTTON =
   "min-w-0 max-w-full flex-1 truncate rounded-md border border-zinc-400 px-3 py-1.5 text-center font-medium text-zinc-800 hover:bg-zinc-100 sm:flex-none dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
 
-export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather, courses, modeControl }: Props) {
+export function ComparisonPicker({ totals, otherColorVar, onFile, onCompareStrava, onStartGhost, onRemove, isReversed, cropped, weather, courses, modeControl }: Props) {
   if (!totals) {
     const fileLabel = onCompareStrava ? "Compare with a file" : "Compare with another race";
     return (
@@ -55,14 +57,14 @@ export function ComparisonPicker({ totals, onFile, onCompareStrava, onStartGhost
   const marginSec = Math.abs(totals.otherSec - totals.referenceSec);
   const races = [
     {
-      race: { label: totals.referenceLabel, colorVar: "--chart-series" },
+      race: { label: totals.referenceLabel, colorVar: REFERENCE_COLOR_VAR },
       seconds: totals.referenceSec,
       badges: cropped.reference && <CroppedBadge />,
       course: courses?.reference,
       weather: weather?.reference,
     },
     {
-      race: { label: totals.label, colorVar: "--chart-series-2" },
+      race: { label: totals.label, colorVar: otherColorVar },
       seconds: totals.otherSec,
       badges: (
         <>

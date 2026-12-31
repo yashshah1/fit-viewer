@@ -3,6 +3,10 @@
   --chart-surface: #ffffff;
   --chart-series: #257de0;
   --chart-series-2: #f47230;
+  --chart-series-3: #04785d;
+  --chart-series-4: #6218a9;
+  --chart-series-5: #ca3fa6;
+  --chart-series-6: #940500;
   --chart-grid: #ececec;
   --chart-text: #666666;
   --chart-highlight: #ea580c;
@@ -15,6 +19,10 @@
     --chart-surface: #0a0a0a;
     --chart-series: #338ced;
     --chart-series-2: #e76624;
+    --chart-series-3: #4f9f77;
+    --chart-series-4: #d7a6e3;
+    --chart-series-5: #c92f9f;
+    --chart-series-6: #c2c310;
     --chart-grid: #262626;
     --chart-text: #9c9c9c;
     --chart-highlight: #f97316;

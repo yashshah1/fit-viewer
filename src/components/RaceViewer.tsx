@@ -23,8 +23,9 @@ import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec, type Comparison } from "@/lib/compare/comparison";
-import { compareEntrant, comparisonTotals, entrantRace } from "@/lib/compare/entrant";
+import { compareEntrant, comparisonTotals, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
+import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
@@ -79,12 +80,12 @@ function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units)
 }
 
 /** This race's split, and while comparing, the other race's over the same two halves, each marked with its chart colour. */
-function halvesSplits(halves: Halves, comparison: Comparison | null): HalvesSplit[] {
+function halvesSplits(halves: Halves, comparison: EntrantComparison | null): HalvesSplit[] {
   if (!comparison) return [{ diffSec: halves.diffSec }];
   const otherDiffSec = comparisonHalvesDiffSec(comparison, halves.first, halves.second);
   return [
-    { diffSec: halves.diffSec, race: { label: comparison.referenceLabel, colorVar: "--chart-series" } },
-    ...(otherDiffSec == null ? [] : [{ diffSec: otherDiffSec, race: { label: comparison.label, colorVar: "--chart-series-2" } }]),
+    { diffSec: halves.diffSec, race: { label: comparison.referenceLabel, colorVar: REFERENCE_COLOR_VAR } },
+    ...(otherDiffSec == null ? [] : [{ diffSec: otherDiffSec, race: { label: comparison.label, colorVar: comparison.colorVar } }]),
   ];
 }
 
@@ -670,6 +671,7 @@ export function RaceViewer() {
       )}
       <ComparisonPicker
         totals={comparison && comparisonTotals(comparison, analysis.measuredTrack, analysis.totalSec, units)}
+        otherColorVar={comparison?.colorVar ?? REFERENCE_COLOR_VAR}
         weather={isComparingRace ? { reference: <RaceWeather race={openRace} />, other: <RaceWeather race={compared.race} /> } : null}
         courses={isComparingRace ? { reference: referenceCourseStatus, other: comparisonCourseStatus } : null}
         onFile={entrants.addFile}

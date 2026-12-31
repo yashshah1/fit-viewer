@@ -20,6 +20,7 @@ import {
 import { cropToSharedStretch, rangeByTime, type SharedRoute, type SharedStretch } from "./crop";
 import { ghostName, ghostTrack, type GhostPlan } from "./ghost";
 import { isSameCourseBothWays } from "./projectOntoCourse";
+import type { RaceColorVar } from "./raceColors";
 import { raceLabels } from "./raceLabels";
 import { isReversedCourse } from "./reverse";
 
@@ -30,6 +31,7 @@ export type SharedRouteMode = "crop" | "shared" | "separate";
 export type RaceEntrant = {
   kind: "race";
   id: string;
+  colorVar: RaceColorVar;
   /** As loaded; `entrantRace` crops it when `shared` says to. */
   race: LoadedRace;
   /** It ran this course the other way round, so it's played backwards to line up. */
@@ -40,14 +42,18 @@ export type RaceEntrant = {
   courseChoice: CourseChoice;
 };
 
-export type GhostEntrant = { kind: "ghost"; id: "ghost"; plan: GhostPlan };
+export type GhostEntrant = { kind: "ghost"; id: "ghost"; colorVar: RaceColorVar; plan: GhostPlan };
 
 /** Whatever the open race is compared with. */
 export type Entrant = RaceEntrant | GhostEntrant;
 
-export function raceEntrant(race: LoadedRace, how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {}): RaceEntrant {
+export function raceEntrant(
+  race: LoadedRace,
+  colorVar: RaceColorVar,
+  how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {},
+): RaceEntrant {
   const id = String(race.stravaActivityId ?? `${race.name}@${race.startMs}`);
-  return { kind: "race", id, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+  return { kind: "race", id, colorVar, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
 }
 
 /** The stretch the open race is cropped to so it matches a shorter race it's compared with; null shows it whole. */
@@ -77,10 +83,18 @@ export function entrantRace(entrant: RaceEntrant): EntrantRace {
 /** The race everything is compared with; `course` is set while it's measured along one. */
 export type ReferenceRace = { race: LoadedRace; analysis: Pick<RaceAnalysis, "measuredTrack" | "profile">; course: CourseRoute | null };
 
-export function compareEntrant({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant): Comparison {
+/** A comparison with whose it is, for views that draw several. */
+export type EntrantComparison = Comparison & { id: string; colorVar: RaceColorVar };
+
+export function compareEntrant(reference: ReferenceRace, entrant: Entrant): EntrantComparison {
+  return { ...lineUp(reference, entrant), id: entrant.id, colorVar: entrant.colorVar };
+}
+
+function lineUp({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant): Comparison {
   if (entrant.kind === "ghost") return buildGhostComparison(analysis.measuredTrack, entrant.plan, analysis.profile);
   const { race, courseFit } = entrantRace(entrant);
-  const names = { name: race.name, ...raceLabels(reference.startMs, race.startMs) };
+  const [referenceLabel, label] = raceLabels([reference, race]);
+  const names = { name: race.name, label, referenceLabel };
   const ownCourseSnap = courseFit?.snap ? { courseName: courseFit.course.name, track: courseFit.snap.track } : null;
   if (entrant.shared?.mode === "shared") {
     return buildSharedRaceComparison(analysis.measuredTrack, reference.track, race, names, entrant.shared.route.shared, ownCourseSnap);
