@@ -15,7 +15,20 @@ class StravaLoadError extends Error {
   }
 }
 
-export async function fetchStravaRace(activityId: number): Promise<LoadedRace> {
+/** Each activity costs three of Strava's 100 reads per 15 minutes, so it's read once for as long as the page is open. */
+const racesById = new Map<number, Promise<LoadedRace>>();
+
+export function fetchStravaRace(activityId: number): Promise<LoadedRace> {
+  const known = racesById.get(activityId);
+  if (known) return known;
+  const loading = readStravaRace(activityId);
+  racesById.set(activityId, loading);
+  // A failure may pass, such as a rate limit, so asking again tries again.
+  loading.catch(() => racesById.delete(activityId));
+  return loading;
+}
+
+async function readStravaRace(activityId: number): Promise<LoadedRace> {
   const response = await fetch(`/api/strava/activities/${activityId}`);
   if (!response.ok) {
     const apiError = (await response.json().catch(() => null)) as StravaApiError | null;
