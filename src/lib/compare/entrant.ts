@@ -6,7 +6,7 @@ import { cropRace } from "@/lib/cropRace";
 import { fitCourse, NO_COURSE, type CourseChoice, type CourseFit } from "@/lib/course/fitCourse";
 import type { CourseRoute } from "@/lib/course/parseCourseGpx";
 import { snapToCourse } from "@/lib/course/snapToCourse";
-import type { LoadedRace } from "@/lib/loadedRace";
+import { raceId, type LoadedRace } from "@/lib/loadedRace";
 import { reversedTrack } from "@/lib/reverseTrack";
 import type { TrackPoint } from "@/lib/track";
 import { formatDistance, type Units } from "@/lib/units";
@@ -55,8 +55,7 @@ export type Entrant = RaceEntrant | GhostEntrant;
 export type NewEntrant = Omit<RaceEntrant, "colorVar"> | Omit<GhostEntrant, "colorVar">;
 
 export function newRaceEntrant(race: LoadedRace, how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {}): NewEntrant {
-  const id = String(race.stravaActivityId ?? `${race.name}@${race.startMs}`);
-  return { kind: "race", id, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+  return { kind: "race", id: raceId(race), race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
 }
 
 /** The entrant a race becomes, compared as `mode` says where its route needs one; null while that's still to be asked. */

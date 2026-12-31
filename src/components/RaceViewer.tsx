@@ -20,7 +20,7 @@ import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units"
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, parseActivityId, parseActivityIds, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
-import type { Position } from "@/lib/geo";
+import { firstPosition } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { ANY_COMPARED_RACE, decodeViewState, encodeViewState, readableParams, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
@@ -105,11 +105,6 @@ function cursorsOf(comparisons: EntrantComparison[], cursor: RacePoint, compareB
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
 function isSameRange(a: DistanceRange, b: DistanceRange): boolean {
   return Math.abs(a.startDistanceM - b.startDistanceM) < 0.5 && Math.abs(a.endDistanceM - b.endDistanceM) < 0.5;
-}
-
-function raceStart(track: TrackPoint[]): Position | null {
-  const first = track.find((point) => point.lat != null && point.lon != null);
-  return first ? { lat: first.lat!, lon: first.lon! } : null;
 }
 
 // Remounts the table and map, resetting their scroll and zoom, when a different race loads.
@@ -920,7 +915,7 @@ export function RaceViewer() {
           race={{
             startMs: openRace.startMs,
             distanceM: openRace.track[openRace.track.length - 1].distanceM,
-            start: raceStart(openRace.track),
+            start: firstPosition(openRace.track),
             stravaActivityId: openRace.stravaActivityId,
           }}
           room={MAX_RACES - 1 - entrants.entrants.length}

@@ -6,6 +6,12 @@ export type Position = { lat: number; lon: number };
 /** Metres east (x) and north (y) of a local origin. */
 export type PlanarPoint = { x: number; y: number };
 
+/** Where a track starts, or null for a run without GPS. */
+export function firstPosition(track: Partial<Position>[]): Position | null {
+  const first = track.find((point) => point.lat != null && point.lon != null);
+  return first ? { lat: first.lat!, lon: first.lon! } : null;
+}
+
 /** Great-circle distance, accurate to well under a metre between neighbouring GPS fixes. */
 export function haversineM(from: Position, to: Position): number {
   const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
