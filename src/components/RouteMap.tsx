@@ -53,10 +53,12 @@ type Props = {
 type Basemap = { id: string; label: string; url: string; attribution: string; className?: string; maxZoom: number; courseColor: string };
 
 const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+/** Dark on a light map and light on a dark one; set in RouteMap.css with the filters that darken the tiles. */
+const THEMED_COURSE_COLOR = "var(--map-course)";
 const BASEMAPS: Basemap[] = [
   // Grey keeps the orange highlight and blue cursor the only colours on the map.
-  { id: "grey", label: "Grey", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "grayscale", maxZoom: 19, courseColor: "#3f3f46" },
-  { id: "streets", label: "Streets", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, maxZoom: 19, courseColor: "#3f3f46" },
+  { id: "grey", label: "Grey", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "grey-tiles", maxZoom: 19, courseColor: THEMED_COURSE_COLOR },
+  { id: "streets", label: "Streets", url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png", attribution: OSM_ATTRIBUTION, className: "street-tiles", maxZoom: 19, courseColor: THEMED_COURSE_COLOR },
   {
     id: "topo",
     label: "Topo",

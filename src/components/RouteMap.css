@@ -5,3 +5,56 @@
 .leaflet-container img.leaflet-tile {
   mix-blend-mode: normal;
 }
+
+:root {
+  --map-course: #3f3f46;
+}
+
+.leaflet-layer.grey-tiles {
+  filter: grayscale(1);
+}
+
+/* Topo stays light in dark mode: inverting its hill shading makes climbs look like dips. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --map-course: #e4e4e7;
+  }
+
+  .leaflet-layer.grey-tiles {
+    filter: grayscale(1) invert(1) brightness(0.9) contrast(0.85);
+  }
+
+  /* Inverting swaps the hues too, so they're turned back to keep water blue and parks green. */
+  .leaflet-layer.street-tiles {
+    filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85);
+  }
+
+  .leaflet-container {
+    background: var(--floating);
+  }
+
+  .leaflet-bar a {
+    background-color: var(--floating);
+    border-bottom-color: var(--floating-border);
+    color: var(--color-zinc-300);
+  }
+
+  .leaflet-bar a:hover,
+  .leaflet-bar a:focus {
+    background-color: var(--color-zinc-800);
+  }
+
+  .leaflet-bar a.leaflet-disabled {
+    background-color: var(--floating);
+    color: var(--color-zinc-600);
+  }
+
+  .leaflet-container .leaflet-control-attribution {
+    background: color-mix(in srgb, var(--floating) 80%, transparent);
+    color: var(--color-zinc-400);
+  }
+
+  .leaflet-container .leaflet-control-attribution a {
+    color: var(--color-zinc-300);
+  }
+}
