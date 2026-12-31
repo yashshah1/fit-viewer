@@ -79,14 +79,14 @@ function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units)
   return { id: "stops", label: "Stops", segments, comparisonTimes: times };
 }
 
-/** This race's split, and while comparing, the other race's over the same two halves, each marked with its chart colour. */
-function halvesSplits(halves: Halves, comparison: EntrantComparison | null): HalvesSplit[] {
-  if (!comparison) return [{ diffSec: halves.diffSec }];
-  const otherDiffSec = comparisonHalvesDiffSec(comparison, halves.first, halves.second);
-  return [
-    { diffSec: halves.diffSec, race: { label: comparison.referenceLabel, colorVar: REFERENCE_COLOR_VAR } },
-    ...(otherDiffSec == null ? [] : [{ diffSec: otherDiffSec, race: { label: comparison.label, colorVar: comparison.colorVar } }]),
-  ];
+/** This race's split, and while comparing, each other race's over the same two halves, marked with its chart colour. */
+function halvesSplits(halves: Halves, comparisons: EntrantComparison[]): HalvesSplit[] {
+  if (comparisons.length === 0) return [{ diffSec: halves.diffSec }];
+  const others = comparisons.flatMap((comparison) => {
+    const diffSec = comparisonHalvesDiffSec(comparison, halves.first, halves.second);
+    return diffSec == null ? [] : [{ diffSec, race: { label: comparison.label, colorVar: comparison.colorVar } }];
+  });
+  return [{ diffSec: halves.diffSec, race: { label: comparisons[0].referenceLabel, colorVar: REFERENCE_COLOR_VAR } }, ...others];
 }
 
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
@@ -325,12 +325,16 @@ export function RaceViewer() {
     const focused = comparisons.find(({ id }) => id === entrant?.id) ?? null;
     return focused && isChartSmoothed ? { ...focused, samples: smoothSamples(focused.samples, SMOOTHING_RADIUS) } : focused;
   }, [comparisons, entrant, isChartSmoothed]);
-  const sameTime = useMemo(() => {
-    if (!isSameTime || !comparison || !samples) return null;
-    const read = sameTimeComparison(comparison, samples);
+  const sameTimes = useMemo(() => {
+    if (!isSameTime || !samples) return null;
     const radius = analysis?.beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS;
-    return isChartSmoothed ? { ...read, samples: smoothSamples(read.samples, radius) } : read;
-  }, [isSameTime, comparison, samples, analysis, isChartSmoothed]);
+    return new Map(
+      comparisons.map((other) => {
+        const read = sameTimeComparison(other, samples);
+        return [other.id, isChartSmoothed ? { ...read, samples: smoothSamples(read.samples, radius) } : read];
+      }),
+    );
+  }, [isSameTime, comparisons, samples, analysis, isChartSmoothed]);
   const trackSplitRows = useMemo(
     () =>
       analysis && isTrackRace(raceType)
@@ -354,7 +358,7 @@ export function RaceViewer() {
             columnOrder: isTrackRace(raceType) ? DEFAULT_COLUMN_ORDER.filter((key) => key !== "pace") : undefined,
             footer: (
               <>
-                <HalvesSummary splits={halvesSplits(analysis.halves, comparison)} />
+                <HalvesSummary splits={halvesSplits(analysis.halves, comparisons)} />
                 {analysis.lapSpread && <LapSpreadSummary spread={analysis.lapSpread} />}
               </>
             ),
@@ -412,7 +416,7 @@ export function RaceViewer() {
     return allTabs.map((tab) =>
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
-  }, [analysis, openRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
+  }, [analysis, openRace, raceType, units, selectedSegment, comparison, comparisons, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const isFlatRace = isTrackRace(raceType) || raceType === "beer-mile";
   const hasForm = samples?.some((sample) => sample.stepLengthM != null || sample.groundContactMs != null) ?? false;
@@ -817,8 +821,9 @@ export function RaceViewer() {
                   zoomRange={zoomRange}
                   onZoomChange={setZoomRange}
                   hiddenPanels={[...hiddenPanels, ...flatRaceHiddenPanels]}
+                  comparisons={comparisons}
                   comparison={comparison}
-                  sameTime={sameTime}
+                  sameTimes={sameTimes}
                   raceName={openRace.name}
                   cursor={visibleCursor}
                   onCursorChange={setCursor}
