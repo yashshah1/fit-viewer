@@ -48,14 +48,17 @@ export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover
             <tbody key={group.id} className="border-t-2 border-zinc-300 dark:border-zinc-700">
               <tr>
                 <th colSpan={columnCount} scope="rowgroup" className="pb-1 pt-4 text-base font-semibold">
-                  {groupName(group, units)}
-                  <span className="ml-2 text-sm font-normal text-muted">{group.summaries.length === 1 ? "1 race" : `${group.summaries.length} races`}</span>
+                  <span className="sticky left-0">
+                    {groupName(group, units)}
+                    <span className="ml-2 text-sm font-normal text-muted">{group.summaries.length === 1 ? "1 race" : `${group.summaries.length} races`}</span>
+                  </span>
                 </th>
               </tr>
               {chart && (
                 <tr>
                   <td colSpan={columnCount} className="py-2">
-                    {chart}
+                    {/* On a narrow screen the table scrolls sideways, and the chart stays put at the screen's width. */}
+                    <div className="sticky left-0 max-w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-3rem)]">{chart}</div>
                   </td>
                 </tr>
               )}
