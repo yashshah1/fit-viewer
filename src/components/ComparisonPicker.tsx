@@ -19,6 +19,8 @@ type Props = {
   onRemove: (id: string) => void;
   onRename: (id: string, label: string) => void;
   onClear: () => void;
+  /** Makes the focused race the open one, with this one compared to it; absent for a ghost. */
+  onSwap?: () => void;
   /** No more races fit, so none can be added. */
   isFull: boolean;
   addActions: Omit<ComponentProps<typeof AddRaceActions>, "isCompact">;
@@ -39,7 +41,7 @@ type RaceDetails = { id: string; race: RaceMark; seconds: number; badges: ReactN
 
 /** What the open race is compared with: how to add a race, then the races and how they're lined up. */
 export function ComparisonPicker(props: Props) {
-  const { reference, chips, focused, onFocus, onRemove, onRename, onClear, isFull, addActions, isReversed, cropped, weather, courses, modeControl } = props;
+  const { reference, chips, focused, onFocus, onRemove, onRename, onClear, onSwap, isFull, addActions, isReversed, cropped, weather, courses, modeControl } = props;
   if (!focused || (chips.length === 1 && !focused.totals)) return <AddRaceActions {...addActions} isCompact={false} />;
 
   const details: RaceDetails[] = [
@@ -68,6 +70,16 @@ export function ComparisonPicker(props: Props) {
   // A ghost is called one, and a race beside only a ghost is "You".
   const labelOf = ({ id, race }: RaceDetails) =>
     courses && id !== "ghost" ? <EditableRaceLabel key={race.label} race={race} onRename={(label) => onRename(id, label)} /> : <RaceMarker race={race} />;
+  const swap = onSwap && (
+    <button
+      type="button"
+      onClick={onSwap}
+      title={`Open ${focused.label} and measure every other race's gap from it`}
+      className="underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100"
+    >
+      Measure from {focused.label}
+    </button>
+  );
   const addMore = isFull ? null : <AddRaceActions {...addActions} isCompact />;
   if (chips.length > 1) {
     return (
@@ -86,6 +98,7 @@ export function ComparisonPicker(props: Props) {
               </span>
             ))}
           {modeControl}
+          {swap}
           <StopComparing onClick={onClear} />
         </div>
       </>
@@ -110,6 +123,7 @@ export function ComparisonPicker(props: Props) {
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-2 text-zinc-600 dark:text-zinc-400">
         {focused.totals && <FasterRace totals={focused.totals} />}
         {modeControl}
+        {swap}
         <StopComparing onClick={onClear} />
         {addMore}
       </div>

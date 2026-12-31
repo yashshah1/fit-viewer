@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { classMerge } from "@/lib/classMerge";
 import { RACE_METRICS, type RaceMetricKey } from "@/lib/compare/raceMetrics";
-import { distanceGroups, raceSummary, type SummaryDistanceMode } from "@/lib/compare/raceSummary";
+import { MAX_RACES } from "@/lib/compare/raceColors";
+import { courseMates, distanceGroups, raceSummary, type SummaryDistanceMode } from "@/lib/compare/raceSummary";
+import type { LoadedRace } from "@/lib/loadedRace";
 import { parseActivityIds } from "@/lib/strava/fetchRace";
 import { isUnits, type Units } from "@/lib/units";
 import { readableParams } from "@/lib/viewState";
@@ -13,6 +15,7 @@ import { Dialog } from "../Dialog";
 import { FileInputLabel } from "../FileInputLabel";
 import { PickedActivitiesBar, usePickedActivities } from "../PickedActivities";
 import { SegmentedControl } from "../RaceControls";
+import { openInReview } from "../reviewSet";
 import { ConnectWithStrava } from "../StartChooser";
 import { StravaActivityBrowser } from "../StravaSearch";
 import { TrackDropzone } from "../TrackDropzone";
@@ -46,6 +49,7 @@ export function RaceComparer() {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const conditionsById = useRaceConditions(races);
   const groups = useMemo(() => distanceGroups(races.map((race) => raceSummary(race, distanceMode))), [races, distanceMode]);
+  const router = useRouter();
   const stravaParam = useSearchParams().get("strava");
 
   const loadFromLink = useEffectEvent((picks: StravaPick[]) => addStravaRaces(picks));
@@ -62,6 +66,11 @@ export function RaceComparer() {
     const query = readableParams(new URLSearchParams(reloadableIds ? { strava: reloadableIds } : {}));
     window.history.replaceState(null, "", query ? `/compare?${query}` : "/compare");
   }, [reloadableIds, races.length]);
+
+  function review(race: LoadedRace, others: LoadedRace[]) {
+    openInReview({ race, others });
+    router.push("/");
+  }
 
   function clearAll() {
     clearComparedRaces();
@@ -154,17 +163,34 @@ export function RaceComparer() {
             });
             return points.length > 1 && <TrendChart metric={trendMetric} points={points} units={units} hoveredId={hoveredId} onHover={setHoveredId} />;
           }}
-          renderActions={({ id, race }) => (
-            <button
-              type="button"
-              onClick={() => removeComparedRace(id)}
-              aria-label={`Remove ${race.name}`}
-              title="Remove"
-              className="text-muted hover:text-zinc-900 dark:hover:text-zinc-100"
-            >
-              ✕
-            </button>
-          )}
+          onOpen={({ race }) => review(race, [])}
+          renderActions={(summary, group) => {
+            const { id, race } = summary;
+            const mates = courseMates(summary, group).slice(0, MAX_RACES - 1);
+            return (
+              <span className="inline-flex items-baseline gap-3">
+                {mates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => review(race, mates.map((mate) => mate.race))}
+                    title={`Open in Review with ${mates.length === 1 ? "the other race" : `the ${mates.length} other races`} from the same start, split by split`}
+                    className="underline underline-offset-2"
+                  >
+                    Splits vs {mates.length}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => removeComparedRace(id)}
+                  aria-label={`Remove ${race.name}`}
+                  title="Remove"
+                  className="text-muted hover:text-zinc-900 dark:hover:text-zinc-100"
+                >
+                  ✕
+                </button>
+              </span>
+            );
+          }}
         />
       )}
       {isPickingFromStrava && (

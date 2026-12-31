@@ -14,12 +14,13 @@ type Props = {
   onHover: (id: string | null) => void;
   /** What goes between a group's name and its races, such as its trend. */
   renderGroupChart: (group: DistanceGroup) => ReactNode;
+  onOpen: (summary: RaceSummary) => void;
   /** Buttons at the end of a race's row. */
   renderActions: (summary: RaceSummary, group: DistanceGroup) => ReactNode;
 };
 
 /** One row per race in whole-race numbers, grouped by distance. The best of each group is in bold. */
-export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover, renderGroupChart, renderActions }: Props) {
+export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover, renderGroupChart, onOpen, renderActions }: Props) {
   const valueOf = (summary: RaceSummary, metric: (typeof RACE_METRICS)[number]) => metric.value(summary, conditionsById.get(summary.id));
   const metrics = RACE_METRICS.filter((metric) => groups.some(({ summaries }) => summaries.some((summary) => valueOf(summary, metric) != null)));
   const columnCount = metrics.length + 4;
@@ -68,7 +69,11 @@ export function SummaryTable({ groups, conditionsById, units, hoveredId, onHover
                     className={classMerge("border-t border-zinc-200 dark:border-zinc-800", id === hoveredId && "bg-zinc-50 dark:bg-zinc-900")}
                   >
                     <td className="whitespace-nowrap py-2 text-zinc-600 dark:text-zinc-400">{formatRaceDate(race.startMs)}</td>
-                    <td className="min-w-40 py-2 pl-4 font-medium">{race.name}</td>
+                    <td className="min-w-40 py-2 pl-4 font-medium">
+                      <button type="button" onClick={() => onOpen(summary)} title="Open in Review" className="text-left hover:underline">
+                        {race.name}
+                      </button>
+                    </td>
                     <td className={classMerge(numberCell, "text-zinc-600 dark:text-zinc-400")} title={distanceTitle(summary, units)}>
                       {formatDistance(summary.distanceM, units)}
                     </td>

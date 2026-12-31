@@ -17,7 +17,7 @@ import { BEER_MILE_STEP_SEC, beerMileChartSamples, CHART_STEP_M, chartSamples, c
 import { beerMileAxis, distanceAxis, raceClockAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
-import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
+import { nameBesideOthers, raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, parseActivityId, parseActivityIds, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
 import { firstPosition } from "@/lib/geo";
@@ -42,6 +42,7 @@ import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
 import type { RaceMark } from "./RaceMarker";
 import { ReplayPanel } from "./ReplayPanel";
+import { takeReviewSet, type ReviewSet } from "./reviewSet";
 import { RouteQuestionPrompt } from "./RouteQuestionPrompt";
 import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
@@ -56,6 +57,7 @@ import { StartScreen } from "./StartScreen";
 import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
 import { GaitSummary, TerrainHrZones } from "./TrailSummary";
+import { addComparedRaces } from "./compare/comparedRaces";
 import { setPlanSource } from "./plan/planSource";
 import { useEntrants, type StravaPick } from "./useEntrants";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
@@ -485,6 +487,30 @@ export function RaceViewer() {
     restoreCompared(picks);
   }, [openRace]);
 
+  /** Set while a race is opened with others to compare it with, until it's on screen for them to be lined up against. */
+  const racesToAdd = useRef<LoadedRace[]>([]);
+
+  function openSet({ race, others }: ReviewSet) {
+    racesToAdd.current = others;
+    showRace(race, race.name, race.stravaActivityId);
+  }
+
+  const addWaitingRaces = useEffectEvent(() => {
+    const races = racesToAdd.current;
+    racesToAdd.current = [];
+    if (races.length > 0) entrants.addRaces(races.map((race) => ({ race })));
+  });
+  useEffect(() => {
+    if (openRace) addWaitingRaces();
+  }, [openRace]);
+
+  const openWaitingSet = useEffectEvent(() => {
+    const waiting = takeReviewSet();
+    if (waiting) openSet(waiting);
+  });
+  // Runs each time the page is shown, not only the first, since Next keeps it in the background between visits.
+  useEffect(() => openWaitingSet(), []);
+
   async function snapToLibraryCourse() {
     if (raceCourse.libraryMatch && (await raceCourse.loadLibraryCourse(raceCourse.libraryMatch))) changeDistanceMode("course");
   }
@@ -676,6 +702,12 @@ export function RaceViewer() {
   const hasGhost = entrants.entrants.some(({ kind }) => kind === "ghost");
   // Start from the actual time rounded down to the minute: a target just ahead of this run.
   const startGhost = () => entrants.setGhost({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
+  const comparedRaces = entrants.entrants.flatMap((other) => (other.kind === "race" ? [other.race] : []));
+  /** The focused race and the open one change places. A ghost's target was set for the race it leaves, so it goes. */
+  const swapOpenRace =
+    entrant?.kind === "race" && loadedRace
+      ? () => openSet({ race: entrant.race, others: [loadedRace, ...comparedRaces.filter((race) => race !== entrant.race)] })
+      : undefined;
   const ghostControls = entrant?.kind === "ghost" && (
     <GhostControls plan={entrant.plan} onPlanChange={entrants.setGhost} canPaceByEffort={!isTrackRace(raceType)} />
   );
@@ -708,6 +740,9 @@ export function RaceViewer() {
             className="underline underline-offset-2"
           >
             Make a plan from this race
+          </Link>
+          <Link href="/compare" onClick={() => addComparedRaces([loadedRace ?? openRace, ...comparedRaces])} className="underline underline-offset-2">
+            {comparedRaces.length > 0 ? "Summarise" : "Compare over time"}
           </Link>
           <button type="button" onClick={() => setIsChooserOpen(true)} className="underline underline-offset-2">
             Load another race
@@ -754,6 +789,7 @@ export function RaceViewer() {
         onRemove={entrants.remove}
         onRename={entrants.rename}
         onClear={entrants.clear}
+        onSwap={swapOpenRace}
         isFull={entrants.isFull}
         addActions={{
           onFiles: entrants.addFiles,
@@ -771,7 +807,7 @@ export function RaceViewer() {
           <>
             {entrant?.kind === "race" && entrant.shared && (
               <ComparisonModeSelect
-                options={sharedRouteModeOptions(entrant.shared.route, openRace.name, entrant.race.name, entrants.entrants.length === 1)}
+                options={sharedRouteModeOptions(entrant.shared.route, openRace.name, nameBesideOthers(entrant.race), entrants.entrants.length === 1)}
                 mode={entrant.shared.mode}
                 onChange={(mode) => entrants.setSharedRouteMode(entrant, mode)}
                 label="How to compare the races' shared route"

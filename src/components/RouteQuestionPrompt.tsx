@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import type { RouteMatch, RouteMode } from "@/lib/compare/entrant";
-import type { LoadedRace } from "@/lib/loadedRace";
+import { nameBesideOthers, type LoadedRace } from "@/lib/loadedRace";
 import { formatDistance, type Units } from "@/lib/units";
 import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption } from "./ComparisonModeSelect";
 
@@ -36,15 +36,15 @@ export function RouteQuestionPrompt({
   /** Leaves this race out. */
   onSkip: () => void;
 }) {
-  const { race } = question;
+  const raceName = nameBesideOthers(question.race);
   const options: ModeOption<RouteMode>[] =
-    question.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(question.route, referenceName, race.name, isOnlyEntrant);
+    question.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(question.route, referenceName, raceName, isOnlyEntrant);
   const [mode, setMode] = useState(options[0].mode);
   let message: ReactNode;
   if (question.kind === "reverse") {
     message = (
       <>
-        {race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
+        {raceName} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
         <span className="font-semibold">How should they be compared?</span>
       </>
     );
@@ -56,13 +56,13 @@ export function RouteQuestionPrompt({
       const sharedM = Math.min(reference.endDistanceM - reference.startDistanceM, comparison.endDistanceM - comparison.startDistanceM);
       message = (
         <>
-          {referenceName} and {race.name} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
-          {stretch(reference)} of {referenceName} and {stretch(comparison)} of {race.name}.{" "}
+          {referenceName} and {raceName} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
+          {stretch(reference)} of {referenceName} and {stretch(comparison)} of {raceName}.{" "}
           <span className="font-semibold">How should they be compared?</span>
         </>
       );
     } else {
-      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, shared.comparison] : [race.name, referenceName, shared.reference];
+      const [shorterName, longerName, range] = comparison ? [referenceName, raceName, shared.comparison] : [raceName, referenceName, shared.reference];
       message = (
         <>
           {shorterName} looks like part of {longerName}: it covers {stretch(range)} of it.{" "}

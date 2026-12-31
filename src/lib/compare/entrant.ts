@@ -6,7 +6,7 @@ import { cropRace } from "@/lib/cropRace";
 import { fitCourse, NO_COURSE, type CourseChoice, type CourseFit } from "@/lib/course/fitCourse";
 import type { CourseRoute } from "@/lib/course/parseCourseGpx";
 import { snapToCourse } from "@/lib/course/snapToCourse";
-import { raceId, type LoadedRace } from "@/lib/loadedRace";
+import { nameBesideOthers, raceId, type LoadedRace } from "@/lib/loadedRace";
 import { reversedTrack } from "@/lib/reverseTrack";
 import type { TrackPoint } from "@/lib/track";
 import { formatDistance, type Units } from "@/lib/units";
@@ -153,7 +153,7 @@ type Labels = Pick<ComparisonNames, "label" | "referenceLabel">;
 function lineUp({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant, labels: Labels): Comparison {
   if (entrant.kind === "ghost") return buildGhostComparison(analysis.measuredTrack, entrant.plan, analysis.profile, labels);
   const { race, courseFit } = entrantRace(entrant);
-  const names = { ...labels, name: race.name };
+  const names = { ...labels, name: nameBesideOthers(race) };
   const ownCourseSnap = courseFit?.snap ? { courseName: courseFit.course.name, track: courseFit.snap.track } : null;
   if (entrant.shared?.mode === "shared") {
     return buildSharedRaceComparison(analysis.measuredTrack, reference.track, race, names, entrant.shared.route.shared, ownCourseSnap);

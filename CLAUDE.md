@@ -38,7 +38,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **`RaceSummary`** (`src/lib/compare/raceSummary.ts`) is one race as a row on the Compare page. `RACE_METRICS` in `raceMetrics.ts` lists the numbers it's compared by, for the table and the trend alike. Up to 20 races are held outside React in `comparedRaces.ts`.
 - **`RacePlan`** (`src/lib/plan/racePlan.ts`) is only the runner's changes: goal, seconds saved per leg, notes and gels. The legs under it come from the past race's times, or from an even effort on a new course.
 
-`RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
+`RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. Pages hand races to each other through small stores outside React (`planSource.ts`, `comparedRaces.ts`, `reviewSet.ts`), since a dropped file can't be fetched again. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
 
 **After a reload:** Strava races are fetched again from the `strava` and `compare` query params (`compare` lists several), the view and how each race is compared come back from the URL hash (`viewState.ts`), and preferences from `localStorage` (`useStoredState`). Dropped files, uploaded courses, ghosts and edits to a plan are lost.
 

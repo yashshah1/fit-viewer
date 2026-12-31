@@ -107,11 +107,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
       activities.map(({ id, name, routeMode }) => ({
         name,
         routeMode,
-        load: async () => {
-          const race = await fetchStravaRace(id);
-          // The same race in other years shares a name, so the year tells them apart in the legend.
-          return { ...race, name: `${race.name} (${new Date(race.startMs).getFullYear()})` };
-        },
+        load: () => fetchStravaRace(id),
       })),
       stravaLoadError,
     );
@@ -174,6 +170,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     error,
     isLoading,
     ownLabels,
+    addRaces,
     addFiles,
     addStravaRaces,
     answerQuestion,
