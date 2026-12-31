@@ -84,6 +84,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **Grade-adjusted pace uses two cost curves on purpose.** Road races use energy cost. Trail races and course plans use `evenEffortCost`, because energy cost makes steep descents look much faster than anyone runs them.
 - **Next hides a page you leave instead of unmounting it.** Its state survives, but effects are cleaned up and run again on return. A Leaflet map can't restart, so it needs a new `key` (see `RoutePanel`).
 - **`cacheComponents` is on.** A component that reads search params needs a Suspense boundary, and a route handler that reads the request must let `unstable_rethrow` through.
+- **Time things in a production build.** Switching the focused race takes most of a second on ultras in `npm run dev` and about 15 ms in production, because React's development build compares every changed prop and a race is 50,000 points.
 - **Leaflet reads `window` on import**, so `RouteMap` is loaded with `ssr: false`.
 - **Strava allows 100 reads per 15 minutes.** Cache lookups for the life of the page, as `StravaCompareDialog` does. Its brand rules forbid restyling the Connect button and "Powered by Strava" marks.
 

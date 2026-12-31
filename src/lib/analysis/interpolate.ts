@@ -47,6 +47,23 @@ export function pathBetween(track: TrackPoint[], startDistanceM: number, endDist
   return [...(start ? [start] : []), ...inside, ...(end ? [end] : [])];
 }
 
+/** Closer together than this, points on a drawn route can't be told apart until the map is zoomed to a single street corner. */
+const ROUTE_SPACING_M = 5;
+
+/**
+ * The whole route for drawing, without the points a watch recording every second leaves a metre or two apart.
+ * The map redraws every point at each step of a zoom, and six ultras have about 300,000, enough to make zooming stutter.
+ */
+export function routePath(track: TrackPoint[]): LatLon[] {
+  let lastM = -Infinity;
+  const kept = track.filter((point, index) => {
+    if (point.lat == null || (point.distanceM - lastM < ROUTE_SPACING_M && index < track.length - 1)) return false;
+    lastM = point.distanceM;
+    return true;
+  });
+  return kept.flatMap(toLatLon);
+}
+
 export function positionAtDistance(track: TrackPoint[], distanceM: number): LatLon | null {
   const afterIndex = firstIndexAtOrBeyond(track, distanceM);
   const after = track[afterIndex];

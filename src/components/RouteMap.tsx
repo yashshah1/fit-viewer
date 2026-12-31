@@ -5,7 +5,7 @@ import "./RouteMap.css";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GridLayer, latLngBounds, point, type Point } from "leaflet";
 import { CircleMarker, MapContainer, Pane, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
-import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
+import { pathBetween, positionAtDistance, routePath, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { classMerge } from "@/lib/classMerge";
@@ -255,21 +255,14 @@ function RoutePanel({
   // can't bring it back. A new key gives the page a fresh map when it's shown again.
   const [hideCount, setHideCount] = useState(0);
   useLayoutEffect(() => () => setHideCount((count) => count + 1), []);
-  const coursePath = useMemo(() => pathBetween(track, track[0].distanceM, track[track.length - 1].distanceM), [track]);
+  const coursePath = useMemo(() => routePath(track), [track]);
   const isSpot = highlight != null && highlight.endDistanceM - highlight.startDistanceM < MIN_HIGHLIGHT_LINE_M;
   const highlightPath = useMemo(
     () => highlight && pathBetween(track, highlight.startDistanceM, highlight.endDistanceM),
     [track, highlight],
   );
   const comparisonPaths = useMemo(
-    () =>
-      comparisons
-        .filter((other) => other.track.length >= 2)
-        .map(({ id, colorVar, track: otherTrack }) => ({
-          id,
-          colorVar,
-          path: pathBetween(otherTrack, otherTrack[0].distanceM, otherTrack[otherTrack.length - 1].distanceM),
-        })),
+    () => comparisons.map(({ id, colorVar, track: otherTrack }) => ({ id, colorVar, path: routePath(otherTrack) })),
     [comparisons],
   );
   const comparisonHighlightPath = useMemo(
