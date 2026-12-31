@@ -756,7 +756,9 @@ export function RaceViewer() {
             onActiveTabChange={setActiveTabId}
             units={units}
             paceUnit={paceUnit}
+            comparisons={comparisons}
             comparison={comparison}
+            onFocusComparison={entrants.focus}
             hiddenColumns={isFlatRace ? FLAT_RACE_HIDDEN_COLUMNS : []}
             isCollapsed={isTableCollapsed}
             onCollapsedChange={setIsTableCollapsed}

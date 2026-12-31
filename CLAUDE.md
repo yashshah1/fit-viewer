@@ -58,6 +58,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 ## Changes that touch several files
 
 - **Table column:** `SegmentStats` in `segment.ts`, `segmentStats.ts`, then a `ColumnKey`, a column and a place in `DEFAULT_COLUMN_ORDER` in `SegmentTable.tsx`. The Terrain tab has its own order, `TERRAIN_COLUMNS` in `RaceViewer`. Columns with no values hide themselves.
+- **Gap columns** (`GapColumns.tsx`) replace the two times and the bar between them from two entrants up, so a change to how the table compares races has two layouts to cover.
 - **Table tab:** a new list on `RaceAnalysis`, filled in every branch of `analyzeRace`, then the `tabs` memo in `RaceViewer`. Set `isSequential` when rows run from start to finish; it turns on the Lead column and lets the bar chart use them.
 - **Sensor field:** `TrackPoint`, then each parser. For Strava, also `STREAM_KEYS` in `api/strava/activities/[id]/route.ts` and `StravaStreams` in `strava/types.ts`.
 - **Chart panel:** `ChartSample` and `SENSOR_KEYS` in `chartSamples.ts`; `PanelKey`, `PANEL_LABELS` and `panelsFor` in `RaceChart.tsx`. Number keys follow the order of `PANEL_LABELS`, so update `ShortcutHelp.tsx` too.

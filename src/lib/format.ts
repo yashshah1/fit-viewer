@@ -6,6 +6,13 @@ export function formatDuration(totalSec: number): string {
   return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
 }
 
+/** A difference between two times, "+" when the other was slower. */
+export function formatGap(gapSec: number): string {
+  const roundedSec = Math.round(gapSec);
+  if (roundedSec === 0) return "0:00";
+  return `${roundedSec < 0 ? "−" : "+"}${formatDuration(roundedSec)}`;
+}
+
 /** For totals spanning hours, where seconds are noise. */
 export function formatHoursMinutes(totalSec: number): string {
   const totalMinutes = Math.round(totalSec / 60);

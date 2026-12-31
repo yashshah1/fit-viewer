@@ -6,11 +6,15 @@ import type { DistanceRange } from "@/lib/analysis/selection";
 import { classMerge } from "@/lib/classMerge";
 import { aheadAt, comparisonTimeForSpan } from "@/lib/compare/comparison";
 import type { EntrantComparison } from "@/lib/compare/entrant";
+import type { GapBy } from "@/lib/compare/gaps";
 import type { StopTimes } from "@/lib/compare/matchStops";
 import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
+import { biggestGapSec, GapCells, GapHeaders } from "./GapColumns";
+import { SegmentedControl } from "./RaceControls";
+import { useStoredState } from "./useStoredState";
 
 export type SegmentTab = {
   id: string;
@@ -35,7 +39,11 @@ type Props = {
   onActiveTabChange: (tabId: string) => void;
   units: Units;
   paceUnit: PaceUnit;
+  /** Every race compared with this one. With two or more, each gets a column of gaps. */
+  comparisons: EntrantComparison[];
+  /** The one shown on its own, as times and bars, where there's no room or data for a column each. */
   comparison: EntrantComparison | null;
+  onFocusComparison: (id: string) => void;
   /** Columns that mean nothing for this race, like GAP and elevation on a flat track. */
   hiddenColumns: ColumnKey[];
   isCollapsed: boolean;
@@ -132,13 +140,19 @@ const statColumns = (units: Units, paceUnit: PaceUnit): Column[] => [
   },
 ];
 
+const GAP_BY: readonly GapBy[] = ["split", "running"];
+const GAP_BY_LABELS: Record<GapBy, string> = { split: "Per split", running: "Running" };
+const isGapBy = (value: unknown): value is GapBy => GAP_BY.some((option) => option === value);
+
 export function SegmentTable({
   tabs,
   activeTab,
   onActiveTabChange,
   units,
   paceUnit,
+  comparisons,
   comparison,
+  onFocusComparison,
   hiddenColumns,
   isCollapsed,
   onCollapsedChange,
@@ -155,6 +169,12 @@ export function SegmentTable({
     .map((key) => columnsByKey.get(key)!)
     .filter((column) => segments.some((segment) => column.value(segment) != null));
   const showsLead = activeTab.isSequential === true;
+  const [storedGapBy, setGapBy] = useStoredState<GapBy>("gapBy", "split", isGapBy);
+  // Rows that overlap or skip about have no running total.
+  const gapBy = showsLead ? storedGapBy : "split";
+  // Stops are paired with the focused race's stops rather than timed over the same stretch.
+  const showsGaps = comparisons.length > 1 && !activeTab.comparisonTimes;
+  const biggestSec = showsGaps ? biggestGapSec(segments, comparisons, gapBy) : 0;
   const groups = [...new Set(segments.map((segment) => segment.group))];
   // A stop's label already says where it was, and its start and end are the same spot.
   const showsDistanceRange = segments.some((segment) => segment.group !== "stops");
@@ -227,14 +247,24 @@ export function SegmentTable({
             ))}
           </div>
         )}
-        {!isCollapsed && activeTab.toolbar && <div className="ml-auto">{activeTab.toolbar}</div>}
+        {!isCollapsed && (activeTab.toolbar || (showsGaps && showsLead)) && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {showsGaps && showsLead && <SegmentedControl options={GAP_BY} value={gapBy} onChange={setGapBy} label={(option) => GAP_BY_LABELS[option]} />}
+            {activeTab.toolbar}
+          </div>
+        )}
       </div>
       <div id={tableId} hidden={isCollapsed} className="min-h-0 flex-1 overflow-auto">
         <table className="w-full text-left tabular-nums">
           <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide text-muted">
             <tr className="bg-[var(--background)]">
               <th className={classMerge(STICKY_CELL, "py-2 font-medium")}>Split</th>
-              {comparison ? (
+              {showsGaps && comparison ? (
+                <>
+                  <RaceTimeHeader colorVar={REFERENCE_COLOR_VAR} label={comparison.referenceLabel} />
+                  <GapHeaders comparisons={comparisons} focusedId={comparison.id} onFocus={onFocusComparison} />
+                </>
+              ) : comparison ? (
                 <>
                   <RaceTimeHeader colorVar={REFERENCE_COLOR_VAR} label={comparison.referenceLabel} />
                   <RaceTimeHeader colorVar={comparison.colorVar} label={comparison.label} />
@@ -291,8 +321,9 @@ export function SegmentTable({
                       className={classMerge("cursor-pointer border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800", rowBackground(segment))}
                     >
                       <td className={classMerge(STICKY_CELL, "whitespace-nowrap py-2 pl-1 font-medium")}>{segment.label}</td>
-                      <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>
-                      {comparison && (
+                      <td className={classMerge("py-2 pl-3 text-right font-semibold", showsGaps && "pr-1.5")}>{formatOptionalDuration(referenceSec)}</td>
+                      {showsGaps && <GapCells segment={segment} comparisons={comparisons} gapBy={gapBy} biggestSec={biggestSec} />}
+                      {comparison && !showsGaps && (
                         <>
                           <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
                           <td className="whitespace-nowrap py-2 pl-4 text-xs">

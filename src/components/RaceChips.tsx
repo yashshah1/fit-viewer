@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { classMerge } from "@/lib/classMerge";
 import type { ComparisonTotals } from "@/lib/compare/entrant";
 import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, formatGap } from "@/lib/format";
 import { RaceMarker } from "./RaceMarker";
 
 /** `totals` is null when the race never lined up with the open one. */
@@ -64,10 +64,4 @@ export function RaceChips({ reference, chips, focusedId, onFocus, onRemove, chil
       {children}
     </div>
   );
-}
-
-/** "+" is slower than the open race. */
-function formatGap(gapSec: number): string {
-  const roundedSec = Math.round(gapSec);
-  return `${roundedSec < 0 ? "−" : "+"}${formatDuration(Math.abs(roundedSec))}`;
 }
