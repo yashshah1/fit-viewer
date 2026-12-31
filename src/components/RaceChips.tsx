@@ -18,12 +18,13 @@ type Props = {
   children: ReactNode;
 };
 
-const CHIP = "flex max-w-full items-baseline gap-2 rounded-md border px-2 py-1 tabular-nums";
+const CHIP = "flex shrink-0 items-baseline sm:max-w-full sm:shrink gap-2 rounded-md border px-2 py-1 tabular-nums";
 
 /** Every race being compared, one chip each, with how far behind or ahead of the open race it finished. */
 export function RaceChips({ reference, chips, focusedId, onFocus, onRemove, children }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    // On a phone the chips are one row that scrolls sideways, so they don't push the chart off the screen.
+    <div className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
       <span title={reference.name} className={classMerge(CHIP, "border-transparent pl-0")}>
         <RaceMarker race={{ label: reference.label, colorVar: REFERENCE_COLOR_VAR }} />
         <span className="font-semibold">{formatDuration(reference.seconds)}</span>

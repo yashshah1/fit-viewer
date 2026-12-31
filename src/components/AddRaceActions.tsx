@@ -21,7 +21,7 @@ export function AddRaceActions({ onFiles, onCompareStrava, onStartGhost, isCompa
   const fileTitle = onCompareStrava || isCompact ? "Compare with files" : "Compare with other races";
   const className = classMerge(ACTION_BUTTON, isCompact && COMPACT_BUTTON);
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm">
+    <div className={classMerge("flex items-center gap-2 text-sm", isCompact ? "shrink-0" : "flex-wrap")}>
       {isCompact && <span className="text-muted">Add</span>}
       {onCompareStrava && (
         <button type="button" onClick={onCompareStrava} title="Compare with Strava activities" className={className}>
