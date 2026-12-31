@@ -16,6 +16,8 @@ type Props = {
 export type ActivitySelection = {
   ids: Set<number>;
   onToggle: (activity: ActivitySummary) => void;
+  /** Picks every activity listed that fits, or lets them all go when they're all picked. */
+  onToggleAll: (activities: ActivitySummary[]) => void;
   /** No more can be picked, so only the picked ones respond. */
   isFull: boolean;
 };
@@ -31,7 +33,18 @@ export function StravaSearchTable({ activities, units, onPick, selection }: Prop
       <table className="w-full text-left text-sm tabular-nums">
         <thead className="text-xs uppercase tracking-wide text-muted">
           <tr>
-            {selection && <th aria-label="Pick" className="w-8 py-2 pl-1" />}
+            {selection && (
+              <th className="w-8 py-2 pl-1">
+                <input
+                  type="checkbox"
+                  aria-label="Pick all"
+                  title="Pick all"
+                  checked={activities.every(({ id }) => selection.ids.has(id))}
+                  onChange={() => selection.onToggleAll(activities)}
+                  className="size-4 align-middle"
+                />
+              </th>
+            )}
             <th className="py-2 pl-1 font-medium">Date</th>
             <th className="py-2 pl-3 font-medium">Name</th>
             <th className="py-2 pl-3 font-medium">Type</th>

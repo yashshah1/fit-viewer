@@ -17,7 +17,7 @@ import { PickedActivitiesBar, usePickedActivities } from "../PickedActivities";
 import { SegmentedControl } from "../RaceControls";
 import { openInReview } from "../reviewSet";
 import { ConnectWithStrava } from "../StartChooser";
-import { StravaActivityBrowser } from "../StravaSearch";
+import { similarToPicked, StravaActivityBrowser } from "../StravaSearch";
 import { TrackDropzone } from "../TrackDropzone";
 import { useStoredState } from "../useStoredState";
 import { useStravaAthlete } from "../useStravaAthlete";
@@ -217,7 +217,7 @@ function StravaPicker({ room, onPick, onReconnectNeeded, onClose }: StravaPicker
   const { picked, selection } = usePickedActivities(room);
   return (
     <Dialog title="Add Strava activities" onClose={onClose}>
-      <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={(activity) => onPick([activity])} selection={selection} />
+      <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={(activity) => onPick([activity])} selection={selection} similarTo={similarToPicked(picked)} />
       <PickedActivitiesBar picked={picked} isFull={selection.isFull} onConfirm={onPick} />
     </Dialog>
   );

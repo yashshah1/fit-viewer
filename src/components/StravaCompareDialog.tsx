@@ -51,7 +51,7 @@ export function StravaCompareDialog({ race, onPick, room, onReconnectNeeded, onC
 
       <section className="flex flex-col gap-3 border-t border-floating-border pt-5">
         <h3 className="font-medium">All activities</h3>
-        <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={pickOne} selection={selection} />
+        <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={pickOne} selection={selection} similarTo={{ ...race, label: "this race" }} />
       </section>
       <PickedActivitiesBar picked={picked} isFull={selection.isFull} onConfirm={onPick} />
     </Dialog>

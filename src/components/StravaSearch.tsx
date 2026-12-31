@@ -4,8 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { filterActivities } from "@/lib/strava/filterActivities";
 import { ActivityListError, activityPages, MAX_PAGES, PAGE_SIZE } from "@/lib/strava/fetchActivities";
+import { isSameRace, type RaceIdentity } from "@/lib/strava/sameRace";
 import type { ActivitySummary } from "@/lib/strava/types";
 import { isUnits, type Units } from "@/lib/units";
+import { MAX_COMPARED_RACES } from "./compare/comparedRaces";
+import { PickedActivitiesBar, usePickedActivities } from "./PickedActivities";
 import { NO_FILTER_INPUTS, StravaSearchFilters, toActivityFilters } from "./StravaSearchFilters";
 import { StravaSearchTable, type ActivitySelection } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
@@ -33,7 +36,31 @@ export function StravaSearch() {
   const router = useRouter();
   const isInBrowser = useSyncExternalStore(subscribeToNothing, () => true, () => false);
   if (!isInBrowser) return <p className="text-sm text-muted">Loading…</p>;
-  return <StravaActivityBrowser onReconnectNeeded={() => router.replace("/")} />;
+  return <StravaSearchToCompare onReconnectNeeded={() => router.replace("/")} onCompare={(ids) => router.push(`/compare?strava=${ids.join()}`)} />;
+}
+
+/** A row opens its race; ticking several compares them. */
+function StravaSearchToCompare({ onReconnectNeeded, onCompare }: { onReconnectNeeded: () => void; onCompare: (ids: number[]) => void }) {
+  const { picked, selection } = usePickedActivities(MAX_COMPARED_RACES);
+  return (
+    <>
+      <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} selection={selection} similarTo={similarToPicked(picked)} />
+      <PickedActivitiesBar
+        picked={picked}
+        isFull={selection.isFull}
+        onConfirm={(activities) => onCompare(activities.map(({ id }) => id))}
+        className="mx-0 mb-0 mt-4 rounded-none bg-background px-0"
+      />
+    </>
+  );
+}
+
+/** What repeats of a route have in common, for finding the rest of them. */
+export type SimilarTo = RaceIdentity & { label: string };
+
+/** The first run picked stands for the route. */
+export function similarToPicked([first]: ActivitySummary[]): SimilarTo | undefined {
+  return first && { distanceM: first.distanceM, start: first.start, label: first.name };
 }
 
 type BrowserProps = {
@@ -41,10 +68,12 @@ type BrowserProps = {
   /** Picking a row calls this instead of opening the activity, as the compare dialog does. */
   onPick?: (activity: ActivitySummary) => void;
   selection?: ActivitySelection;
+  /** Offers to list only runs of this one's distance from its start. */
+  similarTo?: SimilarTo;
 };
 
 /** Date range, filters and results; renders only in the browser (see `StravaSearch`). */
-export function StravaActivityBrowser({ onReconnectNeeded, onPick, selection }: BrowserProps) {
+export function StravaActivityBrowser({ onReconnectNeeded, onPick, selection, similarTo }: BrowserProps) {
   const reconnect = useEffectEvent(onReconnectNeeded);
   const [units] = useStoredState<Units>("units", "km", isUnits);
   const [dateRange, setDateRange] = useState(lastTwelveMonths);
@@ -83,15 +112,23 @@ export function StravaActivityBrowser({ onReconnectNeeded, onPick, selection }: 
   const isLoading = isRangeValid && !(isCurrent && loaded.isComplete);
   const activities = useMemo(() => (isCurrent ? newestFirst(loaded.activities) : []), [isCurrent, loaded.activities]);
   const presentSportTypes = useMemo(() => [...new Set(activities.map((activity) => activity.sportType))].sort(), [activities]);
-  const matchingActivities = useMemo(
-    () => filterActivities(activities, toActivityFilters(filterInputs, presentSportTypes, units)),
-    [activities, filterInputs, presentSportTypes, units],
-  );
+  const [isOnlySimilar, setIsOnlySimilar] = useState(false);
+  const similarOnly = isOnlySimilar ? similarTo : undefined;
+  const matchingActivities = useMemo(() => {
+    const matching = filterActivities(activities, toActivityFilters(filterInputs, presentSportTypes, units));
+    return similarOnly ? matching.filter((activity) => isSameRace(activity, similarOnly)) : matching;
+  }, [activities, filterInputs, presentSportTypes, units, similarOnly]);
 
   return (
     <div className="flex flex-col gap-4">
       <DateRangeInputs dateRange={dateRange} onChange={setDateRange} />
       <StravaSearchFilters inputs={filterInputs} onChange={setFilterInputs} presentSportTypes={presentSportTypes} units={units} />
+      {similarTo && (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={isOnlySimilar} onChange={(event) => setIsOnlySimilar(event.target.checked)} className="accent-orange-600" />
+          Only runs from the same start and of the same distance as {similarTo.label}
+        </label>
+      )}
       <p className="text-sm text-muted tabular-nums" aria-live="polite">
         {!isRangeValid
           ? "Pick a start date on or before the end date."

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { classMerge } from "@/lib/classMerge";
 import type { ActivitySummary } from "@/lib/strava/types";
 import type { ActivitySelection } from "./StravaSearchTable";
 
@@ -13,16 +14,29 @@ export function usePickedActivities(room: number): { picked: ActivitySummary[]; 
     selection: {
       ids,
       onToggle: (activity) => setPicked(ids.has(activity.id) ? picked.filter(({ id }) => id !== activity.id) : [...picked, activity]),
+      onToggleAll: (activities) => {
+        const others = activities.filter(({ id }) => !ids.has(id));
+        const listedIds = new Set(activities.map(({ id }) => id));
+        setPicked(others.length > 0 ? [...picked, ...others].slice(0, room) : picked.filter(({ id }) => !listedIds.has(id)));
+      },
       isFull: picked.length >= room,
     },
   };
 }
 
-/** Stays at the bottom of a dialog while anything is ticked. */
-export function PickedActivitiesBar({ picked, isFull, onConfirm }: { picked: ActivitySummary[]; isFull: boolean; onConfirm: (picked: ActivitySummary[]) => void }) {
+type BarProps = {
+  picked: ActivitySummary[];
+  isFull: boolean;
+  onConfirm: (picked: ActivitySummary[]) => void;
+  /** Fits it to the page it's on; by default it spans the bottom of a dialog. */
+  className?: string;
+};
+
+/** Stays at the bottom of the list while anything is ticked. */
+export function PickedActivitiesBar({ picked, isFull, onConfirm, className }: BarProps) {
   if (picked.length === 0) return null;
   return (
-    <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-4 rounded-b-lg border-t border-floating-border bg-floating px-5 py-3 text-sm">
+    <div className={classMerge("sticky bottom-0 -mx-5 -mb-5 flex items-center gap-4 rounded-b-lg border-t border-floating-border bg-floating px-5 py-3 text-sm", className)}>
       <button
         type="button"
         onClick={() => onConfirm(picked)}
