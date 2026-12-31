@@ -9,6 +9,7 @@ import {
   withEntrant,
   type Entrant,
   type NewEntrant,
+  type OwnLabels,
   type RaceEntrant,
   type SharedRouteMode,
 } from "@/lib/compare/entrant";
@@ -36,6 +37,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   /** Why the last race picked couldn't be compared, such as an unreadable file. */
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [ownLabels, setOwnLabels] = useState<OwnLabels>({});
 
   const crop = referenceCrop(entrants);
   const focused = entrants.find(({ id }) => id === focusedId) ?? entrants.at(-1) ?? null;
@@ -110,8 +112,14 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     setEntrants((current) => current.filter((entrant) => entrant.id !== id));
   }
 
+  /** An empty label goes back to the automatic one. */
+  function rename(id: string, label: string) {
+    setOwnLabels((current) => ({ ...current, [id]: label }));
+  }
+
   function clear() {
     setEntrants([]);
+    setOwnLabels({});
     setQuestion(null);
     setError(null);
   }
@@ -125,6 +133,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     question,
     error,
     isLoading,
+    ownLabels,
     addFile,
     addStravaRace,
     answerQuestion,
@@ -134,6 +143,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     pickCourse,
     focus: setFocusedId,
     remove,
+    rename,
     clear,
   };
 }

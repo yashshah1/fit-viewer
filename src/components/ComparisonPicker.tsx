@@ -1,12 +1,13 @@
 "use client";
 
 import type { ComponentProps, ReactNode } from "react";
-import type { ComparisonTotals } from "@/lib/compare/entrant";
+import { OPEN_RACE_ID, type ComparisonTotals } from "@/lib/compare/entrant";
 import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 import { AddRaceActions } from "./AddRaceActions";
 import { RaceChips, type RaceChip } from "./RaceChips";
-import { RaceMarker } from "./RaceMarker";
+import { EditableRaceLabel } from "./EditableRaceLabel";
+import { RaceMarker, type RaceMark } from "./RaceMarker";
 
 type Props = {
   reference: ComponentProps<typeof RaceChips>["reference"];
@@ -16,6 +17,7 @@ type Props = {
   focused: RaceChip | null;
   onFocus: (id: string) => void;
   onRemove: (id: string) => void;
+  onRename: (id: string, label: string) => void;
   onClear: () => void;
   /** No more races fit, so none can be added. */
   isFull: boolean;
@@ -33,15 +35,16 @@ type Props = {
 };
 
 /** A race's row or line: the open race's, or the focused one's. */
-type RaceDetails = { race: { label: string; colorVar: string }; seconds: number; badges: ReactNode; course: ReactNode; weather: ReactNode };
+type RaceDetails = { id: string; race: RaceMark; seconds: number; badges: ReactNode; course: ReactNode; weather: ReactNode };
 
 /** What the open race is compared with: how to add a race, then the races and how they're lined up. */
 export function ComparisonPicker(props: Props) {
-  const { reference, chips, focused, onFocus, onRemove, onClear, isFull, addActions, isReversed, cropped, weather, courses, modeControl } = props;
+  const { reference, chips, focused, onFocus, onRemove, onRename, onClear, isFull, addActions, isReversed, cropped, weather, courses, modeControl } = props;
   if (!focused || (chips.length === 1 && !focused.totals)) return <AddRaceActions {...addActions} isCompact={false} />;
 
   const details: RaceDetails[] = [
     {
+      id: OPEN_RACE_ID,
       race: { label: reference.label, colorVar: REFERENCE_COLOR_VAR },
       seconds: focused.totals?.referenceSec ?? reference.seconds,
       badges: cropped.reference && <CroppedBadge />,
@@ -49,6 +52,7 @@ export function ComparisonPicker(props: Props) {
       weather: weather?.reference,
     },
     {
+      id: focused.id,
       race: { label: focused.label, colorVar: focused.colorVar },
       seconds: focused.totals?.otherSec ?? 0,
       badges: (
@@ -61,6 +65,9 @@ export function ComparisonPicker(props: Props) {
       weather: weather?.other,
     },
   ];
+  // A ghost is called one, and a race beside only a ghost is "You".
+  const labelOf = ({ id, race }: RaceDetails) =>
+    courses && id !== "ghost" ? <EditableRaceLabel key={race.label} race={race} onRename={(label) => onRename(id, label)} /> : <RaceMarker race={race} />;
   const addMore = isFull ? null : <AddRaceActions {...addActions} isCompact />;
   if (chips.length > 1) {
     return (
@@ -70,12 +77,12 @@ export function ComparisonPicker(props: Props) {
         </RaceChips>
         <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 text-sm text-zinc-600 dark:text-zinc-400">
           {courses &&
-            details.map(({ race, badges, course, weather: raceWeather }) => (
-              <span key={race.colorVar} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <RaceMarker race={race} />
-                {badges}
-                {course}
-                {raceWeather}
+            details.map((shown) => (
+              <span key={shown.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                {labelOf(shown)}
+                {shown.badges}
+                {shown.course}
+                {shown.weather}
               </span>
             ))}
           {modeControl}
@@ -88,15 +95,15 @@ export function ComparisonPicker(props: Props) {
     <div className="flex flex-col gap-2 text-sm">
       {/* Wide enough, each race is a row of the same columns so times, courses and weather line up; narrower, each row wraps. */}
       <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[auto_auto_auto_1fr] lg:items-baseline lg:gap-x-8 lg:gap-y-1.5">
-        {details.map(({ race, seconds, badges, course, weather: raceWeather }) => (
-          <div key={race.colorVar} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 lg:contents">
+        {details.map((shown) => (
+          <div key={shown.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 lg:contents">
             <span className="flex items-baseline gap-2">
-              <RaceMarker race={race} />
-              {badges}
+              {labelOf(shown)}
+              {shown.badges}
             </span>
-            <span className="font-semibold tabular-nums">{formatDuration(seconds)}</span>
-            <span className="min-w-0">{course}</span>
-            <span className="text-zinc-600 dark:text-zinc-400">{raceWeather}</span>
+            <span className="font-semibold tabular-nums">{formatDuration(shown.seconds)}</span>
+            <span className="min-w-0">{shown.course}</span>
+            <span className="text-zinc-600 dark:text-zinc-400">{shown.weather}</span>
           </div>
         ))}
       </div>

@@ -317,9 +317,9 @@ export function RaceViewer() {
   );
   const comparisons = useMemo(() => {
     if (!reference) return [];
-    const labels = entrantLabels(reference.race, entrants.entrants);
+    const labels = entrantLabels(reference.race, entrants.entrants, entrants.ownLabels);
     return entrants.entrants.map((other) => compareEntrant(reference, other, labels));
-  }, [reference, entrants.entrants]);
+  }, [reference, entrants.entrants, entrants.ownLabels]);
   /** The focused entrant's comparison, for everything with room for only one. */
   const comparison = useMemo(() => {
     const focused = comparisons.find(({ id }) => id === entrant?.id) ?? null;
@@ -689,6 +689,7 @@ export function RaceViewer() {
         focused={chips.find(({ id }) => id === entrant?.id) ?? null}
         onFocus={entrants.focus}
         onRemove={entrants.remove}
+        onRename={entrants.rename}
         onClear={entrants.clear}
         isFull={entrants.isFull}
         addActions={{

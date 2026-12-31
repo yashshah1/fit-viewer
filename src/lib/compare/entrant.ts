@@ -82,13 +82,17 @@ export function referenceCrop(entrants: Entrant[]): DistanceRange | null {
 
 export type EntrantLabels = { referenceLabel: string; labelById: Map<string, string> };
 
-/** The short names that tell the open race and everything it's compared with apart. */
-export function entrantLabels(reference: LoadedRace, entrants: Entrant[]): EntrantLabels {
+/** Labels the user gave, by entrant id; the open race's is under `OPEN_RACE_ID`. */
+export type OwnLabels = Record<string, string | undefined>;
+export const OPEN_RACE_ID = "open";
+
+/** The short names that tell the open race and everything it's compared with apart; the user's own win. */
+export function entrantLabels(reference: LoadedRace, entrants: Entrant[], ownLabels: OwnLabels = {}): EntrantLabels {
   const races = entrants.filter((entrant) => entrant.kind === "race");
   const [referenceLabel, ...labels] = raceLabels([reference, ...races.map(({ race }) => race)]);
   return {
-    referenceLabel: races.length > 0 ? referenceLabel : "You",
-    labelById: new Map([...races.map(({ id }, index) => [id, labels[index]] as const), ["ghost", "Ghost"]]),
+    referenceLabel: ownLabels[OPEN_RACE_ID] || (races.length > 0 ? referenceLabel : "You"),
+    labelById: new Map([...races.map(({ id }, index) => [id, ownLabels[id] || labels[index]] as const), ["ghost", "Ghost"]]),
   };
 }
 

@@ -178,6 +178,15 @@ describe("several entrants", () => {
     expect(withGhost.map(({ id }) => labelById.get(id))).toEqual(["2023", "2024", "2025", "Ghost"]);
   });
 
+  it("prefers the labels the user gave, until they're cleared", () => {
+    const open = raceIn(2026, "Open");
+    const named = entrantLabels(open, three, { open: "Me", [three[1].id]: "Alb" });
+
+    expect(named.referenceLabel).toBe("Me");
+    expect(three.map(({ id }) => named.labelById.get(id))).toEqual(["2023", "Alb", "2025"]);
+    expect(entrantLabels(open, three, { [three[1].id]: "" }).labelById.get(three[1].id)).toBe("2024");
+  });
+
   it("lines a race up again only when the open race changes", () => {
     const openRace = { race: raceIn(2026, "Open"), analysis: { measuredTrack: reference, profile: null }, course: null };
     const labels = entrantLabels(openRace.race, three);
