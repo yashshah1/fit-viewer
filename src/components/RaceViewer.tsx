@@ -89,6 +89,13 @@ function halvesSplits(halves: Halves, comparisons: EntrantComparison[]): HalvesS
   return [{ diffSec: halves.diffSec, race: { label: comparisons[0].referenceLabel, colorVar: REFERENCE_COLOR_VAR } }, ...others];
 }
 
+function cursorsOf(comparisons: EntrantComparison[], cursor: RacePoint, compareBy: CompareBy) {
+  return comparisons.flatMap((comparison) => {
+    const position = comparisonCursorPosition(comparison, cursor, compareBy);
+    return position ? [{ id: comparison.id, colorVar: comparison.colorVar, position }] : [];
+  });
+}
+
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
 function isSameRange(a: DistanceRange, b: DistanceRange): boolean {
   return Math.abs(a.startDistanceM - b.startDistanceM) < 0.5 && Math.abs(a.endDistanceM - b.endDistanceM) < 0.5;
@@ -782,10 +789,10 @@ export function RaceViewer() {
             highlightedSegment={highlightedSegment}
             isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
             raceName={openRace.name}
-            // A ghost runs this race's own route, so there's no second line to draw.
-            comparison={compared ? comparison : null}
+            comparisons={comparisons}
+            focusedId={entrant?.id ?? null}
             hoveredDistanceM={visibleCursor?.distanceM ?? null}
-            comparisonCursor={comparison && visibleCursor && comparisonCursorPosition(comparison, visibleCursor, compareBy)}
+            comparisonCursors={visibleCursor ? cursorsOf(comparisons, visibleCursor, compareBy) : []}
             focusRange={mapFocusRange ?? zoomRange}
           />
         }

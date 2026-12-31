@@ -4,7 +4,7 @@ import "leaflet/dist/leaflet.css";
 import "./RouteMap.css";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GridLayer, latLngBounds, point, type Point } from "leaflet";
-import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Pane, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
@@ -43,11 +43,13 @@ type Props = {
   highlightedSegment: Segment | null;
   /** The highlight is the clicked selection rather than a hovered row. */
   isHighlightSelected: boolean;
-  /** The compared race: drawn on this map when it ran the same course, or on a map of its own beside it otherwise. */
-  comparison: EntrantComparison | null;
+  /** Every race compared with this one. Those on the same course are drawn on its map. */
+  comparisons: EntrantComparison[];
+  /** Whose stretch is highlighted too, and who gets a map of its own beside this one after running another course. */
+  focusedId: string | null;
   hoveredDistanceM: number | null;
-  /** Where the compared race was at the hovered moment, when that's somewhere of its own. */
-  comparisonCursor: LatLon | null;
+  /** Where each compared race was at the hovered moment, for those somewhere of their own. */
+  comparisonCursors: (MapCursor & { id: string })[];
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
 };
@@ -90,6 +92,8 @@ const COMPARISON_HOVER_STYLE = { color: "#ea580c", weight: 3, opacity: 0.85 };
 const SELECTED_STYLE = { weight: 6, opacity: 0.95 };
 /** Thinner on a map it shares with this race; on a map of its own the compared race is drawn as boldly. */
 const COMPARISON_SELECTED_STYLE = { weight: 4, opacity: 0.95 };
+/** Kept outside so the map of a race on its own gets the same empty list each time. */
+const NO_COMPARISONS: EntrantComparison[] = [];
 const COMPARISON_COURSE_STYLE = { weight: 2, opacity: 0.6, dashArray: "4 6" };
 const CURSOR_STYLE = { color: "#ffffff", weight: 2, fillOpacity: 1 };
 const SPOT_STYLE = { color: "#ffffff", weight: 2, fillColor: HIGHLIGHT_STYLE.color, fillOpacity: 1 };
@@ -107,9 +111,10 @@ export default function RouteMap({
   resetCount,
   highlightedSegment,
   isHighlightSelected,
-  comparison,
+  comparisons,
+  focusedId,
   hoveredDistanceM,
-  comparisonCursor,
+  comparisonCursors,
   focusRange,
 }: Props) {
   const [userMovedAtReset, setUserMovedAtReset] = useState<number | null>(null);
@@ -117,13 +122,12 @@ export default function RouteMap({
   const hasUserMoved = userMovedAtReset === resetCount;
   const [basemapId, setBasemapId] = useStoredState("basemap", "grey", isBasemapId);
   const basemap = BASEMAPS.find((candidate) => candidate.id === basemapId) ?? BASEMAPS[0];
+  // A ghost runs this race's own route, so there's no second line to draw.
+  const sameMapComparisons = useMemo(() => comparisons.filter(({ id, isSameCourse }) => isSameCourse && id !== "ghost"), [comparisons]);
+  const focused = comparisons.find(({ id }) => id === focusedId) ?? null;
   // Reframes when a race on this map starts being compared, since it may have run somewhere this race didn't.
-  const sameMapComparisonName = comparison?.isSameCourse ? comparison.name : "";
-  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}:${sameMapComparisonName}`;
-  const ownMapComparison = useMemo(
-    () => (comparison && !comparison.isSameCourse && hasGps(comparison.track) ? comparison : null),
-    [comparison],
-  );
+  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}:${sameMapComparisons.map(({ id }) => id).join()}`;
+  const ownMapComparison = useMemo(() => (focused && !focused.isSameCourse && hasGps(focused.track) ? focused : null), [focused]);
   // The compared race's own map works on its own distance axis.
   const comparisonHighlight = useMemo(
     () => ownMapComparison && highlightedSegment && comparisonRangeOnTrack(ownMapComparison, highlightedSegment),
@@ -140,7 +144,8 @@ export default function RouteMap({
 
   const hoveredPosition = hoveredDistanceM == null ? null : positionAtDistance(measuredTrack, hoveredDistanceM);
   const referenceCursor: MapCursor[] = hoveredPosition ? [{ position: hoveredPosition, colorVar: REFERENCE_COLOR_VAR }] : [];
-  const otherCursor: MapCursor[] = comparison && comparisonCursor ? [{ position: comparisonCursor, colorVar: comparison.colorVar }] : [];
+  const sameMapIds = comparisons.filter(({ isSameCourse }) => isSameCourse).map(({ id }) => id);
+  const sameMapCursors = comparisonCursors.filter(({ id }) => sameMapIds.includes(id));
   const panelProps = { basemap, isHighlightSelected, frameKey, onUserMove: () => setUserMovedAtReset(resetCount) };
   return (
     <div className="relative h-full min-h-[180px]">
@@ -152,9 +157,10 @@ export default function RouteMap({
           label={ownMapComparison && `${ownMapComparison.referenceLabel} · ${raceName}`}
           highlight={highlightedSegment}
           // This race's dot comes last, so it stays on top where the two meet.
-          cursors={ownMapComparison ? referenceCursor : [...otherCursor, ...referenceCursor]}
+          cursors={[...sameMapCursors, ...referenceCursor]}
           focusRange={focusRange}
-          sameCourseComparison={ownMapComparison ? null : comparison}
+          comparisons={sameMapComparisons}
+          highlightedComparison={sameMapComparisons.find(({ id }) => id === focusedId) ?? null}
         />
         {ownMapComparison && (
           <RoutePanel
@@ -163,9 +169,10 @@ export default function RouteMap({
             colorVar={ownMapComparison.colorVar}
             label={`${ownMapComparison.label} · ${ownMapComparison.name}`}
             highlight={comparisonHighlight}
-            cursors={otherCursor}
+            cursors={comparisonCursors.filter(({ id }) => id === ownMapComparison.id)}
             focusRange={comparisonFocusRange}
-            sameCourseComparison={null}
+            comparisons={NO_COMPARISONS}
+            highlightedComparison={null}
           />
         )}
       </div>
@@ -204,7 +211,7 @@ export default function RouteMap({
 }
 
 /** A dot marking where a runner was at the hovered moment. */
-type MapCursor = { position: LatLon; colorVar: RaceColorVar };
+export type MapCursor = { position: LatLon; colorVar: RaceColorVar };
 
 type PanelProps = {
   /** The race this map shows; every distance below is on its own axis. */
@@ -218,8 +225,10 @@ type PanelProps = {
   isHighlightSelected: boolean;
   cursors: MapCursor[];
   focusRange: DistanceRange | null;
-  /** A race on the same course, drawn on this map as a dashed line with its own highlight. */
-  sameCourseComparison: EntrantComparison | null;
+  /** Races on the same course, each a dashed line. */
+  comparisons: EntrantComparison[];
+  /** The one of them whose stretch is highlighted beside this race's. */
+  highlightedComparison: EntrantComparison | null;
   /** Names what's framed; the map reframes only when it changes. */
   frameKey: string;
   onUserMove: () => void;
@@ -235,7 +244,8 @@ function RoutePanel({
   isHighlightSelected,
   cursors,
   focusRange,
-  sameCourseComparison: comparison,
+  comparisons,
+  highlightedComparison: comparison,
   frameKey,
   onUserMove,
 }: PanelProps) {
@@ -251,28 +261,32 @@ function RoutePanel({
     () => highlight && pathBetween(track, highlight.startDistanceM, highlight.endDistanceM),
     [track, highlight],
   );
-  const comparisonPath = useMemo(
+  const comparisonPaths = useMemo(
     () =>
-      comparison && comparison.track.length >= 2
-        ? pathBetween(comparison.track, comparison.track[0].distanceM, comparison.track[comparison.track.length - 1].distanceM)
-        : null,
-    [comparison],
+      comparisons
+        .filter((other) => other.track.length >= 2)
+        .map(({ id, colorVar, track: otherTrack }) => ({
+          id,
+          colorVar,
+          path: pathBetween(otherTrack, otherTrack[0].distanceM, otherTrack[otherTrack.length - 1].distanceM),
+        })),
+    [comparisons],
   );
   const comparisonHighlightPath = useMemo(
     () => (highlight && comparison ? comparisonPathBetween(comparison, highlight.startDistanceM, highlight.endDistanceM) : null),
     [comparison, highlight],
   );
   // A race that left this route for part of the way is framed whole too, so the stretches it ran alone are in view.
-  const framePath = useMemo(() => (comparisonPath ? [...coursePath, ...comparisonPath] : coursePath), [coursePath, comparisonPath]);
+  const framePath = useMemo(() => [...coursePath, ...comparisonPaths.flatMap(({ path }) => path)], [coursePath, comparisonPaths]);
   const spotPosition = isSpot ? positionAtDistance(track, highlight.startDistanceM) : null;
 
   const focusPath = useMemo(() => {
     if (!focusRange) return null;
     const ownPath = pathBetween(track, focusRange.startDistanceM, focusRange.endDistanceM);
-    // Where the compared race took another way, frame its stretch too so both highlights are in view.
-    const comparisonPath = comparison ? comparisonPathBetween(comparison, focusRange.startDistanceM, focusRange.endDistanceM) : [];
-    return [...ownPath, ...comparisonPath];
-  }, [track, focusRange, comparison]);
+    // Where a compared race took another way, frame its stretch too.
+    const otherPaths = comparisons.flatMap((other) => comparisonPathBetween(other, focusRange.startDistanceM, focusRange.endDistanceM));
+    return [...ownPath, ...otherPaths];
+  }, [track, focusRange, comparisons]);
 
   return (
     <div className="relative h-full min-h-0">
@@ -290,7 +304,17 @@ function RoutePanel({
         <FrameOnChange path={focusPath ?? framePath} frameKey={frameKey} isFramingRef={isFramingRef} />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={onUserMove} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
-        {comparisonPath && <Polyline positions={comparisonPath} pathOptions={{ ...COMPARISON_COURSE_STYLE, color: basemap.courseColor }} />}
+        {/* Under this race's line even when added later, so other routes only show where they took another way. */}
+        <Pane name="other-routes" style={{ zIndex: 390 }}>
+          {comparisonPaths.map(({ id, colorVar: otherColorVar, path }) => (
+            // One other route is plainly the other race's; with several, colour says whose detour is whose.
+            <Polyline
+              key={id}
+              positions={path}
+              pathOptions={{ ...COMPARISON_COURSE_STYLE, color: comparisonPaths.length > 1 ? raceColor(otherColorVar) : basemap.courseColor }}
+            />
+          ))}
+        </Pane>
         <Polyline positions={coursePath} pathOptions={{ ...COURSE_STYLE, color: basemap.courseColor }} />
         {highlightPath && !isSpot && (
           <Polyline key={`main-${isHighlightSelected}`} positions={highlightPath} pathOptions={isHighlightSelected ? { ...SELECTED_STYLE, color: raceColor(colorVar) } : HIGHLIGHT_STYLE} />

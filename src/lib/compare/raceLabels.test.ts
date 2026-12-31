@@ -15,11 +15,12 @@ describe("raceLabels", () => {
     expect(labels.join()).not.toMatch(/2026/);
   });
 
-  it("adds the year to the dates when only some races share one", () => {
+  it("dates only the races that share a year, saying which year", () => {
     const labels = raceLabels([raceOn(2025, 5, 4), raceOn(2026, 5, 3), raceOn(2026, 10, 11)]);
 
-    expect(labels[0]).toMatch(/2025/);
-    expect(labels[2]).toMatch(/2026/);
+    expect(labels[0]).toBe("2025");
+    expect(labels[1]).toMatch(/3.*2026/);
+    expect(labels[2]).toMatch(/11.*2026/);
   });
 
   it("falls back to plain words for two races on the same day", () => {
@@ -29,6 +30,6 @@ describe("raceLabels", () => {
   it("names the runners when several ran the same day", () => {
     const races = [raceOn(2026, 10, 11, "Amir"), raceOn(2026, 10, 11, "Alb"), raceOn(2025, 10, 12, "Alb last year")];
 
-    expect(raceLabels(races)).toEqual(["Amir", "Alb", "Alb last year"]);
+    expect(raceLabels(races)).toEqual(["Amir", "Alb", "2025"]);
   });
 });
