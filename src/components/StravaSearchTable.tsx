@@ -45,7 +45,7 @@ function ActivityRow({ activity, units, onPick }: { activity: ActivitySummary; u
   const mutedCell = "whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400";
   return (
     // The name link or button stretches over the whole row, so clicking anywhere on it opens or picks the activity.
-    <tr className="relative border-t border-zinc-200 hover:bg-zinc-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-orange-500 dark:border-zinc-800 dark:hover:bg-zinc-900">
+    <tr className="relative border-t border-zinc-200 hover:bg-zinc-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-orange-500 dark:border-zinc-800 dark:hover:bg-zinc-800">
       <td className="whitespace-nowrap py-2 pl-1 text-zinc-600 dark:text-zinc-400">{formatActivityDate(activity.startDateLocal)}</td>
       <td className="py-2 pl-3">
         <span className="flex min-w-48 items-center gap-2">

@@ -25,11 +25,11 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
       aria-modal="true"
       aria-label="Keyboard shortcuts"
       onClick={onClose}
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/30 p-4"
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-scrim p-4"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg dark:bg-zinc-900"
+        className="w-full max-w-md rounded-lg border border-floating-border bg-floating p-5 shadow-lg"
       >
         <h2 className="mb-3 font-semibold">Keyboard shortcuts</h2>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">

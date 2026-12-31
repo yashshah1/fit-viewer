@@ -62,7 +62,7 @@ type ChoicesProps = { athlete: StravaAthlete | undefined; onFile: (file: File) =
 
 /** Holds the height of the two choices while the Strava connection is unknown, so the page doesn't jump. */
 export function ChoicesPlaceholder() {
-  return <div aria-busy className="h-[280px] animate-pulse rounded-lg bg-zinc-50 sm:h-[140px] dark:bg-zinc-900" />;
+  return <div aria-busy className="h-[280px] animate-pulse rounded-lg bg-zinc-50 sm:h-[140px] dark:bg-zinc-800" />;
 }
 
 function Choices({ athlete, onFile, onDisconnect }: ChoicesProps) {
@@ -104,7 +104,7 @@ function Choices({ athlete, onFile, onDisconnect }: ChoicesProps) {
 
 function ChoiceCard({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-zinc-200 px-6 py-6 text-center dark:border-zinc-800">
+    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-zinc-200 px-6 py-6 text-center dark:border-zinc-700">
       {children}
     </div>
   );

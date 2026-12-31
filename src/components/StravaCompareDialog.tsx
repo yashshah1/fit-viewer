@@ -44,7 +44,7 @@ export function StravaCompareDialog({ race, onPick, onReconnectNeeded, onClose }
         )}
       </section>
 
-      <section className="flex flex-col gap-3 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+      <section className="flex flex-col gap-3 border-t border-floating-border pt-5">
         <h3 className="font-medium">All activities</h3>
         <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={onPick} />
       </section>

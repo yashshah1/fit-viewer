@@ -73,7 +73,7 @@ export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
         onKeyDown={(event) => {
           if (event.key === "Escape") setIsPinned(false);
         }}
-        className="-mx-1.5 inline-flex items-baseline gap-2.5 rounded px-1.5 text-sm tabular-nums text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-zinc-400 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+        className="-mx-1.5 inline-flex items-baseline gap-2.5 rounded px-1.5 text-sm tabular-nums text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:outline-2 focus-visible:outline-zinc-400 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
       >
         <span>{description.temperature}</span>
         <span className="inline-flex items-baseline gap-1">
@@ -91,7 +91,7 @@ export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
         aria-label="Race weather"
         className={`${isPinned ? "block" : "hidden group-focus-within:block group-hover:block"} absolute left-0 top-full z-[1001] pt-1.5`}
       >
-        <div className="w-64 rounded-md border border-zinc-200 bg-white p-3 text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="w-64 rounded-md border border-floating-border bg-floating p-3 text-sm shadow-sm">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">
             {description.details.map(({ label, value }) => (
               <Fragment key={label}>
@@ -100,7 +100,7 @@ export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
               </Fragment>
             ))}
           </dl>
-          <p className="mt-3 border-t border-zinc-200 pt-2 text-xs text-zinc-500 dark:border-zinc-800">
+          <p className="mt-3 border-t border-floating-border pt-2 text-xs text-zinc-500">
             Hourly model weather near the start and finish. Wind is measured 10 m up, so runners feel less.{" "}
             {/* Open-Meteo's licence asks for this credit wherever its data is shown. */}
             <a href="https://open-meteo.com/" target="_blank" rel="noopener" className="underline underline-offset-2">

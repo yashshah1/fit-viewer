@@ -146,7 +146,7 @@ const QUIET_INPUT =
 
 /** A new course has no earlier stop to compare with, so its stops are set outright. */
 function StopStepper({ onStep }: { onStep: (changeSec: number) => void }) {
-  const button = "rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-900";
+  const button = "rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
   return (
     <div className="flex justify-center gap-2">
       <button type="button" onClick={() => onStep(-STOP_STEP_SEC)} aria-label="Stop 30 seconds less" className={button}>

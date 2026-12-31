@@ -171,7 +171,7 @@ export default function RouteMap({
       </div>
       {/* Above Leaflet's panes and controls, which sit at z-index 400–1000. */}
       <div className="absolute right-2 top-2 z-[1000] flex flex-col items-end gap-1.5 text-xs">
-        <div role="radiogroup" aria-label="Map style" className="flex overflow-hidden rounded-md border border-zinc-300 bg-white/95 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95">
+        <div role="radiogroup" aria-label="Map style" className="flex overflow-hidden rounded-md border border-zinc-300 bg-floating/95 shadow-sm dark:border-zinc-700">
           {BASEMAPS.map((option) => (
             <button
               key={option.id}
@@ -190,7 +190,7 @@ export default function RouteMap({
             type="button"
             onClick={onReset}
             title="Show the whole course and clear the selection"
-            className="rounded-md border border-zinc-300 bg-white/95 px-2 py-1 text-zinc-700 shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95 dark:text-zinc-300"
+            className="rounded-md border border-zinc-300 bg-floating/95 px-2 py-1 text-zinc-700 shadow-sm dark:border-zinc-700 dark:text-zinc-300"
           >
             Reset map
           </button>
@@ -304,7 +304,7 @@ function RoutePanel({
         ))}
       </MapContainer>
       {label && (
-        <p className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[55%] truncate rounded-md bg-white/95 px-2 py-0.5 text-xs text-zinc-700 shadow-sm dark:bg-zinc-900/95 dark:text-zinc-300">
+        <p className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[55%] truncate rounded-md bg-floating/95 px-2 py-0.5 text-xs text-zinc-700 shadow-sm dark:text-zinc-300">
           {label}
         </p>
       )}

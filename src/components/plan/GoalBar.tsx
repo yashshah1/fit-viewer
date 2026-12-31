@@ -44,7 +44,7 @@ export function GoalBar({ startingPoint, typicalSec, planSec, goalSec, hasChange
       </div>
       <div className="flex items-center gap-1 whitespace-nowrap text-sm sm:gap-2 sm:pb-1">
         {hasChanges && (
-          <button type="button" onClick={onReset} className="rounded-md px-2 py-1.5 text-zinc-600 sm:px-3 sm:py-2 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900">
+          <button type="button" onClick={onReset} className="rounded-md px-2 py-1.5 text-zinc-600 sm:px-3 sm:py-2 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
             Reset<span className="hidden sm:inline"> sliders</span>
           </button>
         )}

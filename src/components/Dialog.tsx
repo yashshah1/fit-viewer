@@ -23,11 +23,11 @@ export function Dialog({ title, onClose, widthClassName = "max-w-4xl", children 
         event.stopPropagation();
         if (event.key === "Escape") onClose();
       }}
-      className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-black/30 p-4 sm:py-10"
+      className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-scrim p-4 sm:py-10"
     >
       <div
         onClick={(event) => event.stopPropagation()}
-        className={`flex w-full ${widthClassName} flex-col gap-6 rounded-lg bg-white p-5 shadow-lg dark:bg-zinc-950 dark:scheme-dark`}
+        className={`flex w-full ${widthClassName} flex-col gap-6 rounded-lg border border-floating-border bg-floating p-5 shadow-lg dark:scheme-dark`}
       >
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-semibold">{title}</h2>

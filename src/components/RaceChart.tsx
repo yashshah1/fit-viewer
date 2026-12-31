@@ -654,7 +654,7 @@ function ChartTooltip({
   const flipToLeft = left > containerWidth - 180;
   return (
     <div
-      className="pointer-events-none absolute top-2 rounded-md border border-zinc-200 bg-white/95 px-3 py-2 text-xs shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      className="pointer-events-none absolute top-2 rounded-md border border-floating-border bg-floating/95 px-3 py-2 text-xs shadow-sm"
       style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
     >
       <p className="mb-1 tabular-nums text-zinc-500">
@@ -784,7 +784,7 @@ function BarTooltip({
   const flipToLeft = left > containerWidth - 180;
   return (
     <div
-      className="pointer-events-none absolute top-2 rounded-md border border-zinc-200 bg-white/95 px-3 py-2 text-xs shadow-sm dark:border-zinc-700 dark:bg-zinc-900/95"
+      className="pointer-events-none absolute top-2 rounded-md border border-floating-border bg-floating/95 px-3 py-2 text-xs shadow-sm"
       style={flipToLeft ? { right: containerWidth - left + 10 } : { left: left + 10 }}
     >
       <p className="mb-1 tabular-nums text-zinc-500">
