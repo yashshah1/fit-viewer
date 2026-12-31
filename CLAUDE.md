@@ -4,7 +4,7 @@
 
 A Next.js 16 app for runners. It has two modes:
 
-- **Review** (`/`): open a race from a `.fit`/`.gpx` file or Strava and see its splits, climbs, stops and weather in a table, chart and map. The race can be compared with another race, or with a "ghost" that runs the same course at a planned pace.
+- **Review** (`/`): open a race from a `.fit`/`.gpx` file or Strava and see its splits, climbs, stops and weather in a table, chart and map. The race can be compared with up to five others at once, one of which can be a "ghost" that runs the same course at a planned pace.
 - **Plan** (`/plan`): turn a past race, or the GPX of a course not run yet, into a leg-by-leg plan for a goal time, printed as a race-day sheet.
 
 Files are parsed and analysed in the browser. The server only proxies Strava, keeping its tokens in an encrypted cookie, and lists the course library. There is no database.
@@ -32,7 +32,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **Race type** is guessed by `detectRaceType`, and the user can change it. It decides what gets computed. Road races get fastest and slowest windows and halves. Trail races get climbs, descents and stops instead. A track 5000 gets laps, from a 400 m oval fitted to the GPS. A beer mile is split into beers and laps, and charted by time because a beer covers no distance.
 - **Distance mode** is `watch` (as recorded), `official` (stretched to the race's official distance, or counted in laps on a track; trail races have none) or `course` (snapped onto a course line from the library or a GPX). One place has a different `distanceM` in each mode, so changing mode clears the selection.
 - **`Comparison`** (`src/lib/compare/comparison.ts`) lines up another race with the open one, called the reference. `aligned` is the other race on the reference's distance axis; `track` is the same race on its own axis. Races on the same course are matched by GPS position, others by distance. When the other race ran the course backwards or shares only part of the route, the user is asked how to compare them.
-- **`Entrant`** (`src/lib/compare/entrant.ts`) is what the open race is compared with: a race, plus how the user chose to compare it, or a ghost. `compareEntrant` turns one into a `Comparison`. `useEntrants` holds them and returns `openRace`, which is cropped while it's compared over the stretch a shorter race shares, so use that rather than the race as loaded.
+- **`Entrant`** (`src/lib/compare/entrant.ts`) is what the open race is compared with: a race, plus how the user chose to compare it, or a ghost. `compareEntrant` turns one into a `Comparison`. `useEntrants` holds them and returns `openRace`, which is cropped while it's compared over the stretch a shorter race shares, so use that rather than the race as loaded. Only one race at a time can crop it. Views with room for one entrant, such as the pace overlay, show the **focused** one.
 - **`RacePlan`** (`src/lib/plan/racePlan.ts`) is only the runner's changes: goal, seconds saved per leg, notes and gels. The legs under it come from the past race's times, or from an even effort on a new course.
 
 `RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.

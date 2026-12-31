@@ -20,7 +20,7 @@ import {
 import { cropToSharedStretch, rangeByTime, type SharedRoute, type SharedStretch } from "./crop";
 import { ghostName, ghostTrack, type GhostPlan } from "./ghost";
 import { isSameCourseBothWays } from "./projectOntoCourse";
-import type { RaceColorVar } from "./raceColors";
+import { freeColorVar, type RaceColorVar } from "./raceColors";
 import { raceLabels } from "./raceLabels";
 import { isReversedCourse } from "./reverse";
 
@@ -47,19 +47,49 @@ export type GhostEntrant = { kind: "ghost"; id: "ghost"; colorVar: RaceColorVar;
 /** Whatever the open race is compared with. */
 export type Entrant = RaceEntrant | GhostEntrant;
 
-export function raceEntrant(
-  race: LoadedRace,
-  colorVar: RaceColorVar,
-  how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {},
-): RaceEntrant {
+/** An entrant before it joins the others, which is when it gets a colour. */
+export type NewEntrant = Omit<RaceEntrant, "colorVar"> | Omit<GhostEntrant, "colorVar">;
+
+export function newRaceEntrant(race: LoadedRace, how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {}): NewEntrant {
   const id = String(race.stravaActivityId ?? `${race.name}@${race.startMs}`);
-  return { kind: "race", id, colorVar, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+  return { kind: "race", id, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+}
+
+/**
+ * Adds an entrant, or replaces the one it already is, such as a race compared another way. Entrants already
+ * in keep their colours, and one too many is left out.
+ */
+export function withEntrant(entrants: Entrant[], entrant: NewEntrant): Entrant[] {
+  const existing = entrants.find(({ id }) => id === entrant.id);
+  const colorVar = existing?.colorVar ?? freeColorVar(entrants.map((other) => other.colorVar));
+  if (!colorVar) return entrants;
+  const entered: Entrant = { ...entrant, colorVar };
+  const all = existing ? entrants.map((other) => (other === existing ? entered : other)) : [...entrants, entered];
+  return all.length > 1 ? all.map(keepingReferenceWhole) : all;
+}
+
+/** Cropping the open race would change it for every entrant, so beside others one is compared over the shared stretch instead. */
+function keepingReferenceWhole(entrant: Entrant): Entrant {
+  if (entrant.kind === "ghost" || entrant.shared?.mode !== "crop" || !entrant.shared.route.reference) return entrant;
+  return { ...entrant, shared: { ...entrant.shared, mode: "shared" }, courseChoice: NO_COURSE };
 }
 
 /** The stretch the open race is cropped to so it matches a shorter race it's compared with; null shows it whole. */
 export function referenceCrop(entrants: Entrant[]): DistanceRange | null {
   const [entrant] = entrants;
-  return entrant?.kind === "race" && entrant.shared?.mode === "crop" ? entrant.shared.route.reference : null;
+  return entrants.length === 1 && entrant.kind === "race" && entrant.shared?.mode === "crop" ? entrant.shared.route.reference : null;
+}
+
+export type EntrantLabels = { referenceLabel: string; labelById: Map<string, string> };
+
+/** The short names that tell the open race and everything it's compared with apart. */
+export function entrantLabels(reference: LoadedRace, entrants: Entrant[]): EntrantLabels {
+  const races = entrants.filter((entrant) => entrant.kind === "race");
+  const [referenceLabel, ...labels] = raceLabels([reference, ...races.map(({ race }) => race)]);
+  return {
+    referenceLabel: races.length > 0 ? referenceLabel : "You",
+    labelById: new Map([...races.map(({ id }, index) => [id, labels[index]] as const), ["ghost", "Ghost"]]),
+  };
 }
 
 /** An entrant's race as it's compared: cropped if asked, and snapped onto the course picked for it. */
@@ -86,15 +116,25 @@ export type ReferenceRace = { race: LoadedRace; analysis: Pick<RaceAnalysis, "me
 /** A comparison with whose it is, for views that draw several. */
 export type EntrantComparison = Comparison & { id: string; colorVar: RaceColorVar };
 
-export function compareEntrant(reference: ReferenceRace, entrant: Entrant): EntrantComparison {
-  return { ...lineUp(reference, entrant), id: entrant.id, colorVar: entrant.colorVar };
+/** The last comparison made for each entrant, so adding or removing one doesn't line all the others up again. */
+const lastComparisons = new WeakMap<Entrant, { reference: ReferenceRace; comparison: EntrantComparison }>();
+
+/** `reference` has to be the same object while nothing about the open race changes, or every entrant is lined up again. */
+export function compareEntrant(reference: ReferenceRace, entrant: Entrant, { referenceLabel, labelById }: EntrantLabels): EntrantComparison {
+  const label = labelById.get(entrant.id) ?? "";
+  const last = lastComparisons.get(entrant);
+  if (last?.reference === reference && last.comparison.label === label && last.comparison.referenceLabel === referenceLabel) return last.comparison;
+  const comparison = { ...lineUp(reference, entrant, { label, referenceLabel }), id: entrant.id, colorVar: entrant.colorVar };
+  lastComparisons.set(entrant, { reference, comparison });
+  return comparison;
 }
 
-function lineUp({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant): Comparison {
-  if (entrant.kind === "ghost") return buildGhostComparison(analysis.measuredTrack, entrant.plan, analysis.profile);
+type Labels = Pick<ComparisonNames, "label" | "referenceLabel">;
+
+function lineUp({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant, labels: Labels): Comparison {
+  if (entrant.kind === "ghost") return buildGhostComparison(analysis.measuredTrack, entrant.plan, analysis.profile, labels);
   const { race, courseFit } = entrantRace(entrant);
-  const [referenceLabel, label] = raceLabels([reference, race]);
-  const names = { name: race.name, label, referenceLabel };
+  const names = { ...labels, name: race.name };
   const ownCourseSnap = courseFit?.snap ? { courseName: courseFit.course.name, track: courseFit.snap.track } : null;
   if (entrant.shared?.mode === "shared") {
     return buildSharedRaceComparison(analysis.measuredTrack, reference.track, race, names, entrant.shared.route.shared, ownCourseSnap);
@@ -176,8 +216,8 @@ export function buildSharedRaceComparison(
 }
 
 /** The ghost runs this race's own course, so lining up by distance is exact. */
-export function buildGhostComparison(reference: TrackPoint[], plan: GhostPlan, profile: GradeProfile | null): Comparison {
-  const names = { name: ghostName(plan), label: "Ghost", referenceLabel: "You" };
+export function buildGhostComparison(reference: TrackPoint[], plan: GhostPlan, profile: GradeProfile | null, labels: Labels): Comparison {
+  const names = { ...labels, name: ghostName(plan) };
   const comparison = buildComparison(reference, ghostTrack(reference, plan, profile), names, "distance");
   return { ...comparison, note: "Runs this race's course at the planned pace" };
 }

@@ -23,7 +23,7 @@ import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec, type Comparison } from "@/lib/compare/comparison";
-import { compareEntrant, comparisonTotals, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
+import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
@@ -137,7 +137,7 @@ export function RaceViewer() {
   const entrants = useEntrants(loadedRace, (message) => setLoadError({ message, needsReconnect: true }));
   /** The race on screen: `loadedRace`, or the stretch of it a shorter race is compared over. */
   const { openRace } = entrants;
-  const entrant = entrants.entrants[0] ?? null;
+  const entrant = entrants.focused;
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
@@ -315,14 +315,16 @@ export function RaceViewer() {
     () => openRace && analysis && { race: openRace, analysis, course: isCourseMode ? course : null },
     [openRace, analysis, isCourseMode, course],
   );
-  const alignedComparison = useMemo(() => reference && entrant && compareEntrant(reference, entrant), [reference, entrant]);
-  const comparison = useMemo(
-    () =>
-      alignedComparison && isChartSmoothed
-        ? { ...alignedComparison, samples: smoothSamples(alignedComparison.samples, SMOOTHING_RADIUS) }
-        : alignedComparison,
-    [alignedComparison, isChartSmoothed],
-  );
+  const comparisons = useMemo(() => {
+    if (!reference) return [];
+    const labels = entrantLabels(reference.race, entrants.entrants);
+    return entrants.entrants.map((other) => compareEntrant(reference, other, labels));
+  }, [reference, entrants.entrants]);
+  /** The focused entrant's comparison, for everything with room for only one. */
+  const comparison = useMemo(() => {
+    const focused = comparisons.find(({ id }) => id === entrant?.id) ?? null;
+    return focused && isChartSmoothed ? { ...focused, samples: smoothSamples(focused.samples, SMOOTHING_RADIUS) } : focused;
+  }, [comparisons, entrant, isChartSmoothed]);
   const sameTime = useMemo(() => {
     if (!isSameTime || !comparison || !samples) return null;
     const read = sameTimeComparison(comparison, samples);
@@ -559,7 +561,8 @@ export function RaceViewer() {
   }
 
   const watchDistanceM = openRace.track[openRace.track.length - 1].distanceM;
-  const isComparingRace = compared != null && comparison != null;
+  /** Each race's course and weather sit beside it while races are compared, rather than in the header. */
+  const hasRaceDetails = comparison != null && (compared != null || comparisons.length > 1);
   /**
    * The compared race can be snapped onto a course of its own unless it's already measured along this race's
    * course, or played backwards along it.
@@ -600,6 +603,19 @@ export function RaceViewer() {
   ) : isOnThisCourse && course ? (
     <CourseName name={course.name} />
   ) : null;
+  const chips = comparisons.map((shown) => ({
+    id: shown.id,
+    label: shown.label,
+    name: shown.name,
+    colorVar: shown.colorVar,
+    totals: comparisonTotals(shown, analysis.measuredTrack, analysis.totalSec, units),
+  }));
+  const hasGhost = entrants.entrants.some(({ kind }) => kind === "ghost");
+  // Start from the actual time rounded down to the minute: a target just ahead of this run.
+  const startGhost = () => entrants.setGhost({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
+  const ghostControls = entrant?.kind === "ghost" && (
+    <GhostControls plan={entrant.plan} onPlanChange={entrants.setGhost} canPaceByEffort={!isTrackRace(raceType)} />
+  );
   const header = (
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -621,8 +637,7 @@ export function RaceViewer() {
           {analysis.beerMile && ` · ${beerMileSummary(analysis.beerMile)}`}
           {analysis.ascentM > 0 && !isFlatRace && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
-        {/* When comparing, each race's weather sits beside its finish time instead. */}
-        {!isComparingRace && <RaceWeather race={openRace} />}
+                {!hasRaceDetails && <RaceWeather race={openRace} />}
         <div className="ml-auto flex gap-4 text-sm text-zinc-600 dark:text-zinc-400">
           <Link
             href={openRace.stravaActivityId ? `/plan?strava=${openRace.stravaActivityId}` : "/plan"}
@@ -651,8 +666,7 @@ export function RaceViewer() {
         />
         {raceType === "trail" && <GaitSummary analysis={analysis} race={openRace} />}
       </div>
-      {/* While two races are compared, each race's course sits in its row of the comparison instead. */}
-      {!isComparingRace && (
+      {!hasRaceDetails && (
         <CourseNotice
           units={units}
           distanceError={watchDistanceError(raceType, watchDistanceM)}
@@ -670,12 +684,20 @@ export function RaceViewer() {
         />
       )}
       <ComparisonPicker
-        totals={comparison && comparisonTotals(comparison, analysis.measuredTrack, analysis.totalSec, units)}
-        otherColorVar={comparison?.colorVar ?? REFERENCE_COLOR_VAR}
-        weather={isComparingRace ? { reference: <RaceWeather race={openRace} />, other: <RaceWeather race={compared.race} /> } : null}
-        courses={isComparingRace ? { reference: referenceCourseStatus, other: comparisonCourseStatus } : null}
-        onFile={entrants.addFile}
-        onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
+        reference={{ label: comparison?.referenceLabel ?? "", name: openRace.name, seconds: analysis.totalSec }}
+        chips={chips}
+        focused={chips.find(({ id }) => id === entrant?.id) ?? null}
+        onFocus={entrants.focus}
+        onRemove={entrants.remove}
+        onClear={entrants.clear}
+        isFull={entrants.isFull}
+        addActions={{
+          onFile: entrants.addFile,
+          onCompareStrava: athlete ? () => setIsCompareDialogOpen(true) : undefined,
+          onStartGhost: hasGhost ? undefined : startGhost,
+        }}
+        weather={hasRaceDetails ? { reference: <RaceWeather race={openRace} />, other: compared && <RaceWeather race={compared.race} /> } : null}
+        courses={hasRaceDetails ? { reference: referenceCourseStatus, other: ghostControls || comparisonCourseStatus } : null}
         isReversed={entrant?.kind === "race" && entrant.isReversed}
         cropped={{
           reference: entrants.crop != null,
@@ -685,7 +707,7 @@ export function RaceViewer() {
           <>
             {entrant?.kind === "race" && entrant.shared && (
               <ComparisonModeSelect
-                options={sharedRouteModeOptions(entrant.shared.route, openRace.name, entrant.race.name)}
+                options={sharedRouteModeOptions(entrant.shared.route, openRace.name, entrant.race.name, entrants.entrants.length === 1)}
                 mode={entrant.shared.mode}
                 onChange={(mode) => entrants.setSharedRouteMode(entrant, mode)}
                 label="How to compare the races' shared route"
@@ -698,19 +720,15 @@ export function RaceViewer() {
             </span>
           </>
         }
-        onStartGhost={() =>
-          // Start from the actual time rounded down to the minute: a target just ahead of this run.
-          entrants.setGhost({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 })
-        }
-        onRemove={entrants.clear}
       />
-      {entrant?.kind === "ghost" && <GhostControls plan={entrant.plan} onPlanChange={entrants.setGhost} canPaceByEffort={!isTrackRace(raceType)} />}
+      {!hasRaceDetails && ghostControls}
       {entrants.isLoading && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
       {entrants.question && (
         <RouteQuestionPrompt
           key={raceKey(entrants.question.race)}
           question={entrants.question}
           referenceName={openRace.name}
+          isOnlyEntrant={entrants.entrants.length === 0}
           units={units}
           onChoose={entrants.answerQuestion}
         />

@@ -4,21 +4,21 @@ import { useMemo, useState } from "react";
 import { withPick, type CourseChoice, type CoursePick } from "@/lib/course/fitCourse";
 import {
   matchRoutes,
-  raceEntrant,
+  newRaceEntrant,
   referenceCrop,
+  withEntrant,
   type Entrant,
+  type NewEntrant,
   type RaceEntrant,
   type SharedRouteMode,
 } from "@/lib/compare/entrant";
 import type { GhostPlan } from "@/lib/compare/ghost";
-import { RACE_COLOR_VARS } from "@/lib/compare/raceColors";
+import { MAX_RACES } from "@/lib/compare/raceColors";
 import { cropRace } from "@/lib/cropRace";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, stravaLoadError } from "@/lib/strava/fetchRace";
 import type { ReverseMode, RouteQuestion } from "./RouteQuestionPrompt";
-
-const ENTRANT_COLOR_VAR = RACE_COLOR_VARS[1];
 
 /**
  * What the open race is compared with. `loadedRace` is that race whole; the hook hands back `openRace`, which is
@@ -26,6 +26,8 @@ const ENTRANT_COLOR_VAR = RACE_COLOR_VARS[1];
  */
 export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (message: string) => void) {
   const [entrants, setEntrants] = useState<Entrant[]>([]);
+  /** The entrant whose details are shown, where there's room for only one. */
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   /**
    * A race on another course that would fit reversed or cropped, waiting for the user to say whether it should.
    * Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
@@ -36,10 +38,13 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   const [isLoading, setIsLoading] = useState(false);
 
   const crop = referenceCrop(entrants);
+  const focused = entrants.find(({ id }) => id === focusedId) ?? entrants.at(-1) ?? null;
+  const isFull = entrants.length >= MAX_RACES - 1;
   const openRace = useMemo(() => loadedRace && (crop ? cropRace(loadedRace, crop) : loadedRace), [loadedRace, crop]);
 
-  function enter(entrant: Entrant) {
-    setEntrants([entrant]);
+  function enter(entrant: NewEntrant) {
+    setEntrants((current) => withEntrant(current, entrant));
+    setFocusedId(entrant.id);
     setQuestion(null);
     setError(null);
   }
@@ -47,7 +52,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   function addRace(race: LoadedRace) {
     const match = loadedRace ? matchRoutes(loadedRace.track, race.track) : ({ kind: "direct" } as const);
     if (match.kind === "direct") {
-      enter(raceEntrant(race, ENTRANT_COLOR_VAR));
+      enter(newRaceEntrant(race));
       return;
     }
     setQuestion({ race, ...match });
@@ -56,8 +61,8 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
 
   function answerQuestion(mode: ReverseMode | SharedRouteMode) {
     if (!question) return;
-    if (question.kind === "reverse") enter(raceEntrant(question.race, ENTRANT_COLOR_VAR, { isReversed: mode === "reverse" }));
-    else enter(raceEntrant(question.race, ENTRANT_COLOR_VAR, { shared: { route: question.route, mode: mode as SharedRouteMode } }));
+    if (question.kind === "reverse") enter(newRaceEntrant(question.race, { isReversed: mode === "reverse" }));
+    else enter(newRaceEntrant(question.race, { shared: { route: question.route, mode: mode as SharedRouteMode } }));
   }
 
   async function addFile(file: File) {
@@ -88,8 +93,8 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   }
 
   /** Starts from the race as loaded, so the mode can be switched back and forth; a course picked for the old crop goes with it. */
-  function setSharedRouteMode({ race, colorVar, shared }: RaceEntrant, mode: SharedRouteMode) {
-    if (shared) enter(raceEntrant(race, colorVar, { shared: { ...shared, mode } }));
+  function setSharedRouteMode({ race, shared }: RaceEntrant, mode: SharedRouteMode) {
+    if (shared) enter(newRaceEntrant(race, { shared: { ...shared, mode } }));
   }
 
   function updateCourse(id: string, change: (choice: CourseChoice) => CourseChoice) {
@@ -99,6 +104,10 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   async function pickCourse(id: string, pick: CoursePick | Promise<CoursePick>) {
     const picked = await pick;
     updateCourse(id, (choice) => withPick(choice, picked));
+  }
+
+  function remove(id: string) {
+    setEntrants((current) => current.filter((entrant) => entrant.id !== id));
   }
 
   function clear() {
@@ -111,16 +120,20 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     openRace,
     crop,
     entrants,
+    focused,
+    isFull,
     question,
     error,
     isLoading,
     addFile,
     addStravaRace,
     answerQuestion,
-    setGhost: (plan: GhostPlan) => enter({ kind: "ghost", id: "ghost", colorVar: ENTRANT_COLOR_VAR, plan }),
+    setGhost: (plan: GhostPlan) => enter({ kind: "ghost", id: "ghost", plan }),
     setSharedRouteMode,
     updateCourse,
     pickCourse,
+    focus: setFocusedId,
+    remove,
     clear,
   };
 }

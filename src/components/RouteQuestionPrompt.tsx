@@ -25,17 +25,20 @@ const REVERSE_MODE_OPTIONS: ModeOption<ReverseMode>[] = [
 export function RouteQuestionPrompt({
   question,
   referenceName,
+  isOnlyEntrant,
   units,
   onChoose,
 }: {
   question: RouteQuestion;
   referenceName: string;
+  /** Nothing else is being compared, so this race can be cropped to match. */
+  isOnlyEntrant: boolean;
   units: Units;
   onChoose: (mode: ReverseMode | SharedRouteMode) => void;
 }) {
   const { race } = question;
   const options: ModeOption<ReverseMode | SharedRouteMode>[] =
-    question.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(question.route, referenceName, race.name);
+    question.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(question.route, referenceName, race.name, isOnlyEntrant);
   const [mode, setMode] = useState(options[0].mode);
   let message: ReactNode;
   if (question.kind === "reverse") {

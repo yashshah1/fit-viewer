@@ -6,11 +6,20 @@ import type { SharedRouteMode } from "@/lib/compare/entrant";
 
 export type ModeOption<Mode extends string> = { mode: Mode; label: string };
 
-/** The ways to compare two partly shared races, worded for which of them a crop would trim. */
-export function sharedRouteModeOptions(route: SharedRoute, referenceName: string, otherName: string): ModeOption<SharedRouteMode>[] {
+/**
+ * The ways to compare two partly shared races, worded for which of them a crop would trim. Cropping the open race
+ * isn't offered beside other races, which are compared with it too.
+ */
+export function sharedRouteModeOptions(
+  route: SharedRoute,
+  referenceName: string,
+  otherName: string,
+  isOnlyEntrant: boolean,
+): ModeOption<SharedRouteMode>[] {
   const cropped = route.reference && route.comparison ? "both" : route.reference ? referenceName : otherName;
+  const canCrop = isOnlyEntrant || !route.reference;
   return [
-    { mode: "crop", label: `Crop ${cropped} to the shared stretch` },
+    ...(canCrop ? [{ mode: "crop" as const, label: `Crop ${cropped} to the shared stretch` }] : []),
     { mode: "shared", label: "Compare the shared stretch, keep both whole" },
     { mode: "separate", label: "Compare as different courses" },
   ];

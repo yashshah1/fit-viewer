@@ -10,9 +10,12 @@ import {
   comparisonTotals,
   entrantRace,
   matchRoutes,
-  raceEntrant,
+  entrantLabels,
+  newRaceEntrant,
   referenceCrop,
   withCropNote,
+  withEntrant,
+  type RaceEntrant,
   type SharedRouteMode,
 } from "./entrant";
 import { trackAlong, type RoutePoint } from "./testRoutes";
@@ -103,10 +106,10 @@ describe("an entrant sharing part of the route", () => {
   const partial = raceAlong([{ x: 2000, y: 0 }, { x: 9000, y: 0 }], { secPerKm: 250 });
   const match = matchRoutes(reference, partial.track);
   if (match.kind !== "shared") throw new Error("expected a shared stretch");
-  const entrantIn = (mode: SharedRouteMode) => raceEntrant(partial, "--chart-series-2", { shared: { route: match.route, mode } });
+  const entrantIn = (mode: SharedRouteMode) => withEntrant([], newRaceEntrant(partial, { shared: { route: match.route, mode } }))[0] as RaceEntrant;
   const openRace = { ...raceAlong(L_COURSE), name: "This" };
   const compareIn = (mode: SharedRouteMode) =>
-    compareEntrant({ race: openRace, analysis: { measuredTrack: reference, profile: null }, course: null }, entrantIn(mode));
+    compareEntrant({ race: openRace, analysis: { measuredTrack: reference, profile: null }, course: null }, entrantIn(mode), entrantLabels(openRace, [entrantIn(mode)]));
 
   it("crops both races only while the user wants them cropped", () => {
     expect(referenceCrop([entrantIn("crop")])).toEqual(match.route.reference);
@@ -125,6 +128,63 @@ describe("an entrant sharing part of the route", () => {
     const entrant = entrantIn("crop");
 
     expect(entrantRace(entrant)).toBe(entrantRace(entrant));
+  });
+});
+
+describe("several entrants", () => {
+  const raceIn = (year: number, name: string): LoadedRace => ({ ...raceAlong(L_COURSE, { secPerKm: 250 }), name, startMs: new Date(year, 4, 3).getTime() });
+  const colorsOf = (entrants: { colorVar: string }[]) => entrants.map(({ colorVar }) => colorVar);
+  const three = [raceIn(2023, "A"), raceIn(2024, "B"), raceIn(2025, "C")].map((race) => newRaceEntrant(race)).reduce(withEntrant, []);
+
+  it("gives a new race the colour of one that left, and the rest keep theirs", () => {
+    expect(colorsOf(three)).toEqual(["--chart-series-2", "--chart-series-3", "--chart-series-4"]);
+    const withoutB = [three[0], three[2]];
+
+    expect(colorsOf(withEntrant(withoutB, newRaceEntrant(raceIn(2022, "D"))))).toEqual(["--chart-series-2", "--chart-series-4", "--chart-series-3"]);
+  });
+
+  it("replaces a race that's already in rather than adding it twice", () => {
+    const again = withEntrant(three, newRaceEntrant(raceIn(2024, "B"), { isReversed: true }));
+
+    expect(colorsOf(again)).toEqual(colorsOf(three));
+    expect(again[1]).toMatchObject({ isReversed: true });
+  });
+
+  it("leaves out a race once every colour is taken", () => {
+    const full = [raceIn(2021, "E"), raceIn(2020, "F")].map((race) => newRaceEntrant(race)).reduce(withEntrant, three);
+
+    expect(full).toHaveLength(5);
+    expect(withEntrant(full, newRaceEntrant(raceIn(2019, "G")))).toBe(full);
+  });
+
+  it("stops cropping the open race once it's compared with another race too", () => {
+    const partial = raceAlong([{ x: 2000, y: 0 }, { x: 6000, y: 0 }]);
+    const match = matchRoutes(reference, partial.track);
+    if (match.kind !== "shared") throw new Error("expected a shared stretch");
+    const cropped = withEntrant([], newRaceEntrant(partial, { shared: { route: match.route, mode: "crop" } }));
+    expect(referenceCrop(cropped)).not.toBeNull();
+
+    const both = withEntrant(cropped, newRaceEntrant(raceIn(2024, "B")));
+
+    expect(referenceCrop(both)).toBeNull();
+    expect(both[0]).toMatchObject({ shared: { mode: "shared" } });
+  });
+
+  it("labels the whole set together, with a ghost beside it", () => {
+    const withGhost = withEntrant(three, { kind: "ghost", id: "ghost", plan: { targetSec: 2400, strategy: "even-pace", negativeSplitSec: 60 } });
+    const { referenceLabel, labelById } = entrantLabels(raceIn(2026, "Open"), withGhost);
+
+    expect(referenceLabel).toBe("2026");
+    expect(withGhost.map(({ id }) => labelById.get(id))).toEqual(["2023", "2024", "2025", "Ghost"]);
+  });
+
+  it("lines a race up again only when the open race changes", () => {
+    const openRace = { race: raceIn(2026, "Open"), analysis: { measuredTrack: reference, profile: null }, course: null };
+    const labels = entrantLabels(openRace.race, three);
+    const first = compareEntrant(openRace, three[0], labels);
+
+    expect(compareEntrant(openRace, three[0], labels)).toBe(first);
+    expect(compareEntrant({ ...openRace }, three[0], labels)).not.toBe(first);
   });
 });
 
@@ -167,7 +227,7 @@ describe("notes", () => {
   });
 
   it("names a ghost by its target and pacing", () => {
-    const comparison = buildGhostComparison(reference, { targetSec: 2340, strategy: "even-pace", negativeSplitSec: 60 }, null);
+    const comparison = buildGhostComparison(reference, { targetSec: 2340, strategy: "even-pace", negativeSplitSec: 60 }, null, names);
 
     expect(comparison.name).toBe("Ghost 39:00 (even pace)");
     expect(finishGapSec(comparison)).toBeCloseTo(-60, 0);
