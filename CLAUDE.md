@@ -2,9 +2,10 @@
 
 # fit-viewer
 
-A Next.js 16 app for runners. It has two modes:
+A Next.js 16 app for runners. It has three modes:
 
 - **Review** (`/`): open a race from a `.fit`/`.gpx` file or Strava and see its splits, climbs, stops and weather in a table, chart and map. The race can be compared with up to five others at once, one of which can be a "ghost" that runs the same course at a planned pace.
+- **Compare** (`/compare`): any set of races, on any courses, as whole-race numbers grouped by distance.
 - **Plan** (`/plan`): turn a past race, or the GPX of a course not run yet, into a leg-by-leg plan for a goal time, printed as a race-day sheet.
 
 Files are parsed and analysed in the browser. The server only proxies Strava, keeping its tokens in an encrypted cookie, and lists the course library. There is no database.
@@ -34,6 +35,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **`Comparison`** (`src/lib/compare/comparison.ts`) lines up another race with the open one, called the reference. `aligned` is the other race on the reference's distance axis; `track` is the same race on its own axis. Races on the same course are matched by GPS position, others by distance. When the other race ran the course backwards or shares only part of the route, the user is asked how to compare them.
 - **`Entrant`** (`src/lib/compare/entrant.ts`) is what the open race is compared with: a race, plus how the user chose to compare it, or a ghost. `compareEntrant` turns one into a `Comparison`. `useEntrants` holds them and returns `openRace`, which is cropped while it's compared over the stretch a shorter race shares, so use that rather than the race as loaded. Only one race at a time can crop it. Views with room for one entrant, such as the pace overlay, show the **focused** one.
 - **Same place or same time:** races are compared where they passed the same spot, or (`sameTime.ts`) where each was at one moment of the race clock. By clock the chart runs until the last finisher, so its samples go on past the open race's finish with no readings; `ChartAxis.finish` marks where. The replay (`useReplay`) moves the chart's cursor along that clock, and the map dots and standings follow it.
+- **`RaceSummary`** (`src/lib/compare/raceSummary.ts`) is one race as a row on the Compare page. `RACE_METRICS` in `raceMetrics.ts` lists the numbers it's compared by, for the table and the trend alike. Up to 20 races are held outside React in `comparedRaces.ts`.
 - **`RacePlan`** (`src/lib/plan/racePlan.ts`) is only the runner's changes: goal, seconds saved per leg, notes and gels. The legs under it come from the past race's times, or from an even effort on a new course.
 
 `RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
@@ -53,6 +55,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 | `src/lib/strava/` | OAuth, the session cookie and the API client (server); loading and searching activities (browser). `types.ts` documents every endpoint |
 | `src/lib/weather/` | Past weather and forecasts from Open-Meteo, and how much heat slows a runner |
 | `src/components/` | Review's UI. `Cockpit` is the page layout |
+| `src/components/compare/` | Compare's UI |
 | `src/components/plan/` | Plan's UI. `PlanEditor` is the screen both kinds of plan share |
 | `scripts/courses/` | Builds and checks the course library in `public/courses` |
 
@@ -87,6 +90,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **`cacheComponents` is on.** A component that reads search params needs a Suspense boundary, and a route handler that reads the request must let `unstable_rethrow` through.
 - **Time things in a production build.** Switching the focused race takes most of a second on ultras in `npm run dev` and about 15 ms in production, because React's development build compares every changed prop and a race is 50,000 points.
 - **Leaflet reads `window` on import**, so `RouteMap` is loaded with `ssr: false`.
+- **Open-Meteo refuses more than about five requests at once.** Go through `loadConditions`, which queues them.
 - **Strava allows 100 reads per 15 minutes.** Cache lookups for the life of the page, as `StravaCompareDialog` does. Its brand rules forbid restyling the Connect button and "Powered by Strava" marks.
 
 ## Environment

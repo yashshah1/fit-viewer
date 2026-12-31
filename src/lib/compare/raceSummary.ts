@@ -84,7 +84,7 @@ function ranOfficialDistance({ track }: LoadedRace, raceType: RaceType): boolean
 export type DistanceGroup = {
   id: string;
   kind: "race" | "trail" | "beer-mile";
-  /** Set when every race in the group is a standard distance, to name it by. */
+  /** Set when every race in the group is the same standard distance, to name it by. */
   raceType?: RaceType;
   /** The shortest race's; the rest are within 5% of it. */
   distanceM: number;
@@ -108,7 +108,8 @@ export function distanceGroups(races: RaceSummary[]): DistanceGroup[] {
   }
   for (const group of groups) {
     group.summaries.sort((a, b) => b.race.startMs - a.race.startMs);
-    if (group.summaries.every(({ isOfficialDistance }) => isOfficialDistance)) group.raceType = group.summaries[0].raceType;
+    const [{ raceType }] = group.summaries;
+    if (group.summaries.every((summary) => summary.isOfficialDistance && summary.raceType === raceType)) group.raceType = raceType;
   }
   return groups.sort((a, b) => b.summaries.length - a.summaries.length || b.distanceM - a.distanceM);
 }

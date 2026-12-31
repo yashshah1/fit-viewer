@@ -20,7 +20,7 @@ type Props = {
   onUnitsChange: (units: Units) => void;
 };
 
-const RACE_TYPE_LABELS: Record<RaceType, string> = {
+export const RACE_TYPE_LABELS: Record<RaceType, string> = {
   "5k": "5k",
   "10k": "10k",
   half: "Half marathon",
