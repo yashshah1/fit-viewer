@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { BeerMile } from "@/lib/analysis/beerMile";
 import type { Halves } from "@/lib/analysis/halves";
@@ -42,12 +42,13 @@ import type { LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
 import { zoomedRange, ZOOM_STEP } from "@/lib/chart/zoom";
 import { ChartToolbar } from "./ChartToolbar";
-import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption, type SharedRouteMode } from "./ComparisonModeSelect";
+import { ComparisonModeSelect, sharedRouteModeOptions, type SharedRouteMode } from "./ComparisonModeSelect";
 import { ComparisonPicker } from "./ComparisonPicker";
 import { GhostControls } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
+import { RouteQuestionPrompt, type ReverseMode, type RouteQuestion } from "./RouteQuestionPrompt";
 import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
@@ -95,92 +96,6 @@ function halvesSplits(halves: Halves, comparison: Comparison | null): HalvesSpli
     { diffSec: halves.diffSec, race: { label: comparison.referenceLabel, colorVar: "--chart-series" } },
     ...(otherDiffSec == null ? [] : [{ diffSec: otherDiffSec, race: { label: comparison.label, colorVar: "--chart-series-2" } }]),
   ];
-}
-
-/** A race on another course that would fit this one run the other way round, or that shares part of its route. */
-type ComparisonSuggestion = { race: LoadedRace } & Exclude<RouteMatch, { kind: "direct" }>;
-
-type ReverseMode = "reverse" | "separate";
-
-const REVERSE_MODE_OPTIONS: ModeOption<ReverseMode>[] = [
-  { mode: "reverse", label: "Compare it reversed" },
-  { mode: "separate", label: "Compare as different courses" },
-];
-
-/**
- * Asks how to compare a race on another course that would fit reversed, or shares part of the route, rather
- * than choosing unasked. The first option is picked to start with; a shared route's mode can be changed later.
- */
-function ComparisonSuggestionPrompt({
-  suggestion,
-  referenceName,
-  units,
-  onChoose,
-}: {
-  suggestion: ComparisonSuggestion;
-  referenceName: string;
-  units: Units;
-  onChoose: (mode: ReverseMode | SharedRouteMode) => void;
-}) {
-  const { race } = suggestion;
-  const options: ModeOption<ReverseMode | SharedRouteMode>[] =
-    suggestion.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(suggestion.route, referenceName, race.name);
-  const [mode, setMode] = useState(options[0].mode);
-  let message: ReactNode;
-  if (suggestion.kind === "reverse") {
-    message = (
-      <>
-        {race.name} doesn&apos;t match this course, but it looks like the same route run the other way round.{" "}
-        <span className="font-semibold">How should they be compared?</span>
-      </>
-    );
-  } else {
-    const { reference, comparison, shared } = suggestion.route;
-    const stretch = (range: DistanceRange) =>
-      `${formatDistance(range.startDistanceM, units)}–${formatDistance(range.endDistanceM, units)} ${units}`;
-    if (reference && comparison) {
-      const sharedM = Math.min(reference.endDistanceM - reference.startDistanceM, comparison.endDistanceM - comparison.startDistanceM);
-      message = (
-        <>
-          {referenceName} and {race.name} share {formatDistance(sharedM, units)} {units} of the same route, from{" "}
-          {stretch(reference)} of {referenceName} and {stretch(comparison)} of {race.name}.{" "}
-          <span className="font-semibold">How should they be compared?</span>
-        </>
-      );
-    } else {
-      const [shorterName, longerName, range] = comparison ? [referenceName, race.name, shared.comparison] : [race.name, referenceName, shared.reference];
-      message = (
-        <>
-          {shorterName} looks like part of {longerName}: it covers {stretch(range)} of it.{" "}
-          <span className="font-semibold">How should they be compared?</span>
-        </>
-      );
-    }
-  }
-  return (
-    <div
-      role="alert"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
-    >
-      <p className="min-w-0 flex-1 basis-64">{message}</p>
-      <div className="flex min-w-0 flex-wrap gap-2">
-        <ComparisonModeSelect
-          options={options}
-          mode={mode}
-          onChange={setMode}
-          label="How to compare"
-          className="border-amber-400 bg-white dark:border-amber-600 dark:bg-amber-950"
-        />
-        <button
-          type="button"
-          onClick={() => onChoose(mode)}
-          className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
-        >
-          Compare
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /** Matches a row to the selection; the two come from separate interpolations, so allow a few centimetres. */
@@ -259,7 +174,7 @@ export function RaceViewer() {
    * A race refused as a different course that would fit reversed or cropped, waiting for the user to say
    * whether it should. Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
    */
-  const [comparisonSuggestion, setComparisonSuggestion] = useState<ComparisonSuggestion | null>(null);
+  const [comparisonSuggestion, setComparisonSuggestion] = useState<RouteQuestion | null>(null);
   /**
    * A compared race that shares part of this one's route: the race as loaded, the shared route, and how the user
    * chose to compare them, which they can change while comparing.
@@ -576,7 +491,7 @@ export function RaceViewer() {
     setComparisonError(null);
   }
 
-  function acceptSuggestion(suggestion: ComparisonSuggestion, mode: ReverseMode | SharedRouteMode) {
+  function acceptSuggestion(suggestion: RouteQuestion, mode: ReverseMode | SharedRouteMode) {
     if (suggestion.kind === "reverse") startComparison(suggestion.race, mode === "reverse");
     else compareOnSharedRoute(suggestion.race, suggestion.route, mode as SharedRouteMode);
   }
@@ -910,9 +825,9 @@ export function RaceViewer() {
       {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
       {loadingComparisonId != null && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
       {comparisonSuggestion && (
-        <ComparisonSuggestionPrompt
+        <RouteQuestionPrompt
           key={raceKey(comparisonSuggestion.race)}
-          suggestion={comparisonSuggestion}
+          question={comparisonSuggestion}
           referenceName={loadedRace.name}
           units={units}
           onChoose={(mode) => acceptSuggestion(comparisonSuggestion, mode)}
