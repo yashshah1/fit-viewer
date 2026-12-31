@@ -27,6 +27,10 @@ import { isReversedCourse } from "./reverse";
 /** How to compare two races that share only part of their route: cropped to it, whole over just it, or as different courses. */
 export type SharedRouteMode = "crop" | "shared" | "separate";
 
+/** Every answer to how a race whose route doesn't simply match should be compared. */
+export type RouteMode = "reverse" | SharedRouteMode;
+export const ROUTE_MODES: readonly RouteMode[] = ["reverse", "crop", "shared", "separate"];
+
 /** A race compared with the open one, and how. */
 export type RaceEntrant = {
   kind: "race";
@@ -53,6 +57,18 @@ export type NewEntrant = Omit<RaceEntrant, "colorVar"> | Omit<GhostEntrant, "col
 export function newRaceEntrant(race: LoadedRace, how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {}): NewEntrant {
   const id = String(race.stravaActivityId ?? `${race.name}@${race.startMs}`);
   return { kind: "race", id, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+}
+
+/** The entrant a race becomes, compared as `mode` says where its route needs one; null while that's still to be asked. */
+export function entrantFor(race: LoadedRace, match: RouteMatch, mode?: RouteMode): NewEntrant | null {
+  if (match.kind === "direct") return newRaceEntrant(race);
+  if (match.kind === "reverse") return mode ? newRaceEntrant(race, { isReversed: mode === "reverse" }) : null;
+  return mode && mode !== "reverse" ? newRaceEntrant(race, { shared: { route: match.route, mode } }) : null;
+}
+
+/** What the user chose for an entrant whose route didn't simply match, for a link to remember. */
+export function routeModeOf({ isReversed, shared }: RaceEntrant): RouteMode | undefined {
+  return isReversed ? "reverse" : shared?.mode;
 }
 
 /**

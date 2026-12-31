@@ -44,6 +44,12 @@ export function stravaLoadError(error: unknown): LoadError {
   return { message: "Could not load this activity from Strava." };
 }
 
+/** A comma-separated list such as "12,34", leaving out repeats and anything that isn't an id. */
+export function parseActivityIds(param: string | null): number[] {
+  const ids = (param ?? "").split(",").map(parseActivityId);
+  return [...new Set(ids.filter((id) => id != null))];
+}
+
 /** Ignores anything but a positive whole number, since the query string can be edited by hand. */
 export function parseActivityId(param: string | null): number | null {
   const activityId = Number(param);

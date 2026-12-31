@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchStravaRace, stravaLoadError } from "./fetchRace";
+import { fetchStravaRace, parseActivityIds, stravaLoadError } from "./fetchRace";
 import type { StravaActivityPayload } from "./types";
 
 const payload: StravaActivityPayload = {
@@ -10,6 +10,13 @@ const payload: StravaActivityPayload = {
 const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("parseActivityIds", () => {
+  it("keeps the ids in order, once each, and drops the rest", () => {
+    expect(parseActivityIds("12,34,12,x,-5,56")).toEqual([12, 34, 56]);
+    expect(parseActivityIds(null)).toEqual([]);
+  });
+});
 
 describe("fetchStravaRace", () => {
   it("reads an activity once, however many places ask for it", async () => {

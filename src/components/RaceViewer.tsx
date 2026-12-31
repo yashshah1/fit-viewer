@@ -18,12 +18,12 @@ import { formatDuration } from "@/lib/format";
 import { formatDistance, isUnits, type PaceUnit, type Units } from "@/lib/units";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
-import { fetchStravaRace, parseActivityId, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
+import { fetchStravaRace, parseActivityId, parseActivityIds, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
-import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewState";
+import { ANY_COMPARED_RACE, decodeViewState, encodeViewState, readableParams, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
-import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
+import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, routeModeOf, type EntrantComparison, type RaceEntrant } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { MAX_RACES, REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
@@ -52,7 +52,7 @@ import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
 import { GaitSummary, TerrainHrZones } from "./TrailSummary";
 import { setPlanSource } from "./plan/planSource";
-import { useEntrants } from "./useEntrants";
+import { useEntrants, type StravaPick } from "./useEntrants";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useRaceCourse } from "./useRaceCourse";
 import { useStoredState } from "./useStoredState";
@@ -183,8 +183,8 @@ export function RaceViewer() {
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
-  /** Read once: rewriting the URL for the main race drops `compare` until the comparison has loaded. */
-  const comparisonIdToRestore = useRef(parseActivityId(searchParams.get("compare")));
+  /** Read once: rewriting the URL for the main race drops `compare` until those races have loaded. */
+  const comparedToRestore = useRef<StravaPick[]>(parseActivityIds(searchParams.get("compare")).map((id) => ({ id, name: `Activity ${id}` })));
   /** The last activity whose fetch finished, shown or failed; the one in the URL is loading until it gets here. */
   const [settledStravaActivityId, setSettledStravaActivityId] = useState<number | null>(null);
   const isLoadingStrava = stravaActivityId != null && settledStravaActivityId !== stravaActivityId;
@@ -192,31 +192,36 @@ export function RaceViewer() {
   const hasReadViewFromUrl = useRef(false);
   /** Set by a restored view until the library has loaded and the course can be fetched. */
   const courseIdToRestore = useRef<string | null>(null);
-  /**
-   * Like `courseIdToRestore`, for the compared race's own course. It waits for that Strava activity to load and
-   * applies to no other, so a failed restore can't hand the course to the next race compared.
-   */
-  const comparisonCourseToRestore = useRef<{ activityId: number; courseId: string } | null>(null);
+  /** Like `courseIdToRestore`, for the compared races' own courses, by activity id. Each waits for its race to load. */
+  const comparedCoursesToRestore = useRef(new Map<number, string>());
+  /** Only a Strava race can be fetched again, so a comparison survives a reload only when both are. */
+  const reloadableEntrants = useMemo(
+    () => (openRace?.stravaActivityId ? entrants.entrants.filter((other) => other.kind === "race" && other.race.stravaActivityId != null) : []) as RaceEntrant[],
+    [openRace, entrants.entrants],
+  );
 
   useEffect(() => {
     if (!openRace) return;
-    // Only a Strava race can be fetched again, so a comparison survives a reload only when both are.
-    const reloadableComparisonId = openRace.stravaActivityId ? compared?.race.stravaActivityId : undefined;
     const hash = encodeViewState({
       raceType,
       distanceMode,
       selection: selection ?? undefined,
       isZoomed: zoomRange != null,
       courseId: distanceMode === "course" ? loadedCourse?.libraryId : undefined,
-      comparisonCourseId: reloadableComparisonId && compared?.courseFit?.snap ? compared.courseFit.course.libraryId : undefined,
+      compared: Object.fromEntries(
+        reloadableEntrants.map((other) => {
+          const { courseFit } = entrantRace(other);
+          return [other.race.stravaActivityId, { courseId: courseFit?.snap ? courseFit.course.libraryId : undefined, routeMode: routeModeOf(other) }];
+        }),
+      ),
     });
     // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
     const params = new URLSearchParams();
     if (openRace.stravaActivityId) params.set("strava", String(openRace.stravaActivityId));
-    if (reloadableComparisonId) params.set("compare", String(reloadableComparisonId));
-    const query = params.size > 0 ? `?${params}` : "";
+    if (reloadableEntrants.length > 0) params.set("compare", reloadableEntrants.map((other) => other.race.stravaActivityId).join());
+    const query = params.size > 0 ? `?${readableParams(params)}` : "";
     window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
-  }, [openRace, compared, raceType, distanceMode, selection, zoomRange, loadedCourse]);
+  }, [openRace, reloadableEntrants, raceType, distanceMode, selection, zoomRange, loadedCourse]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -444,13 +449,13 @@ export function RaceViewer() {
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
-  const restoreComparison = useEffectEvent((activityId: number) => entrants.addStravaRaces([{ id: activityId, name: "" }]));
+  const restoreCompared = useEffectEvent((picks: StravaPick[]) => entrants.addStravaRaces(picks));
 
   useEffect(() => {
-    const activityId = comparisonIdToRestore.current;
-    if (!openRace?.stravaActivityId || activityId == null) return;
-    comparisonIdToRestore.current = null;
-    restoreComparison(activityId);
+    const picks = comparedToRestore.current;
+    if (!openRace?.stravaActivityId || picks.length === 0) return;
+    comparedToRestore.current = [];
+    restoreCompared(picks);
   }, [openRace]);
 
   async function snapToLibraryCourse() {
@@ -474,16 +479,19 @@ export function RaceViewer() {
   }, [openRace, libraryCourses]);
 
   // A course that no longer fits, or left the library, just leaves the compared race on watch distance.
-  const restoreComparisonCourse = useEffectEvent((listing: LibraryCourseListing | undefined) => {
-    if (listing && entrant && compared) entrants.pickCourse(entrant.id, fetchLibraryCourse(compared.race.track, listing));
+  const restoreComparedCourse = useEffectEvent((restored: RaceEntrant, listing: LibraryCourseListing | undefined) => {
+    if (listing) entrants.pickCourse(restored.id, fetchLibraryCourse(entrantRace(restored).race.track, listing));
   });
 
   useEffect(() => {
-    const pending = comparisonCourseToRestore.current;
-    if (!pending || compared?.race.stravaActivityId !== pending.activityId || libraryCourses.length === 0) return;
-    comparisonCourseToRestore.current = null;
-    restoreComparisonCourse(libraryCourses.find((listing) => listing.id === pending.courseId));
-  }, [compared, libraryCourses]);
+    if (libraryCourses.length === 0) return;
+    for (const restored of reloadableEntrants) {
+      const courseId = comparedCoursesToRestore.current.get(restored.race.stravaActivityId!);
+      if (courseId == null) continue;
+      comparedCoursesToRestore.current.delete(restored.race.stravaActivityId!);
+      restoreComparedCourse(restored, libraryCourses.find((listing) => listing.id === courseId));
+    }
+  }, [reloadableEntrants, libraryCourses]);
 
   function finishCourseWhereRunStopped() {
     raceCourse.finishWhereRunStopped();
@@ -522,9 +530,14 @@ export function RaceViewer() {
     setViewedCrop(null);
     resetView(parsedRace.track, savedView);
     courseIdToRestore.current = savedView.distanceMode === "course" ? (savedView.courseId ?? null) : null;
-    const comparisonIdInUrl = comparisonIdToRestore.current;
-    comparisonCourseToRestore.current =
-      savedView.comparisonCourseId && comparisonIdInUrl != null ? { activityId: comparisonIdInUrl, courseId: savedView.comparisonCourseId } : null;
+    const savedSettings = (id: number) => savedView.compared?.[id] ?? savedView.compared?.[ANY_COMPARED_RACE];
+    comparedToRestore.current = comparedToRestore.current.map((pick) => ({ ...pick, routeMode: savedSettings(pick.id)?.routeMode }));
+    comparedCoursesToRestore.current = new Map(
+      comparedToRestore.current.flatMap(({ id }) => {
+        const courseId = savedSettings(id)?.courseId;
+        return courseId ? [[id, courseId] as const] : [];
+      }),
+    );
     setLoadError(null);
     setIsChooserOpen(false);
   }

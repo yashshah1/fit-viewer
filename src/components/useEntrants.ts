@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { withPick, type CourseChoice, type CoursePick } from "@/lib/course/fitCourse";
 import {
+  entrantFor,
   matchRoutes,
   newRaceEntrant,
   referenceCrop,
@@ -11,6 +12,8 @@ import {
   type NewEntrant,
   type OwnLabels,
   type RaceEntrant,
+  type RouteMatch,
+  type RouteMode,
   type SharedRouteMode,
 } from "@/lib/compare/entrant";
 import type { GhostPlan } from "@/lib/compare/ghost";
@@ -19,9 +22,12 @@ import { cropRace } from "@/lib/cropRace";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
-import type { ReverseMode, RouteQuestion } from "./RouteQuestionPrompt";
+import type { RouteQuestion } from "./RouteQuestionPrompt";
 
-type RacePick = { name: string; load: () => Promise<LoadedRace> };
+type RacePick = { name: string; load: () => Promise<LoadedRace>; routeMode?: RouteMode };
+
+/** `routeMode` answers how to compare it, if its route turns out to need that, such as from a saved link. */
+export type StravaPick = { id: number; name: string; routeMode?: RouteMode };
 
 const fileError = (error: unknown): LoadError => ({ message: error instanceof TrackParseError ? error.message : "Could not read this file." });
 
@@ -58,10 +64,16 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   }
 
   /** Races whose route matches go straight in; the user is asked about the others one at a time. */
-  function addRaces(races: LoadedRace[]) {
-    const matched = races.map((race) => ({ race, match: loadedRace ? matchRoutes(loadedRace.track, race.track) : ({ kind: "direct" } as const) }));
-    enter(matched.filter(({ match }) => match.kind === "direct").map(({ race }) => newRaceEntrant(race)));
-    const asked = matched.flatMap(({ race, match }) => (match.kind === "direct" ? [] : [{ race, ...match }]));
+  function addRaces(races: { race: LoadedRace; routeMode?: RouteMode }[]) {
+    const entering: NewEntrant[] = [];
+    const asked: RouteQuestion[] = [];
+    for (const { race, routeMode } of races) {
+      const match: RouteMatch = loadedRace ? matchRoutes(loadedRace.track, race.track) : { kind: "direct" };
+      const entrant = entrantFor(race, match, routeMode);
+      if (entrant) entering.push(entrant);
+      else if (match.kind !== "direct") asked.push({ race, ...match });
+    }
+    enter(entering);
     setQuestions((current) => [...current, ...asked]);
   }
 
@@ -71,7 +83,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     const taken = picks.slice(0, room);
     const loads = await Promise.allSettled(taken.map(({ load }) => load()));
     const problems = loads.flatMap((load, index) => (load.status === "rejected" ? [{ name: taken[index].name, ...describeError(load.reason) }] : []));
-    addRaces(loads.flatMap((load) => (load.status === "fulfilled" ? [load.value] : [])));
+    addRaces(loads.flatMap((load, index) => (load.status === "fulfilled" ? [{ race: load.value, routeMode: taken[index].routeMode }] : [])));
     const expired = problems.find(({ needsReconnect }) => needsReconnect);
     if (expired) onReconnectNeeded(expired.message);
     const messages = problems.filter(({ needsReconnect }) => !needsReconnect).map(({ name, message }) => (picks.length > 1 ? `${name}: ${message}` : message));
@@ -89,11 +101,12 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     );
   }
 
-  async function addStravaRaces(activities: { id: number; name: string }[]) {
+  async function addStravaRaces(activities: StravaPick[]) {
     setIsLoading(true);
     await addAll(
-      activities.map(({ id, name }) => ({
+      activities.map(({ id, name, routeMode }) => ({
         name,
+        routeMode,
         load: async () => {
           const race = await fetchStravaRace(id);
           // The same race in other years shares a name, so the year tells them apart in the legend.
@@ -105,10 +118,9 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     setIsLoading(false);
   }
 
-  function answerQuestion(mode: ReverseMode | SharedRouteMode) {
-    if (!question) return;
-    if (question.kind === "reverse") enter([newRaceEntrant(question.race, { isReversed: mode === "reverse" })]);
-    else enter([newRaceEntrant(question.race, { shared: { route: question.route, mode: mode as SharedRouteMode } })]);
+  function answerQuestion(mode: RouteMode) {
+    const entrant = question && entrantFor(question.race, question, mode);
+    if (entrant) enter([entrant]);
     skipQuestion();
   }
 

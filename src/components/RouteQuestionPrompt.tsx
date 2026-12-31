@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import type { RouteMatch, SharedRouteMode } from "@/lib/compare/entrant";
+import type { RouteMatch, RouteMode } from "@/lib/compare/entrant";
 import type { LoadedRace } from "@/lib/loadedRace";
 import { formatDistance, type Units } from "@/lib/units";
 import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption } from "./ComparisonModeSelect";
@@ -10,10 +10,7 @@ import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption } from ".
 /** A race on another course that would fit this one run the other way round, or that shares part of its route. */
 export type RouteQuestion = { race: LoadedRace } & Exclude<RouteMatch, { kind: "direct" }>;
 
-/** How to compare a race that ran the same course the other way round. */
-export type ReverseMode = "reverse" | "separate";
-
-const REVERSE_MODE_OPTIONS: ModeOption<ReverseMode>[] = [
+const REVERSE_MODE_OPTIONS: ModeOption<RouteMode>[] = [
   { mode: "reverse", label: "Compare it reversed" },
   { mode: "separate", label: "Compare as different courses" },
 ];
@@ -35,12 +32,12 @@ export function RouteQuestionPrompt({
   /** Nothing else is being compared, so this race can be cropped to match. */
   isOnlyEntrant: boolean;
   units: Units;
-  onChoose: (mode: ReverseMode | SharedRouteMode) => void;
+  onChoose: (mode: RouteMode) => void;
   /** Leaves this race out. */
   onSkip: () => void;
 }) {
   const { race } = question;
-  const options: ModeOption<ReverseMode | SharedRouteMode>[] =
+  const options: ModeOption<RouteMode>[] =
     question.kind === "reverse" ? REVERSE_MODE_OPTIONS : sharedRouteModeOptions(question.route, referenceName, race.name, isOnlyEntrant);
   const [mode, setMode] = useState(options[0].mode);
   let message: ReactNode;

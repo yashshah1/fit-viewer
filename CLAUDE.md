@@ -37,7 +37,7 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 
 `RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
 
-**After a reload:** Strava races are fetched again from the `strava` and `compare` query params, the view comes back from the URL hash (`viewState.ts`), and preferences from `localStorage` (`useStoredState`). Dropped files, uploaded courses, ghosts and edits to a plan are lost.
+**After a reload:** Strava races are fetched again from the `strava` and `compare` query params (`compare` lists several), the view and how each race is compared come back from the URL hash (`viewState.ts`), and preferences from `localStorage` (`useStoredState`). Dropped files, uploaded courses, ghosts and edits to a plan are lost.
 
 ## Where code lives
 
