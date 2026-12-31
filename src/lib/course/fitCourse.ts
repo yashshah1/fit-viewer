@@ -44,6 +44,8 @@ export function withPick(choice: CourseChoice, pick: CoursePick): CourseChoice {
   return "course" in pick ? { ...choice, loadedCourse: pick.course, problem: null } : { ...choice, problem: pick.problem };
 }
 
+export const withoutProblem = (choice: CourseChoice): CourseChoice => ({ ...choice, problem: null, isDismissed: true });
+
 export function finishedWhereRunStopped(choice: CourseChoice, track: TrackPoint[]): CourseChoice {
   if (!choice.loadedCourse) return choice;
   // A cut course isn't the library's any more, so a reload can't fetch it again.

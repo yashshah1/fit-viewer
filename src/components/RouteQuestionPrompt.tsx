@@ -2,10 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import type { DistanceRange } from "@/lib/analysis/selection";
-import type { RouteMatch } from "@/lib/compare/entrant";
+import type { RouteMatch, SharedRouteMode } from "@/lib/compare/entrant";
 import type { LoadedRace } from "@/lib/loadedRace";
 import { formatDistance, type Units } from "@/lib/units";
-import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption, type SharedRouteMode } from "./ComparisonModeSelect";
+import { ComparisonModeSelect, sharedRouteModeOptions, type ModeOption } from "./ComparisonModeSelect";
 
 /** A race on another course that would fit this one run the other way round, or that shares part of its route. */
 export type RouteQuestion = { race: LoadedRace } & Exclude<RouteMatch, { kind: "direct" }>;

@@ -21,34 +21,23 @@ import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
 import { fetchStravaRace, parseActivityId, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
-import { decodeViewState, encodeViewState } from "@/lib/viewState";
+import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewState";
 import { comparisonHalvesDiffSec, type Comparison } from "@/lib/compare/comparison";
-import {
-  buildGhostComparison,
-  buildRaceComparison,
-  buildSharedRaceComparison,
-  comparisonTotals,
-  matchRoutes,
-  withCropNote,
-  type RouteMatch,
-} from "@/lib/compare/entrant";
+import { compareEntrant, comparisonTotals, entrantRace } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
-import { raceLabels } from "@/lib/compare/raceLabels";
-import type { GhostPlan } from "@/lib/compare/ghost";
-import type { SharedRoute } from "@/lib/compare/crop";
-import { cropRace } from "@/lib/cropRace";
-import type { LibraryCourseListing } from "@/lib/course/courseLibrary";
+import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
+import { fetchLibraryCourse, finishedWhereRunStopped, NO_COURSE, readCourse, withoutProblem } from "@/lib/course/fitCourse";
 import { zoomedRange, ZOOM_STEP } from "@/lib/chart/zoom";
 import { ChartToolbar } from "./ChartToolbar";
-import { ComparisonModeSelect, sharedRouteModeOptions, type SharedRouteMode } from "./ComparisonModeSelect";
+import { ComparisonModeSelect, sharedRouteModeOptions } from "./ComparisonModeSelect";
 import { ComparisonPicker } from "./ComparisonPicker";
 import { GhostControls } from "./GhostControls";
 import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceChart";
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
-import { RouteQuestionPrompt, type ReverseMode, type RouteQuestion } from "./RouteQuestionPrompt";
+import { RouteQuestionPrompt } from "./RouteQuestionPrompt";
 import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
 import { ShortcutHelp } from "./ShortcutHelp";
@@ -62,6 +51,7 @@ import { StravaCompareDialog } from "./StravaCompareDialog";
 import { useStravaAthlete } from "./useStravaAthlete";
 import { GaitSummary, TerrainHrZones } from "./TrailSummary";
 import { setPlanSource } from "./plan/planSource";
+import { useEntrants } from "./useEntrants";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useRaceCourse } from "./useRaceCourse";
 import { useStoredState } from "./useStoredState";
@@ -142,6 +132,11 @@ const isPanelKeys = (value: unknown): value is PanelKey[] =>
 export function RaceViewer() {
   const [loadedRace, setLoadedRace] = useState<LoadedRace | null>(null);
   const [loadError, setLoadError] = useState<LoadError | null>(null);
+  // Reconnecting needs the Connect button, which sits with the page's load errors.
+  const entrants = useEntrants(loadedRace, (message) => setLoadError({ message, needsReconnect: true }));
+  /** The race on screen: `loadedRace`, or the stretch of it a shorter race is compared over. */
+  const { openRace } = entrants;
+  const entrant = entrants.entrants[0] ?? null;
   const [raceType, setRaceType] = useState<RaceType>("half");
   const [distanceMode, setDistanceMode] = useState<DistanceMode>("watch");
   const [hoveredSegmentId, setHoveredSegmentId] = useState<string | null>(null);
@@ -161,40 +156,22 @@ export function RaceViewer() {
   /** A table row the user clicked; the map frames it without zooming the chart. */
   const [mapFocusRange, setMapFocusRange] = useState<DistanceRange | null>(null);
   const [mapResetCount, setMapResetCount] = useState(0);
+  /** The crop the view was last set up for. */
+  const [viewedCrop, setViewedCrop] = useState<DistanceRange | null>(null);
   // Form starts hidden because its two panels push the others off a laptop screen. The setting was renamed when
   // Form was added, since choices saved before then would have shown it.
   const [hiddenPanels, setHiddenPanels] = useStoredState<PanelKey[]>("hiddenChartPanels", ["form"], isPanelKeys);
   const [isShortcutHelpOpen, setIsShortcutHelpOpen] = useState(false);
-  const [comparisonRace, setComparisonRace] = useState<LoadedRace | null>(null);
-  /** The comparison race ran this course the other way round, so it's played backwards to line up. */
-  const [isComparisonReversed, setIsComparisonReversed] = useState(false);
-  /** Why the last race picked for comparison wasn't shown: unreadable, or not the same course. */
-  const [comparisonError, setComparisonError] = useState<string | null>(null);
-  /**
-   * A race refused as a different course that would fit reversed or cropped, waiting for the user to say
-   * whether it should. Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
-   */
-  const [comparisonSuggestion, setComparisonSuggestion] = useState<RouteQuestion | null>(null);
-  /**
-   * A compared race that shares part of this one's route: the race as loaded, the shared route, and how the user
-   * chose to compare them, which they can change while comparing.
-   */
-  const [sharedRoute, setSharedRoute] = useState<{ race: LoadedRace; route: SharedRoute; mode: SharedRouteMode } | null>(null);
-  /** This race as loaded, while it's shown cropped to match a shorter comparison; stopping the comparison restores it. */
-  const [uncroppedRace, setUncroppedRace] = useState<LoadedRace | null>(null);
-  const [ghostPlan, setGhostPlan] = useState<GhostPlan | null>(null);
   const [compareBy, setCompareBy] = useStoredState<CompareBy>("compareBy", "place", isCompareBy);
   /** The chart is laid out by race clock, to compare where the two runners were at the same time. */
-  const isSameTime = compareBy === "time" && (comparisonRace != null || ghostPlan != null);
+  const isSameTime = compareBy === "time" && entrant != null;
   const [isChooserOpen, setIsChooserOpen] = useState(false);
   const [isCompareDialogOpen, setIsCompareDialogOpen] = useState(false);
-  const [loadingComparisonId, setLoadingComparisonId] = useState<number | null>(null);
   const [libraryCourses, setLibraryCourses] = useState<LibraryCourseListing[]>([]);
-  const raceCourse = useRaceCourse(loadedRace?.track ?? null, loadedRace ? raceType : null, libraryCourses);
+  const raceCourse = useRaceCourse(openRace?.track ?? null, openRace ? raceType : null, libraryCourses);
   const { loadedCourse, course } = raceCourse;
-  const comparisonRaceType = useMemo(() => comparisonRace && detectRaceType(comparisonRace.track), [comparisonRace]);
-  /** The compared race's own course, which may differ from this race's: a friend's race in another city. */
-  const comparisonCourse = useRaceCourse(comparisonRace?.track ?? null, comparisonRaceType, libraryCourses);
+  const compared = entrant?.kind === "race" ? entrantRace(entrant) : null;
+  const comparedLibraryMatch = useMemo(() => compared && matchLibraryCourse(compared.race.track, libraryCourses), [compared, libraryCourses]);
   const { athlete, disconnect } = useStravaAthlete();
   const searchParams = useSearchParams();
   const stravaActivityId = parseActivityId(searchParams.get("strava"));
@@ -214,24 +191,24 @@ export function RaceViewer() {
   const comparisonCourseToRestore = useRef<{ activityId: number; courseId: string } | null>(null);
 
   useEffect(() => {
-    if (!loadedRace) return;
+    if (!openRace) return;
     // Only a Strava race can be fetched again, so a comparison survives a reload only when both are.
-    const reloadableComparisonId = loadedRace.stravaActivityId ? comparisonRace?.stravaActivityId : undefined;
+    const reloadableComparisonId = openRace.stravaActivityId ? compared?.race.stravaActivityId : undefined;
     const hash = encodeViewState({
       raceType,
       distanceMode,
       selection: selection ?? undefined,
       isZoomed: zoomRange != null,
       courseId: distanceMode === "course" ? loadedCourse?.libraryId : undefined,
-      comparisonCourseId: reloadableComparisonId && comparisonCourse.snap ? comparisonCourse.loadedCourse?.libraryId : undefined,
+      comparisonCourseId: reloadableComparisonId && compared?.courseFit?.snap ? compared.courseFit.course.libraryId : undefined,
     });
     // A Strava race keeps its id so a reload fetches it again; a file can't be reloaded, so it drops any old id.
     const params = new URLSearchParams();
-    if (loadedRace.stravaActivityId) params.set("strava", String(loadedRace.stravaActivityId));
+    if (openRace.stravaActivityId) params.set("strava", String(openRace.stravaActivityId));
     if (reloadableComparisonId) params.set("compare", String(reloadableComparisonId));
     const query = params.size > 0 ? `?${params}` : "";
     window.history.replaceState(null, "", `${window.location.pathname}${query}${hash ? `#${hash}` : ""}`);
-  }, [loadedRace, comparisonRace, raceType, distanceMode, selection, zoomRange, loadedCourse, comparisonCourse.snap, comparisonCourse.loadedCourse]);
+  }, [openRace, compared, raceType, distanceMode, selection, zoomRange, loadedCourse]);
 
   function changeSelection(nextSelection: DistanceRange | null) {
     setSelection(nextSelection);
@@ -290,16 +267,16 @@ export function RaceViewer() {
   }, []);
   const analysis = useMemo(
     () =>
-      loadedRace &&
+      openRace &&
       analyzeRace(
-        isCourseMode ? courseTrack : loadedRace.track,
+        isCourseMode ? courseTrack : openRace.track,
         raceType,
         distanceMode,
         units,
-        loadedRace.laps,
-        loadedRace.totalKcal,
+        openRace.laps,
+        openRace.totalKcal,
       ),
-    [loadedRace, isCourseMode, courseTrack, raceType, distanceMode, units],
+    [openRace, isCourseMode, courseTrack, raceType, distanceMode, units],
   );
   const samples = useMemo(() => {
     if (!analysis) return null;
@@ -333,36 +310,18 @@ export function RaceViewer() {
     "-": () => zoomChart(1 / ZOOM_STEP),
   });
 
-  const comparison = useMemo(() => {
-    if (!analysis || (!comparisonRace && !ghostPlan)) return null;
-    let built: Comparison;
-    if (ghostPlan) {
-      built = buildGhostComparison(analysis.measuredTrack, ghostPlan, analysis.profile);
-    } else {
-      const race = comparisonRace!;
-      const names = { name: race.name, ...raceLabels(loadedRace!.startMs, race.startMs) };
-      const ownCourseSnap =
-        comparisonCourse.snap && comparisonCourse.course ? { courseName: comparisonCourse.course.name, track: comparisonCourse.snap.track } : null;
-      built =
-        sharedRoute?.mode === "shared"
-          ? buildSharedRaceComparison(analysis.measuredTrack, loadedRace!.track, race, names, sharedRoute.route.shared, ownCourseSnap)
-          : buildRaceComparison(analysis.measuredTrack, race, names, isCourseMode ? course : null, isComparisonReversed, ownCourseSnap);
-      if (sharedRoute?.mode === "crop") built = withCropNote(built);
-    }
-    return isChartSmoothed ? { ...built, samples: smoothSamples(built.samples, SMOOTHING_RADIUS) } : built;
-  }, [
-    analysis,
-    loadedRace,
-    comparisonRace,
-    isComparisonReversed,
-    sharedRoute,
-    ghostPlan,
-    isChartSmoothed,
-    isCourseMode,
-    course,
-    comparisonCourse.snap,
-    comparisonCourse.course,
-  ]);
+  const reference = useMemo(
+    () => openRace && analysis && { race: openRace, analysis, course: isCourseMode ? course : null },
+    [openRace, analysis, isCourseMode, course],
+  );
+  const alignedComparison = useMemo(() => reference && entrant && compareEntrant(reference, entrant), [reference, entrant]);
+  const comparison = useMemo(
+    () =>
+      alignedComparison && isChartSmoothed
+        ? { ...alignedComparison, samples: smoothSamples(alignedComparison.samples, SMOOTHING_RADIUS) }
+        : alignedComparison,
+    [alignedComparison, isChartSmoothed],
+  );
   const sameTime = useMemo(() => {
     if (!isSameTime || !comparison || !samples) return null;
     const read = sameTimeComparison(comparison, samples);
@@ -422,7 +381,7 @@ export function RaceViewer() {
               segments: analysis.terrain,
               // Sections vary in length, so how long each one is and how steep come first.
               columnOrder: TERRAIN_COLUMNS,
-              footer: loadedRace && <TerrainHrZones analysis={analysis} race={loadedRace} />,
+              footer: openRace && <TerrainHrZones analysis={analysis} race={openRace} />,
             },
           ]
         : [];
@@ -450,7 +409,7 @@ export function RaceViewer() {
     return allTabs.map((tab) =>
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
-  }, [analysis, loadedRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
+  }, [analysis, openRace, raceType, units, selectedSegment, comparison, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const isFlatRace = isTrackRace(raceType) || raceType === "beer-mile";
   const hasForm = samples?.some((sample) => sample.stepLengthM != null || sample.groundContactMs != null) ?? false;
@@ -467,97 +426,14 @@ export function RaceViewer() {
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
-  /**
-   * A race on another course is compared on a map of its own. One that matches this course run the other
-   * way round, or one that covers only part of the other, is held back with a question first.
-   */
-  function showComparison(race: LoadedRace) {
-    const match: RouteMatch = loadedRace ? matchRoutes(loadedRace.track, race.track) : { kind: "direct" };
-    if (match.kind === "direct") {
-      startComparison(race, false);
-      return;
-    }
-    setComparisonSuggestion({ race, ...match });
-    setComparisonError(null);
-  }
-
-  function startComparison(race: LoadedRace, isReversed: boolean) {
-    setComparisonRace(race);
-    comparisonCourse.reset();
-    setIsComparisonReversed(isReversed);
-    setSharedRoute(null);
-    setComparisonSuggestion(null);
-    setGhostPlan(null);
-    setComparisonError(null);
-  }
-
-  function acceptSuggestion(suggestion: RouteQuestion, mode: ReverseMode | SharedRouteMode) {
-    if (suggestion.kind === "reverse") startComparison(suggestion.race, mode === "reverse");
-    else compareOnSharedRoute(suggestion.race, suggestion.route, mode as SharedRouteMode);
-  }
-
-  /**
-   * Compares `race`, which shares part of this race's route, as `mode` says, starting from both races as loaded
-   * so the mode can be switched back and forth. Cropping this race shows its shared stretch as the race, keeping
-   * the original for switching back and for `stopComparing`.
-   */
-  function compareOnSharedRoute(race: LoadedRace, route: SharedRoute, mode: SharedRouteMode) {
-    const original = uncroppedRace ?? loadedRace!;
-    if (mode === "crop" && route.reference) {
-      showRace(cropRace(original, route.reference), original.name, original.stravaActivityId);
-      setUncroppedRace(original);
-    } else if (uncroppedRace) {
-      showRace(uncroppedRace, uncroppedRace.name, uncroppedRace.stravaActivityId);
-    }
-    startComparison(mode === "crop" && route.comparison ? cropRace(race, route.comparison) : race, false);
-    setSharedRoute({ race, route, mode });
-  }
-
-  /** Ends any comparison or ghost, putting this race back as loaded if it was cropped to match. */
-  function stopComparing() {
-    if (uncroppedRace) {
-      showRace(uncroppedRace, uncroppedRace.name, uncroppedRace.stravaActivityId);
-      return;
-    }
-    setComparisonRace(null);
-    comparisonCourse.reset();
-    setGhostPlan(null);
-    setSharedRoute(null);
-  }
-
-  async function handleComparisonFile(file: File) {
-    try {
-      showComparison({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
-    } catch (error) {
-      setComparisonError(error instanceof TrackParseError ? error.message : "Could not read this file.");
-    }
-  }
-
-  async function loadStravaComparison(activityId: number) {
-    setIsCompareDialogOpen(false);
-    setLoadingComparisonId(activityId);
-    try {
-      const race = await fetchStravaRace(activityId);
-      // The same race in other years shares a name, so the year tells them apart in the legend.
-      showComparison({ ...race, name: `${race.name} (${new Date(race.startMs).getFullYear()})` });
-    } catch (error) {
-      const { message, needsReconnect } = stravaLoadError(error);
-      // Reconnecting needs the Connect button, which sits with the page's load errors.
-      if (needsReconnect) setLoadError({ message, needsReconnect });
-      else setComparisonError(message);
-    } finally {
-      setLoadingComparisonId(null);
-    }
-  }
-
-  const restoreComparison = useEffectEvent((activityId: number) => loadStravaComparison(activityId));
+  const restoreComparison = useEffectEvent((activityId: number) => entrants.addStravaRace(activityId));
 
   useEffect(() => {
     const activityId = comparisonIdToRestore.current;
-    if (!loadedRace?.stravaActivityId || activityId == null) return;
+    if (!openRace?.stravaActivityId || activityId == null) return;
     comparisonIdToRestore.current = null;
     restoreComparison(activityId);
-  }, [loadedRace]);
+  }, [openRace]);
 
   async function snapToLibraryCourse() {
     if (raceCourse.libraryMatch && (await raceCourse.loadLibraryCourse(raceCourse.libraryMatch))) changeDistanceMode("course");
@@ -574,26 +450,48 @@ export function RaceViewer() {
 
   useEffect(() => {
     const courseId = courseIdToRestore.current;
-    if (!loadedRace || courseId == null || libraryCourses.length === 0) return;
+    if (!openRace || courseId == null || libraryCourses.length === 0) return;
     courseIdToRestore.current = null;
     restoreCourse(libraryCourses.find((listing) => listing.id === courseId));
-  }, [loadedRace, libraryCourses]);
+  }, [openRace, libraryCourses]);
 
   // A course that no longer fits, or left the library, just leaves the compared race on watch distance.
   const restoreComparisonCourse = useEffectEvent((listing: LibraryCourseListing | undefined) => {
-    if (listing) comparisonCourse.loadLibraryCourse(listing);
+    if (listing && entrant && compared) entrants.pickCourse(entrant.id, fetchLibraryCourse(compared.race.track, listing));
   });
 
   useEffect(() => {
     const pending = comparisonCourseToRestore.current;
-    if (!pending || comparisonRace?.stravaActivityId !== pending.activityId || libraryCourses.length === 0) return;
+    if (!pending || compared?.race.stravaActivityId !== pending.activityId || libraryCourses.length === 0) return;
     comparisonCourseToRestore.current = null;
     restoreComparisonCourse(libraryCourses.find((listing) => listing.id === pending.courseId));
-  }, [comparisonRace, libraryCourses]);
+  }, [compared, libraryCourses]);
 
   function finishCourseWhereRunStopped() {
     raceCourse.finishWhereRunStopped();
     changeSelection(null);
+  }
+
+  /** Starts a race at its defaults, or at `savedView` when the link that opened it describes one. */
+  function resetView(track: TrackPoint[], savedView: ViewState = {}) {
+    const nextRaceType = savedView.raceType ?? detectRaceType(track);
+    const nextDistanceMode = savedView.distanceMode ?? defaultDistanceMode(nextRaceType, distanceMode);
+    // Only a library course can be fetched again; an uploaded one went with the page, and a selection
+    // measured along it would point elsewhere on watch distance.
+    const isCourseLost = nextDistanceMode === "course" && !savedView.courseId;
+    const restoredSelection = isCourseLost ? null : (savedView.selection ?? null);
+    setRaceType(nextRaceType);
+    setActiveTabId(null);
+    raceCourse.reset();
+    setDistanceMode(isCourseLost ? "watch" : nextDistanceMode);
+    changeSelection(restoredSelection);
+    setZoomRange(savedView.isZoomed ? restoredSelection : null);
+  }
+
+  // A cropped race is a different length, so its type, course and selection start over, and again once it's whole.
+  if (openRace && entrants.crop !== viewedCrop) {
+    setViewedCrop(entrants.crop);
+    resetView(openRace.track);
   }
 
   function showRace(parsedRace: ParsedRace, name: string, stravaActivityId?: number) {
@@ -602,28 +500,13 @@ export function RaceViewer() {
     setLoadedRace({ ...parsedRace, name, stravaActivityId });
     // A comparison was checked against the previous race's course, which this one may not share,
     // and a ghost's target time was set for the previous race's distance.
-    setComparisonRace(null);
-    setComparisonError(null);
-    setGhostPlan(null);
-    setComparisonSuggestion(null);
-    setSharedRoute(null);
-    setUncroppedRace(null);
-    const nextRaceType = savedView.raceType ?? detectRaceType(parsedRace.track);
-    setRaceType(nextRaceType);
-    setActiveTabId(null);
-    raceCourse.reset();
-    const nextDistanceMode = savedView.distanceMode ?? defaultDistanceMode(nextRaceType, distanceMode);
-    courseIdToRestore.current = nextDistanceMode === "course" ? (savedView.courseId ?? null) : null;
+    entrants.clear();
+    setViewedCrop(null);
+    resetView(parsedRace.track, savedView);
+    courseIdToRestore.current = savedView.distanceMode === "course" ? (savedView.courseId ?? null) : null;
     const comparisonIdInUrl = comparisonIdToRestore.current;
     comparisonCourseToRestore.current =
       savedView.comparisonCourseId && comparisonIdInUrl != null ? { activityId: comparisonIdInUrl, courseId: savedView.comparisonCourseId } : null;
-    // Only a library course can be fetched again; an uploaded one went with the page, and a selection
-    // measured along it would point elsewhere on watch distance.
-    const isCourseLost = nextDistanceMode === "course" && !courseIdToRestore.current;
-    const restoredSelection = isCourseLost ? null : (savedView.selection ?? null);
-    setDistanceMode(isCourseLost ? "watch" : nextDistanceMode);
-    setSelection(restoredSelection);
-    setZoomRange(savedView.isZoomed && restoredSelection ? restoredSelection : null);
     setLoadError(null);
     setIsChooserOpen(false);
   }
@@ -663,7 +546,7 @@ export function RaceViewer() {
     </>
   );
 
-  if (!loadedRace || !analysis) {
+  if (!openRace || !analysis) {
     return (
       <StartScreen>
         <div className="flex flex-col gap-6">
@@ -674,21 +557,21 @@ export function RaceViewer() {
     );
   }
 
-  const watchDistanceM = loadedRace.track[loadedRace.track.length - 1].distanceM;
-  const isComparingRace = comparisonRace != null && comparison != null;
+  const watchDistanceM = openRace.track[openRace.track.length - 1].distanceM;
+  const isComparingRace = compared != null && comparison != null;
   /**
    * The compared race can be snapped onto a course of its own unless it's already measured along this race's
    * course, or played backwards along it.
    */
   // Compared over a shared stretch, the other race isn't measured along this race's course, so it keeps its own choice.
   const isOnThisCourse = isCourseMode && comparison?.isSameCourse === true && !comparison.sharedRange;
-  const hasOwnCourseChoice = isComparingRace && !ghostPlan && !isComparisonReversed && !isOnThisCourse;
+  const hasOwnCourseChoice = entrant?.kind === "race" && compared != null && !entrant.isReversed && !isOnThisCourse;
   const referenceCourseStatus = (
     <CourseStatus
       units={units}
       courseName={isCourseMode && course ? course.name : null}
       libraryCourseName={raceCourse.libraryMatch?.name ?? null}
-      distanceError={watchDistanceError(raceType, loadedRace.track[loadedRace.track.length - 1].distanceM)}
+      distanceError={watchDistanceError(raceType, openRace.track[openRace.track.length - 1].distanceM)}
       shortOfFinishM={raceCourse.snap?.shortOfFinishM ?? 0}
       problem={raceCourse.problem}
       onCourseFile={handleCourseFile}
@@ -702,16 +585,16 @@ export function RaceViewer() {
   const comparisonCourseStatus = hasOwnCourseChoice ? (
     <CourseStatus
       units={units}
-      courseName={comparisonCourse.snap && comparisonCourse.course ? comparisonCourse.course.name : null}
-      libraryCourseName={comparisonCourse.libraryMatch?.name ?? null}
-      distanceError={comparisonRaceType && watchDistanceError(comparisonRaceType, comparisonRace.track[comparisonRace.track.length - 1].distanceM)}
-      shortOfFinishM={comparisonCourse.snap?.shortOfFinishM ?? 0}
-      problem={comparisonCourse.problem}
-      onCourseFile={(file) => comparisonCourse.loadCourseFile(file, raceNameFromFile(file.name))}
-      onUseLibraryCourse={() => comparisonCourse.libraryMatch && comparisonCourse.loadLibraryCourse(comparisonCourse.libraryMatch)}
-      onUseWatchDistance={comparisonCourse.reset}
-      onFinishWhereRunStopped={comparisonCourse.finishWhereRunStopped}
-      onClearProblem={comparisonCourse.dismiss}
+      courseName={compared.courseFit?.snap ? compared.courseFit.course.name : null}
+      libraryCourseName={comparedLibraryMatch?.name ?? null}
+      distanceError={watchDistanceError(compared.raceType, compared.race.track[compared.race.track.length - 1].distanceM)}
+      shortOfFinishM={compared.courseFit?.snap?.shortOfFinishM ?? 0}
+      problem={entrant.courseChoice.problem}
+      onCourseFile={async (file) => entrants.pickCourse(entrant.id, readCourse(compared.race.track, await file.text(), raceNameFromFile(file.name)))}
+      onUseLibraryCourse={() => comparedLibraryMatch && entrants.pickCourse(entrant.id, fetchLibraryCourse(compared.race.track, comparedLibraryMatch))}
+      onUseWatchDistance={() => entrants.updateCourse(entrant.id, () => NO_COURSE)}
+      onFinishWhereRunStopped={() => entrants.updateCourse(entrant.id, (choice) => finishedWhereRunStopped(choice, compared.race.track))}
+      onClearProblem={() => entrants.updateCourse(entrant.id, withoutProblem)}
     />
   ) : isOnThisCourse && course ? (
     <CourseName name={course.name} />
@@ -720,10 +603,10 @@ export function RaceViewer() {
     <>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <span className="text-sm font-bold tracking-tight text-muted">Race splits</span>
-        <h1 className="text-lg font-semibold">{loadedRace.name}</h1>
-        {loadedRace.stravaActivityId && (
+        <h1 className="text-lg font-semibold">{openRace.name}</h1>
+        {openRace.stravaActivityId && (
           <a
-            href={`https://www.strava.com/activities/${loadedRace.stravaActivityId}`}
+            href={`https://www.strava.com/activities/${openRace.stravaActivityId}`}
             target="_blank"
             rel="noopener"
             className="text-sm font-bold text-[#FC5200] underline-offset-2 hover:underline"
@@ -738,11 +621,11 @@ export function RaceViewer() {
           {analysis.ascentM > 0 && !isFlatRace && ` · +${Math.round(analysis.ascentM)} m / −${Math.round(analysis.descentM)} m`}
         </p>
         {/* When comparing, each race's weather sits beside its finish time instead. */}
-        {!isComparingRace && <RaceWeather race={loadedRace} />}
+        {!isComparingRace && <RaceWeather race={openRace} />}
         <div className="ml-auto flex gap-4 text-sm text-zinc-600 dark:text-zinc-400">
           <Link
-            href={loadedRace.stravaActivityId ? `/plan?strava=${loadedRace.stravaActivityId}` : "/plan"}
-            onClick={() => setPlanSource({ kind: "race", race: loadedRace })}
+            href={openRace.stravaActivityId ? `/plan?strava=${openRace.stravaActivityId}` : "/plan"}
+            onClick={() => setPlanSource({ kind: "race", race: openRace })}
             className="underline underline-offset-2"
           >
             Make a plan from this race
@@ -765,7 +648,7 @@ export function RaceViewer() {
           course={course && courseTrack ? { name: course.name, distanceM: course.points[course.points.length - 1].distanceM } : null}
           onCourseFile={handleCourseFile}
         />
-        {raceType === "trail" && <GaitSummary analysis={analysis} race={loadedRace} />}
+        {raceType === "trail" && <GaitSummary analysis={analysis} race={openRace} />}
       </div>
       {/* While two races are compared, each race's course sits in its row of the comparison instead. */}
       {!isComparingRace && (
@@ -787,22 +670,22 @@ export function RaceViewer() {
       )}
       <ComparisonPicker
         totals={comparison && comparisonTotals(comparison, analysis.measuredTrack, analysis.totalSec, units)}
-        weather={isComparingRace ? { reference: <RaceWeather race={loadedRace} />, other: <RaceWeather race={comparisonRace} /> } : null}
+        weather={isComparingRace ? { reference: <RaceWeather race={openRace} />, other: <RaceWeather race={compared.race} /> } : null}
         courses={isComparingRace ? { reference: referenceCourseStatus, other: comparisonCourseStatus } : null}
-        onFile={handleComparisonFile}
+        onFile={entrants.addFile}
         onCompareStrava={athlete ? () => setIsCompareDialogOpen(true) : undefined}
-        isReversed={isComparingRace && isComparisonReversed}
+        isReversed={entrant?.kind === "race" && entrant.isReversed}
         cropped={{
-          reference: isComparingRace && sharedRoute?.mode === "crop" && sharedRoute.route.reference != null,
-          comparison: isComparingRace && sharedRoute?.mode === "crop" && sharedRoute.route.comparison != null,
+          reference: entrants.crop != null,
+          comparison: entrant?.kind === "race" && entrant.shared?.mode === "crop" && entrant.shared.route.comparison != null,
         }}
         modeControl={
           <>
-            {isComparingRace && sharedRoute && (
+            {entrant?.kind === "race" && entrant.shared && (
               <ComparisonModeSelect
-                options={sharedRouteModeOptions(sharedRoute.route, (uncroppedRace ?? loadedRace).name, sharedRoute.race.name)}
-                mode={sharedRoute.mode}
-                onChange={(mode) => compareOnSharedRoute(sharedRoute.race, sharedRoute.route, mode)}
+                options={sharedRouteModeOptions(entrant.shared.route, openRace.name, entrant.race.name)}
+                mode={entrant.shared.mode}
+                onChange={(mode) => entrants.setSharedRouteMode(entrant, mode)}
                 label="How to compare the races' shared route"
                 className="border-zinc-300 bg-white text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
               />
@@ -813,29 +696,26 @@ export function RaceViewer() {
             </span>
           </>
         }
-        onStartGhost={() => {
-          setComparisonRace(null);
-          setComparisonError(null);
-          setComparisonSuggestion(null);
+        onStartGhost={() =>
           // Start from the actual time rounded down to the minute: a target just ahead of this run.
-          setGhostPlan({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 });
-        }}
-        onRemove={stopComparing}
+          entrants.setGhost({ targetSec: Math.floor(analysis.totalSec / 60) * 60, strategy: "even-pace", negativeSplitSec: 60 })
+        }
+        onRemove={entrants.clear}
       />
-      {ghostPlan && <GhostControls plan={ghostPlan} onPlanChange={setGhostPlan} canPaceByEffort={!isTrackRace(raceType)} />}
-      {loadingComparisonId != null && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
-      {comparisonSuggestion && (
+      {entrant?.kind === "ghost" && <GhostControls plan={entrant.plan} onPlanChange={entrants.setGhost} canPaceByEffort={!isTrackRace(raceType)} />}
+      {entrants.isLoading && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
+      {entrants.question && (
         <RouteQuestionPrompt
-          key={raceKey(comparisonSuggestion.race)}
-          question={comparisonSuggestion}
-          referenceName={loadedRace.name}
+          key={raceKey(entrants.question.race)}
+          question={entrants.question}
+          referenceName={openRace.name}
           units={units}
-          onChoose={(mode) => acceptSuggestion(comparisonSuggestion, mode)}
+          onChoose={entrants.answerQuestion}
         />
       )}
-      {comparisonError && (
+      {entrants.error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-          {comparisonError}
+          {entrants.error}
         </p>
       )}
       {loadStatus}
@@ -849,7 +729,7 @@ export function RaceViewer() {
         isTableCollapsed={isTableCollapsed}
         table={
           <SegmentTable
-            key={raceKey(loadedRace)}
+            key={raceKey(openRace)}
             tabs={tabs}
             activeTab={activeTab}
             onActiveTabChange={setActiveTabId}
@@ -867,16 +747,16 @@ export function RaceViewer() {
         }
         map={
           <RouteMap
-            key={raceKey(loadedRace)}
+            key={raceKey(openRace)}
             measuredTrack={analysis.measuredTrack}
             onReset={resetMap}
             hasViewToReset={selection != null || zoomRange != null}
             resetCount={mapResetCount}
             highlightedSegment={highlightedSegment}
             isHighlightSelected={selectedSegment != null && (hoveredSegment == null || isSameRange(hoveredSegment, selectedSegment))}
-            raceName={loadedRace.name}
+            raceName={openRace.name}
             // A ghost runs this race's own route, so there's no second line to draw.
-            comparison={comparisonRace ? comparison : null}
+            comparison={compared ? comparison : null}
             hoveredDistanceM={visibleCursor?.distanceM ?? null}
             comparisonCursor={comparison && visibleCursor && comparisonCursorPosition(comparison, visibleCursor, compareBy)}
             focusRange={mapFocusRange ?? zoomRange}
@@ -916,7 +796,7 @@ export function RaceViewer() {
                   hiddenPanels={[...hiddenPanels, ...flatRaceHiddenPanels]}
                   comparison={comparison}
                   sameTime={sameTime}
-                  raceName={loadedRace.name}
+                  raceName={openRace.name}
                   cursor={visibleCursor}
                   onCursorChange={setCursor}
                   bars={bars}
@@ -936,12 +816,15 @@ export function RaceViewer() {
       {isCompareDialogOpen && (
         <StravaCompareDialog
           race={{
-            startMs: loadedRace.startMs,
-            distanceM: loadedRace.track[loadedRace.track.length - 1].distanceM,
-            start: raceStart(loadedRace.track),
-            stravaActivityId: loadedRace.stravaActivityId,
+            startMs: openRace.startMs,
+            distanceM: openRace.track[openRace.track.length - 1].distanceM,
+            start: raceStart(openRace.track),
+            stravaActivityId: openRace.stravaActivityId,
           }}
-          onPick={(activity) => loadStravaComparison(activity.id)}
+          onPick={(activity) => {
+            setIsCompareDialogOpen(false);
+            entrants.addStravaRace(activity.id);
+          }}
           onReconnectNeeded={() => {
             setIsCompareDialogOpen(false);
             setLoadError({ message: "Your Strava connection has expired. Connect again.", needsReconnect: true });

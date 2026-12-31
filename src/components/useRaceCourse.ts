@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { RaceType } from "@/lib/analysis/analyzeRace";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
-import { fetchLibraryCourse, finishedWhereRunStopped, fitCourse, NO_COURSE, readCourse, withPick, type CoursePick } from "@/lib/course/fitCourse";
+import { fetchLibraryCourse, finishedWhereRunStopped, fitCourse, NO_COURSE, readCourse, withoutProblem, withPick, type CoursePick } from "@/lib/course/fitCourse";
 import type { TrackPoint } from "@/lib/track";
 
 /** One race's course line, picked from the library or a GPX file, and the race snapped onto it. */
@@ -39,7 +39,7 @@ export function useRaceCourse(track: TrackPoint[] | null, raceType: RaceType | n
   }
 
   function dismiss() {
-    setChoice((current) => ({ ...current, problem: null, isDismissed: true }));
+    setChoice(withoutProblem);
   }
 
   return {

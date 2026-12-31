@@ -32,9 +32,10 @@ file or Strava activity ─> ParsedRace ─> analyzeRace ─> RaceAnalysis ─�
 - **Race type** is guessed by `detectRaceType`, and the user can change it. It decides what gets computed. Road races get fastest and slowest windows and halves. Trail races get climbs, descents and stops instead. A track 5000 gets laps, from a 400 m oval fitted to the GPS. A beer mile is split into beers and laps, and charted by time because a beer covers no distance.
 - **Distance mode** is `watch` (as recorded), `official` (stretched to the race's official distance, or counted in laps on a track; trail races have none) or `course` (snapped onto a course line from the library or a GPX). One place has a different `distanceM` in each mode, so changing mode clears the selection.
 - **`Comparison`** (`src/lib/compare/comparison.ts`) lines up another race with the open one, called the reference. `aligned` is the other race on the reference's distance axis; `track` is the same race on its own axis. Races on the same course are matched by GPS position, others by distance. When the other race ran the course backwards or shares only part of the route, the user is asked how to compare them.
+- **`Entrant`** (`src/lib/compare/entrant.ts`) is what the open race is compared with: a race, plus how the user chose to compare it, or a ghost. `compareEntrant` turns one into a `Comparison`. `useEntrants` holds them and returns `openRace`, which is cropped while it's compared over the stretch a shorter race shares, so use that rather than the race as loaded.
 - **`RacePlan`** (`src/lib/plan/racePlan.ts`) is only the runner's changes: goal, seconds saved per leg, notes and gels. The legs under it come from the past race's times, or from an even effort on a new course.
 
-`RaceViewer` owns all of Review's state. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
+`RaceViewer` owns Review's state, with what it's compared with in `useEntrants`. `PreviousRacePlan` and `NewCoursePlan` each own a plan's.
 
 **After a reload:** Strava races are fetched again from the `strava` and `compare` query params, the view comes back from the URL hash (`viewState.ts`), and preferences from `localStorage` (`useStoredState`). Dropped files, uploaded courses, ghosts and edits to a plan are lost.
 

@@ -1,6 +1,9 @@
-import { analyzeRace, detectRaceType } from "@/lib/analysis/analyzeRace";
+import { analyzeRace, detectRaceType, type RaceAnalysis, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { GradeProfile } from "@/lib/analysis/gap";
 import { timeAtDistance } from "@/lib/analysis/interpolate";
+import type { DistanceRange } from "@/lib/analysis/selection";
+import { cropRace } from "@/lib/cropRace";
+import { fitCourse, NO_COURSE, type CourseChoice, type CourseFit } from "@/lib/course/fitCourse";
 import type { CourseRoute } from "@/lib/course/parseCourseGpx";
 import { snapToCourse } from "@/lib/course/snapToCourse";
 import type { LoadedRace } from "@/lib/loadedRace";
@@ -17,7 +20,74 @@ import {
 import { cropToSharedStretch, rangeByTime, type SharedRoute, type SharedStretch } from "./crop";
 import { ghostName, ghostTrack, type GhostPlan } from "./ghost";
 import { isSameCourseBothWays } from "./projectOntoCourse";
+import { raceLabels } from "./raceLabels";
 import { isReversedCourse } from "./reverse";
+
+/** How to compare two races that share only part of their route: cropped to it, whole over just it, or as different courses. */
+export type SharedRouteMode = "crop" | "shared" | "separate";
+
+/** A race compared with the open one, and how. */
+export type RaceEntrant = {
+  kind: "race";
+  id: string;
+  /** As loaded; `entrantRace` crops it when `shared` says to. */
+  race: LoadedRace;
+  /** It ran this course the other way round, so it's played backwards to line up. */
+  isReversed: boolean;
+  /** Set when it shares only part of the open race's route, so the user can switch how that's handled. */
+  shared: { route: SharedRoute; mode: SharedRouteMode } | null;
+  /** Its own course, which may differ from the open race's: a friend's race in another city. */
+  courseChoice: CourseChoice;
+};
+
+export type GhostEntrant = { kind: "ghost"; id: "ghost"; plan: GhostPlan };
+
+/** Whatever the open race is compared with. */
+export type Entrant = RaceEntrant | GhostEntrant;
+
+export function raceEntrant(race: LoadedRace, how: Partial<Pick<RaceEntrant, "isReversed" | "shared">> = {}): RaceEntrant {
+  const id = String(race.stravaActivityId ?? `${race.name}@${race.startMs}`);
+  return { kind: "race", id, race, isReversed: false, shared: null, courseChoice: NO_COURSE, ...how };
+}
+
+/** The stretch the open race is cropped to so it matches a shorter race it's compared with; null shows it whole. */
+export function referenceCrop(entrants: Entrant[]): DistanceRange | null {
+  const [entrant] = entrants;
+  return entrant?.kind === "race" && entrant.shared?.mode === "crop" ? entrant.shared.route.reference : null;
+}
+
+/** An entrant's race as it's compared: cropped if asked, and snapped onto the course picked for it. */
+export type EntrantRace = { race: LoadedRace; raceType: RaceType; courseFit: CourseFit | null };
+
+/** Entrants never change in place, so each one's race only needs working out once however often it's drawn. */
+const entrantRaces = new WeakMap<RaceEntrant, EntrantRace>();
+
+export function entrantRace(entrant: RaceEntrant): EntrantRace {
+  const known = entrantRaces.get(entrant);
+  if (known) return known;
+  const { shared, courseChoice } = entrant;
+  const race = shared?.mode === "crop" && shared.route.comparison ? cropRace(entrant.race, shared.route.comparison) : entrant.race;
+  const raceType = detectRaceType(race.track);
+  const courseFit = courseChoice.loadedCourse && fitCourse(race.track, raceType, courseChoice.loadedCourse);
+  const worked = { race, raceType, courseFit };
+  entrantRaces.set(entrant, worked);
+  return worked;
+}
+
+/** The race everything is compared with; `course` is set while it's measured along one. */
+export type ReferenceRace = { race: LoadedRace; analysis: Pick<RaceAnalysis, "measuredTrack" | "profile">; course: CourseRoute | null };
+
+export function compareEntrant({ race: reference, analysis, course }: ReferenceRace, entrant: Entrant): Comparison {
+  if (entrant.kind === "ghost") return buildGhostComparison(analysis.measuredTrack, entrant.plan, analysis.profile);
+  const { race, courseFit } = entrantRace(entrant);
+  const names = { name: race.name, ...raceLabels(reference.startMs, race.startMs) };
+  const ownCourseSnap = courseFit?.snap ? { courseName: courseFit.course.name, track: courseFit.snap.track } : null;
+  if (entrant.shared?.mode === "shared") {
+    return buildSharedRaceComparison(analysis.measuredTrack, reference.track, race, names, entrant.shared.route.shared, ownCourseSnap);
+  }
+  const comparison = buildRaceComparison(analysis.measuredTrack, race, names, course, entrant.isReversed, ownCourseSnap);
+  return entrant.shared?.mode === "crop" ? withCropNote(comparison) : comparison;
+}
 
 /** How another race's route relates to the open race's. Anything but "direct" needs the user to say how to compare them. */
 export type RouteMatch = { kind: "direct" } | { kind: "reverse" } | { kind: "shared"; route: SharedRoute };

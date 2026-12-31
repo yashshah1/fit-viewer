@@ -2,9 +2,7 @@
 
 import { classMerge } from "@/lib/classMerge";
 import type { SharedRoute } from "@/lib/compare/crop";
-
-/** How to compare two races that share only part of their route: cropped to it, whole over just it, or as different courses. */
-export type SharedRouteMode = "crop" | "shared" | "separate";
+import type { SharedRouteMode } from "@/lib/compare/entrant";
 
 export type ModeOption<Mode extends string> = { mode: Mode; label: string };
 

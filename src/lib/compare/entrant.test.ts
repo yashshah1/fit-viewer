@@ -2,7 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { CourseRoute } from "@/lib/course/parseCourseGpx";
 import type { LoadedRace } from "@/lib/loadedRace";
 import type { TrackPoint } from "@/lib/track";
-import { buildGhostComparison, buildRaceComparison, buildSharedRaceComparison, comparisonTotals, matchRoutes, withCropNote } from "./entrant";
+import {
+  buildGhostComparison,
+  buildRaceComparison,
+  buildSharedRaceComparison,
+  compareEntrant,
+  comparisonTotals,
+  entrantRace,
+  matchRoutes,
+  raceEntrant,
+  referenceCrop,
+  withCropNote,
+  type SharedRouteMode,
+} from "./entrant";
 import { trackAlong, type RoutePoint } from "./testRoutes";
 
 /** An L-shaped 10 km course: 6 km east, then 4 km north. */
@@ -83,6 +95,36 @@ describe("buildRaceComparison", () => {
     expect(comparison.alignment).toBe("course");
     expect(comparison.name).toBe("Other (reversed)");
     expect(finishGapSec(comparison)).toBeCloseTo(100, 0);
+  });
+});
+
+describe("an entrant sharing part of the route", () => {
+  // It starts 2 km in and carries on past where the open race turns north.
+  const partial = raceAlong([{ x: 2000, y: 0 }, { x: 9000, y: 0 }], { secPerKm: 250 });
+  const match = matchRoutes(reference, partial.track);
+  if (match.kind !== "shared") throw new Error("expected a shared stretch");
+  const entrantIn = (mode: SharedRouteMode) => raceEntrant(partial, { shared: { route: match.route, mode } });
+  const openRace = { ...raceAlong(L_COURSE), name: "This" };
+  const compareIn = (mode: SharedRouteMode) =>
+    compareEntrant({ race: openRace, analysis: { measuredTrack: reference, profile: null }, course: null }, entrantIn(mode));
+
+  it("crops both races only while the user wants them cropped", () => {
+    expect(referenceCrop([entrantIn("crop")])).toEqual(match.route.reference);
+    expect(referenceCrop([entrantIn("shared")])).toBeNull();
+    expect(entrantRace(entrantIn("crop")).race.track.at(-1)!.distanceM).toBeCloseTo(4000, -2);
+    expect(entrantRace(entrantIn("shared")).race).toBe(partial);
+  });
+
+  it("compares just the shared stretch, or the two as different courses", () => {
+    expect(compareIn("shared").sharedRange).toBeDefined();
+    expect(compareIn("separate").sharedRange).toBeUndefined();
+    expect(compareIn("separate").isSameCourse).toBe(false);
+  });
+
+  it("works out an entrant's race once", () => {
+    const entrant = entrantIn("crop");
+
+    expect(entrantRace(entrant)).toBe(entrantRace(entrant));
   });
 });
 
