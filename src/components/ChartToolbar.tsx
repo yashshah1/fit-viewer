@@ -1,6 +1,7 @@
 "use client";
 
 import type { DistanceRange } from "@/lib/analysis/selection";
+import { classMerge } from "@/lib/classMerge";
 import { formatDistance, type Units } from "@/lib/units";
 import { ZOOM_STEP } from "@/lib/chart/zoom";
 import { PANEL_LABELS, type ChartStyle, type PanelKey } from "./RaceChart";
@@ -45,11 +46,12 @@ export function ChartToolbar(props: Props) {
             aria-pressed={!hiddenPanels.includes(key)}
             title={`Show or hide ${label.toLowerCase()} (${shortcutKey})`}
             onClick={() => props.onTogglePanel(key)}
-            className={`rounded-full border px-2.5 py-0.5 ${
+            className={classMerge(
+              "rounded-full border px-2.5 py-0.5",
               hiddenPanels.includes(key)
                 ? "border-zinc-300 text-zinc-400 line-through dark:border-zinc-700"
-                : "border-zinc-400 text-zinc-700 dark:border-zinc-500 dark:text-zinc-200"
-            }`}
+                : "border-zinc-400 text-zinc-700 dark:border-zinc-500 dark:text-zinc-200",
+            )}
           >
             {label}
           </button>

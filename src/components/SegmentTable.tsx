@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from "react";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
+import { classMerge } from "@/lib/classMerge";
 import { aheadAt, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import type { StopTimes } from "@/lib/compare/matchStops";
 import { formatDuration } from "@/lib/format";
@@ -195,7 +196,7 @@ export function SegmentTable({
           onClick={() => onCollapsedChange(!isCollapsed)}
           className="rounded-md p-1 text-muted hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
         >
-          <svg viewBox="0 0 16 16" className={`h-4 w-4 transition-transform ${isCollapsed ? "-rotate-90" : ""}`} aria-hidden>
+          <svg viewBox="0 0 16 16" className={classMerge("h-4 w-4 transition-transform", isCollapsed && "-rotate-90")} aria-hidden>
             <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
@@ -212,11 +213,12 @@ export function SegmentTable({
                   onActiveTabChange(tab.id);
                   onCollapsedChange(false);
                 }}
-                className={`rounded-md px-3 py-1 ${
+                className={classMerge(
+                  "rounded-md px-3 py-1",
                   tab.id === activeTab.id
                     ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                }`}
+                    : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800",
+                )}
               >
                 {tab.label}
               </button>
@@ -229,7 +231,7 @@ export function SegmentTable({
         <table className="w-full text-left tabular-nums">
           <thead className="sticky top-0 z-20 text-xs uppercase tracking-wide text-muted">
             <tr className="bg-[var(--background)]">
-              <th className={`${STICKY_CELL} py-2 font-medium`}>Split</th>
+              <th className={classMerge(STICKY_CELL, "py-2 font-medium")}>Split</th>
               {comparison ? (
                 <>
                   <RaceTimeHeader colorVar="--chart-series" label={comparison.referenceLabel} />
@@ -261,7 +263,7 @@ export function SegmentTable({
             <tbody key={group} className="border-t-2 border-zinc-300 dark:border-zinc-700">
               {groupIndex === 0 && activeTab.unrecordedFirstRow && (
                 <tr className="bg-[var(--background)] text-muted">
-                  <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{activeTab.unrecordedFirstRow}</td>
+                  <td className={classMerge(STICKY_CELL, "whitespace-nowrap py-2 pl-1 font-medium")}>{activeTab.unrecordedFirstRow}</td>
                   <td className="whitespace-nowrap py-2 pl-3 text-right italic">not recorded</td>
                 </tr>
               )}
@@ -284,9 +286,9 @@ export function SegmentTable({
                         onSelectSegment(segment);
                       }}
                       aria-selected={isSelected(segment)}
-                      className={`cursor-pointer border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800 ${rowBackground(segment)}`}
+                      className={classMerge("cursor-pointer border-t border-zinc-200 outline-none first:border-t-0 dark:border-zinc-800", rowBackground(segment))}
                     >
-                      <td className={`${STICKY_CELL} whitespace-nowrap py-2 pl-1 font-medium`}>{segment.label}</td>
+                      <td className={classMerge(STICKY_CELL, "whitespace-nowrap py-2 pl-1 font-medium")}>{segment.label}</td>
                       <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(referenceSec)}</td>
                       {comparison && (
                         <>

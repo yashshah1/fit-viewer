@@ -1,5 +1,6 @@
 "use client";
 
+import { classMerge } from "@/lib/classMerge";
 import { NOTICEABLE_SHORTFALL_M, type DistanceError } from "@/lib/course/courseSuggestion";
 import { formatDistance, type Units } from "@/lib/units";
 import { FileInputLabel } from "./FileInputLabel";
@@ -38,9 +39,9 @@ export function CourseNotice(props: Props) {
 
   if (problem) {
     return (
-      <div role="alert" className={`${ROW} border-red-400 dark:border-red-500`}>
+      <div role="alert" className={classMerge(ROW, "border-red-400 dark:border-red-500")}>
         <p className="text-red-700 dark:text-red-400">{problem}</p>
-        <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
+        <FileInputLabel accept=".gpx" onFile={onCourseFile} className={classMerge(QUIET_TEXT, LINK)}>
           Upload another course GPX
         </FileInputLabel>
         <DismissButton onDismiss={onDismiss} />
@@ -50,8 +51,8 @@ export function CourseNotice(props: Props) {
 
   if (courseName && isCourseMode) {
     return (
-      <div className={`${ROW} border-zinc-300 dark:border-zinc-700`}>
-        <p className={`max-w-prose ${QUIET_TEXT}`}>
+      <div className={classMerge(ROW, "border-zinc-300 dark:border-zinc-700")}>
+        <p className={classMerge(QUIET_TEXT, "max-w-prose")}>
           Distances follow <span className="font-medium text-zinc-900 dark:text-zinc-100">{courseName}</span>.
           {isShortOfFinish && (
             <span title="The course may have changed since it was drawn, or the watch stopped early">
@@ -61,11 +62,11 @@ export function CourseNotice(props: Props) {
           )}
         </p>
         {isShortOfFinish && (
-          <button type="button" onClick={onFinishWhereRunStopped} className={`${QUIET_TEXT} ${LINK}`}>
+          <button type="button" onClick={onFinishWhereRunStopped} className={classMerge(QUIET_TEXT, LINK)}>
             Finish where my watch stopped
           </button>
         )}
-        <button type="button" onClick={onUseWatchDistance} className={`${QUIET_TEXT} ${LINK}`}>
+        <button type="button" onClick={onUseWatchDistance} className={classMerge(QUIET_TEXT, LINK)}>
           Use watch distance
         </button>
       </div>
@@ -76,18 +77,18 @@ export function CourseNotice(props: Props) {
 
   const markers = `${units === "km" ? "km" : "mile"} markers`;
   return (
-    <div className={`${ROW} border-zinc-400 dark:border-zinc-500`}>
+    <div className={classMerge(ROW, "border-zinc-400 dark:border-zinc-500")}>
       {distanceError ? (
         <>
           <DistanceCorrection distanceError={distanceError} units={units} />
-          <p className={`max-w-prose ${QUIET_TEXT}`}>
+          <p className={classMerge(QUIET_TEXT, "max-w-prose")}>
             Your watch measured {formatDistance(Math.abs(distanceError.watchDistanceM - distanceError.officialDistanceM), units)}{" "}
             {units} {distanceError.watchDistanceM > distanceError.officialDistanceM ? "more" : "less"} than the course. Snap your run
             to the course line for splits that match the {markers}.
           </p>
         </>
       ) : (
-        <p className={`max-w-prose ${QUIET_TEXT}`}>
+        <p className={classMerge(QUIET_TEXT, "max-w-prose")}>
           This looks like the {libraryCourseName}. Snapping to its course lines splits up with the {markers}.
         </p>
       )}
@@ -96,7 +97,7 @@ export function CourseNotice(props: Props) {
           <button type="button" onClick={onUseLibraryCourse} className={PRIMARY_BUTTON}>
             Snap to {libraryCourseName} course
           </button>
-          <FileInputLabel accept=".gpx" onFile={onCourseFile} className={`${QUIET_TEXT} ${LINK}`}>
+          <FileInputLabel accept=".gpx" onFile={onCourseFile} className={classMerge(QUIET_TEXT, LINK)}>
             Upload a course GPX
           </FileInputLabel>
         </>

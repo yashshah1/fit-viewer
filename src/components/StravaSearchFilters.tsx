@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { classMerge } from "@/lib/classMerge";
 import { parseDuration } from "@/lib/format";
 import type { ActivityFilters } from "@/lib/strava/types";
 import { METRES_PER_UNIT, type Units } from "@/lib/units";
@@ -62,7 +63,7 @@ export function StravaSearchFilters({ inputs, onChange, presentSportTypes, units
           onChange={(event) => onChange({ ...inputs, name: event.target.value })}
           placeholder="Search names"
           aria-label="Search activity names"
-          className={`${INPUT_CLASS_NAME} w-full sm:w-56`}
+          className={classMerge(INPUT_CLASS_NAME, "w-full sm:w-56")}
         />
         <RangeField label={`Distance ${units}`}>
           <NumberInput label={`Minimum distance in ${units}`} value={inputs.minDistance} onChange={(minDistance) => onChange({ ...inputs, minDistance })} />
@@ -85,11 +86,12 @@ export function StravaSearchFilters({ inputs, onChange, presentSportTypes, units
               type="button"
               aria-pressed={selected.includes(sportType)}
               onClick={() => toggleSportType(sportType)}
-              className={`rounded-full border px-3 py-0.5 ${
+              className={classMerge(
+                "rounded-full border px-3 py-0.5",
                 selected.includes(sportType)
                   ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900"
-                  : "border-zinc-300 text-zinc-600 hover:border-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
-              }`}
+                  : "border-zinc-300 text-zinc-600 hover:border-zinc-500 dark:border-zinc-700 dark:text-zinc-400",
+              )}
             >
               {sportTypeLabel(sportType)}
             </button>
@@ -123,7 +125,7 @@ function NumberInput({ label, value, onChange }: { label: string; value: string;
       value={value}
       onChange={(event) => onChange(event.target.value)}
       aria-label={label}
-      className={`${INPUT_CLASS_NAME} w-20 tabular-nums`}
+      className={classMerge(INPUT_CLASS_NAME, "w-20 tabular-nums")}
     />
   );
 }
@@ -151,7 +153,7 @@ function DurationInput({ label, onCommit }: { label: string; onCommit: (duration
       aria-label={label}
       aria-invalid={isInvalid}
       title="h:mm or h:mm:ss"
-      className={`${INPUT_CLASS_NAME} w-20 tabular-nums aria-invalid:border-red-500`}
+      className={classMerge(INPUT_CLASS_NAME, "w-20 tabular-nums aria-invalid:border-red-500")}
     />
   );
 }

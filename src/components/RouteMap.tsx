@@ -8,6 +8,7 @@ import { CircleMarker, MapContainer, Polyline, TileLayer, useMap, useMapEvents }
 import { pathBetween, positionAtDistance, type LatLon } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
+import { classMerge } from "@/lib/classMerge";
 import { comparisonPathBetween, comparisonRangeOnTrack, type Comparison } from "@/lib/compare/comparison";
 import type { TrackPoint } from "@/lib/track";
 import { useStoredState } from "./useStoredState";
@@ -181,7 +182,10 @@ export default function RouteMap({
               role="radio"
               aria-checked={option.id === basemap.id}
               onClick={() => setBasemapId(option.id)}
-              className={`px-2 py-1 ${option.id === basemap.id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-700 dark:text-zinc-300"}`}
+              className={classMerge(
+                "px-2 py-1",
+                option.id === basemap.id ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-700 dark:text-zinc-300",
+              )}
             >
               {option.label}
             </button>

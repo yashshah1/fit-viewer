@@ -1,5 +1,6 @@
 import type { BeerMile } from "@/lib/analysis/beerMile";
 import type { LapSpread } from "@/lib/analysis/lapSpread";
+import { classMerge } from "@/lib/classMerge";
 import { formatDuration } from "@/lib/format";
 import { RaceMarker, type RaceMark } from "./RaceMarker";
 
@@ -14,7 +15,10 @@ export function HalvesSummary({ splits }: { splits: HalvesSplit[] }) {
         return (
           <p
             key={race?.label ?? "race"}
-            className={`flex flex-wrap items-baseline gap-x-3 text-sm font-medium ${isNegativeSplit ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-600 dark:text-zinc-400"}`}
+            className={classMerge(
+              "flex flex-wrap items-baseline gap-x-3 text-sm font-medium",
+              isNegativeSplit ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-600 dark:text-zinc-400",
+            )}
           >
             {race && <RaceMarker race={race} />}
             <span>

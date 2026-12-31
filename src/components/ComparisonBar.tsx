@@ -1,3 +1,4 @@
+import { classMerge } from "@/lib/classMerge";
 import { formatDuration } from "@/lib/format";
 
 /** The longest bar on each side; the biggest margin in the table gets it, the rest scale down. */
@@ -25,7 +26,7 @@ export function ComparisonBar({ fasterBySec, scaleSec, referenceLabel, label }: 
   const barPx = Math.max(2, (marginSec / Math.max(scaleSec, 1)) * MAX_BAR_PX);
   const bar = (
     <span
-      className={`inline-block h-2.5 ${isReferenceFaster ? "rounded-l" : "rounded-r"}`}
+      className={classMerge("inline-block h-2.5", isReferenceFaster ? "rounded-l" : "rounded-r")}
       style={{ width: barPx, background: `var(${isReferenceFaster ? "--chart-series" : "--chart-series-2"})` }}
     />
   );

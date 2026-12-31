@@ -6,6 +6,7 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useMemo, useState, type PointerEvent } from "react";
 import { GRID_STEP_M, smoothedAltitudeGrid } from "@/lib/analysis/altitudeGrid";
 import { niceTicks } from "@/lib/chart/scale";
+import { classMerge } from "@/lib/classMerge";
 import type { PlanLeg } from "@/lib/plan/planLegs";
 import { clockAtDistance, legAtDistance, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
 import type { TrackPoint } from "@/lib/track";
@@ -57,7 +58,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
   return (
     <div>
       <div
-        className={`relative h-20 sm:h-32 ${onAddGel ? "cursor-copy" : ""}`}
+        className={classMerge("relative h-20 sm:h-32", onAddGel && "cursor-copy")}
         onPointerMove={(event) => hover(distanceUnder(event))}
         onPointerLeave={() => hover(null)}
         onClick={(event) => onAddGel?.(distanceUnder(event))}
@@ -80,7 +81,7 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
             <span
               key={leg.id}
               title={`Aid station at ${formatPlace(leg.startDistanceM, units)}`}
-              className={`absolute inset-y-0 -translate-x-1/2 text-xs ${leg.id === highlightedLegId ? "" : "text-muted"}`}
+              className={classMerge("absolute inset-y-0 -translate-x-1/2 text-xs", leg.id !== highlightedLegId && "text-muted")}
               style={{ left: `${shareAt(leg.startDistanceM) * 100}%` }}
             >
               <FontAwesomeIcon icon={faBottleWater} />
@@ -98,9 +99,10 @@ export function PlanCourse({ track, planned, gels, raceSec, units, highlightedLe
           <>
             <span className="absolute inset-y-0 w-px bg-(--foreground)" style={{ left: `${shareAt(hoveredM) * 100}%` }} />
             <span
-              className={`pointer-events-none absolute top-0 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs text-white dark:bg-zinc-100 dark:text-zinc-900 ${
-                shareAt(hoveredM) > 0.5 ? "-translate-x-full -ml-2" : "ml-2"
-              }`}
+              className={classMerge(
+                "pointer-events-none absolute top-0 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs text-white dark:bg-zinc-100 dark:text-zinc-900",
+                shareAt(hoveredM) > 0.5 ? "-translate-x-full -ml-2" : "ml-2",
+              )}
               style={{ left: `${shareAt(hoveredM) * 100}%` }}
             >
               Add a gel at {formatPlace(hoveredM, units)}, {formatClock(clockAtDistance(planned, hoveredM), raceSec)} in

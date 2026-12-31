@@ -3,6 +3,7 @@
 import { faPlus, faRotateLeft, faXmark } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { useState } from "react";
+import { classMerge } from "@/lib/classMerge";
 import { formatDuration } from "@/lib/format";
 import { maxChangeSec, type Gel, type PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, METRES_PER_UNIT, type Units } from "@/lib/units";
@@ -52,7 +53,7 @@ export function PlanLegRow(props: Props) {
     <li
       onPointerEnter={() => onHover(leg.id)}
       onPointerLeave={() => onHover(null)}
-      className={`border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800 ${isHighlighted ? "bg-zinc-100 dark:bg-zinc-900" : ""}`}
+      className={classMerge("border-b border-zinc-200 px-2 py-2.5 dark:border-zinc-800", isHighlighted && "bg-zinc-100 dark:bg-zinc-900")}
     >
       <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 md:gap-x-4 md:grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,18rem)_9rem_11rem]">
         <span className="tabular-nums text-muted" title="Race clock when you get here">
@@ -69,7 +70,7 @@ export function PlanLegRow(props: Props) {
                 onCommit={(text) => aidControls.onMove(leg.id, Number(text))}
                 inputMode="decimal"
                 aria-label={`Where this aid station is, in ${units}`}
-                className={`w-16 tabular-nums ${QUIET_INPUT}`}
+                className={classMerge(QUIET_INPUT, "w-16 tabular-nums")}
               />
             </label>
           ) : (
@@ -170,7 +171,7 @@ function NoteInput({ note, onNoteChange, label }: { note: string; onNoteChange: 
       placeholder="Fill both bottles, poles out, keep it easy…"
       onChange={(event) => onNoteChange(event.target.value)}
       onBlur={() => note.trim() === "" && onNoteChange(null)}
-      className={`-ml-2 w-full ${QUIET_INPUT}`}
+      className={classMerge(QUIET_INPUT, "-ml-2 w-full")}
     />
   );
 }
@@ -200,7 +201,7 @@ function GelLine({ gel: { clockSec, ...gel }, raceSec, units, onChange, onRemove
           onCommit={moveTo}
           inputMode="decimal"
           aria-label={`Where to take this gel, in ${units}`}
-          className={`w-16 tabular-nums ${QUIET_INPUT}`}
+          className={classMerge(QUIET_INPUT, "w-16 tabular-nums")}
         />
       </label>
       <input
@@ -208,9 +209,9 @@ function GelLine({ gel: { clockSec, ...gel }, raceSec, units, onChange, onRemove
         aria-label="Note on this gel"
         placeholder="Which one, with water, caffeine…"
         onChange={(event) => onChange({ ...gel, note: event.target.value })}
-        className={`order-last -ml-2 min-w-0 basis-full sm:order-none sm:ml-0 sm:flex-1 sm:basis-0 ${QUIET_INPUT}`}
+        className={classMerge(QUIET_INPUT, "order-last -ml-2 min-w-0 basis-full sm:order-none sm:ml-0 sm:flex-1 sm:basis-0")}
       />
-      <button type="button" onClick={() => onRemove(gel.id)} aria-label="Remove this gel" className={`ml-auto ${ROW_BUTTON}`}>
+      <button type="button" onClick={() => onRemove(gel.id)} aria-label="Remove this gel" className={classMerge(ROW_BUTTON, "ml-auto")}>
         <FontAwesomeIcon icon={faXmark} />
       </button>
     </li>

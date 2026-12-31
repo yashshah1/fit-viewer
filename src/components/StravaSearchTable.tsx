@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { classMerge } from "@/lib/classMerge";
 import type { ActivitySummary } from "@/lib/strava/types";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, paceInUnits, type Units } from "@/lib/units";
@@ -69,7 +70,7 @@ function ActivityRow({ activity, units, onPick }: { activity: ActivitySummary; u
       <td className={mutedCell}>{formatDistance(activity.distanceM, units)}</td>
       <td className="whitespace-nowrap py-2 pl-3 text-right font-semibold">{formatDuration(activity.elapsedSec)}</td>
       <td className={mutedCell}>{formatPace(activity, units)}</td>
-      <td className={`${mutedCell} pr-1`}>{Math.round(activity.elevationGainM)}</td>
+      <td className={classMerge(mutedCell, "pr-1")}>{Math.round(activity.elevationGainM)}</td>
     </tr>
   );
 }

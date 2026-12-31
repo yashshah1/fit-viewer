@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
+import { classMerge } from "@/lib/classMerge";
 import { TrackDropzone } from "./TrackDropzone";
 import type { StravaAthlete } from "./useStravaAthlete";
 
@@ -42,7 +43,7 @@ export function StartChooser({ athlete, onDisconnect, onFile, isCollapsible, isO
           onClick={() => onOpenChange(!isOpen)}
           className="flex items-center gap-2 self-start rounded-md border border-zinc-200 px-3 py-1.5 text-sm text-zinc-700 hover:border-zinc-400 dark:border-zinc-800 dark:text-zinc-300 dark:hover:border-zinc-600"
         >
-          <span aria-hidden className={`inline-block transition-transform ${isOpen ? "rotate-90" : ""}`}>
+          <span aria-hidden className={classMerge("inline-block transition-transform", isOpen && "rotate-90")}>
             ▸
           </span>
           Load another race

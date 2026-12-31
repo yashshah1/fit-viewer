@@ -1,6 +1,7 @@
 "use client";
 
 import { OFFICIAL_DISTANCE_M, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
+import { classMerge } from "@/lib/classMerge";
 import { formatDistance, type Units } from "@/lib/units";
 import { FileInputLabel } from "./FileInputLabel";
 
@@ -127,7 +128,8 @@ export function SegmentedControl<T extends string>({
 }
 
 function optionClassName(isSelected: boolean): string {
-  return `rounded px-3 py-1 tabular-nums ${
-    isSelected ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 dark:text-zinc-400"
-  }`;
+  return classMerge(
+    "rounded px-3 py-1 tabular-nums",
+    isSelected ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900" : "text-zinc-600 dark:text-zinc-400",
+  );
 }

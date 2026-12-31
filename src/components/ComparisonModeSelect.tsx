@@ -1,5 +1,6 @@
 "use client";
 
+import { classMerge } from "@/lib/classMerge";
 import type { SharedRoute } from "@/lib/compare/crop";
 
 /** How to compare two races that share only part of their route: cropped to it, whole over just it, or as different courses. */
@@ -36,7 +37,7 @@ export function ComparisonModeSelect<Mode extends string>({
       aria-label={label}
       value={mode}
       onChange={(event) => onChange(event.target.value as Mode)}
-      className={`min-w-0 max-w-full rounded-md border px-2 py-1 ${className}`}
+      className={classMerge("min-w-0 max-w-full rounded-md border px-2 py-1", className)}
     >
       {options.map((option) => (
         <option key={option.mode} value={option.mode}>

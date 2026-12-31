@@ -16,6 +16,7 @@ import type { Segment, Span } from "@/lib/analysis/segment";
 import type { DistanceRange } from "@/lib/analysis/selection";
 import { axisView, gridStep, nearestOnGrid, type ChartAxis, type RacePoint } from "@/lib/chart/chartAxis";
 import { blendSamples, type ChartSample } from "@/lib/chart/chartSamples";
+import { classMerge } from "@/lib/classMerge";
 import { alignmentNote, comparisonTimeForSpan, type Comparison } from "@/lib/compare/comparison";
 import { comparisonDistanceDuring, sameTimeNote, type SameTime } from "@/lib/compare/sameTime";
 import { niceTicks, durationTicks, robustExtent } from "@/lib/chart/scale";
@@ -598,7 +599,7 @@ export function RaceChart({
 function TooltipRow({ colorVar, value, label, isArea }: { colorVar: string; value: string; label: string; isArea?: boolean }) {
   return (
     <p className="flex items-center gap-2 tabular-nums">
-      <span className={`inline-block w-3 ${isArea ? "h-2 rounded-sm" : "h-0.5"}`} style={{ background: `var(${colorVar})` }} />
+      <span className={classMerge("inline-block w-3", isArea ? "h-2 rounded-sm" : "h-0.5")} style={{ background: `var(${colorVar})` }} />
       <span className="font-semibold">{value}</span>
       <span className="text-muted">{label}</span>
     </p>

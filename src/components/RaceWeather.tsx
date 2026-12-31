@@ -3,6 +3,7 @@
 import { faWind } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Fragment, Suspense, use, useEffect, useId, useMemo, useRef, useState } from "react";
+import { classMerge } from "@/lib/classMerge";
 import type { ParsedRace } from "@/lib/track";
 import { describeConditions, fetchRaceConditions, openMeteoUrl, raceWindow, type RaceConditions, type RaceWindow } from "@/lib/weather/raceWeather";
 
@@ -89,7 +90,7 @@ export function WeatherPopover({ conditions }: { conditions: RaceConditions }) {
         id={panelId}
         role="region"
         aria-label="Race weather"
-        className={`${isPinned ? "block" : "hidden group-focus-within:block group-hover:block"} absolute left-0 top-full z-[1001] pt-1.5`}
+        className={classMerge(isPinned ? "block" : "hidden group-focus-within:block group-hover:block", "absolute left-0 top-full z-[1001] pt-1.5")}
       >
         <div className="w-64 rounded-md border border-floating-border bg-floating p-3 text-sm shadow-sm">
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 tabular-nums">

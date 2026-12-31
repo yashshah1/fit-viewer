@@ -2,6 +2,7 @@
 
 import { faRoute } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { classMerge } from "@/lib/classMerge";
 import { NOTICEABLE_SHORTFALL_M, type DistanceError } from "@/lib/course/courseSuggestion";
 import { formatDistance, type Units } from "@/lib/units";
 import { FileInputLabel } from "./FileInputLabel";
@@ -25,7 +26,7 @@ type Props = {
 };
 
 const QUIET = "text-zinc-500 dark:text-zinc-400";
-const LINK = `${QUIET} underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100`;
+const LINK = classMerge(QUIET, "underline underline-offset-2 hover:text-zinc-900 dark:hover:text-zinc-100");
 /** Outlined like the comparison's other actions, so an offer in each row doesn't outweigh the times beside it. */
 const SNAP_BUTTON =
   "rounded-md border border-zinc-400 px-2 py-0.5 font-medium text-zinc-800 hover:bg-zinc-100 dark:border-zinc-500 dark:text-zinc-100 dark:hover:bg-zinc-800";
@@ -46,7 +47,7 @@ export function CourseStatus(props: Props) {
         <FileInputLabel accept=".gpx" onFile={onCourseFile} className={LINK}>
           Upload another GPX
         </FileInputLabel>
-        <button type="button" onClick={onClearProblem} aria-label="Dismiss" className={`${QUIET} hover:text-zinc-900 dark:hover:text-zinc-100`}>
+        <button type="button" onClick={onClearProblem} aria-label="Dismiss" className={classMerge(QUIET, "hover:text-zinc-900 dark:hover:text-zinc-100")}>
           ✕
         </button>
       </span>
@@ -79,7 +80,7 @@ export function CourseStatus(props: Props) {
   return (
     <span className={cell}>
       {distanceError && (
-        <s className={`${QUIET} tabular-nums`} title="Distance measured by the watch">
+        <s className={classMerge(QUIET, "tabular-nums")} title="Distance measured by the watch">
           {formatDistance(distanceError.watchDistanceM, units)} {units}
         </s>
       )}

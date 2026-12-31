@@ -1,3 +1,4 @@
+import { classMerge } from "@/lib/classMerge";
 import { formatDuration } from "@/lib/format";
 import type { RacePlan, PlannedLeg } from "@/lib/plan/racePlan";
 import { formatDistance, type Units } from "@/lib/units";
@@ -22,7 +23,7 @@ export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units, sta
   const course = planned[planned.length - 1].leg.endDistanceM - planned[0].leg.startDistanceM;
   const gelCount = Object.values(gelsByLeg).flat().length;
   const cell = "border-b border-zinc-400 py-1 pr-3 align-top";
-  const numberCell = `${cell} whitespace-nowrap text-right tabular-nums`;
+  const numberCell = classMerge(cell, "whitespace-nowrap text-right tabular-nums");
 
   return (
     <section className="hidden bg-white text-[10pt] leading-snug text-black print:block">
@@ -47,7 +48,7 @@ export function RaceSheet({ name, planned, raceSec, notes, gelsByLeg, units, sta
           {planned.map((row) => {
             const isAid = row.leg.kind === "aid";
             return (
-              <tr key={row.leg.id} className={`break-inside-avoid ${isAid ? "font-bold" : ""}`}>
+              <tr key={row.leg.id} className={classMerge("break-inside-avoid", isAid && "font-bold")}>
                 <td className={numberCell}>{formatClock(row.arriveSec, raceSec)}</td>
                 {startLocal && <td className={numberCell}>{formatTimeOfDay(startLocal, row.arriveSec)}</td>}
                 <td className={numberCell}>{formatDistance(row.leg.startDistanceM, units, 1)}</td>
