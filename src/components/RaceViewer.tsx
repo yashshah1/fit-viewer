@@ -188,7 +188,8 @@ export function RaceViewer() {
   const comparedToRestore = useRef<StravaPick[]>(parseActivityIds(searchParams.get("compare")).map((id) => ({ id, name: `Activity ${id}` })));
   /** The last activity whose fetch finished, shown or failed; the one in the URL is loading until it gets here. */
   const [settledStravaActivityId, setSettledStravaActivityId] = useState<number | null>(null);
-  const isLoadingStrava = stravaActivityId != null && settledStravaActivityId !== stravaActivityId;
+  const isStravaRaceOpen = stravaActivityId != null && loadedRace?.stravaActivityId === stravaActivityId;
+  const isLoadingStrava = stravaActivityId != null && !isStravaRaceOpen && settledStravaActivityId !== stravaActivityId;
   /** The URL hash describes the view of a race; only the first race loaded after opening the page restores it. */
   const hasReadViewFromUrl = useRef(false);
   /** Set by a restored view until the library has loaded and the course can be fetched. */
@@ -578,8 +579,11 @@ export function RaceViewer() {
 
   const showStravaRace = useEffectEvent((race: LoadedRace) => showRace(race, race.name, race.stravaActivityId));
 
+  const isAlreadyOpen = useEffectEvent((activityId: number) => loadedRace?.stravaActivityId === activityId);
+
   useEffect(() => {
-    if (stravaActivityId == null) return;
+    // Coming back to this page runs this again, and showing the race afresh would drop what it's compared with.
+    if (stravaActivityId == null || isAlreadyOpen(stravaActivityId)) return;
     // Dropping a file meanwhile removes the id from the URL, and that race must not be replaced when this resolves.
     let isCurrent = true;
     fetchStravaRace(stravaActivityId)
