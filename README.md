@@ -8,7 +8,7 @@ Drop a Garmin `.fit` or `.gpx` export of a half or full marathon into the page t
 
 Each split can be measured on the watch's recorded distance or scaled to the official race distance. Hovering a split highlights that part of the course on an OpenStreetMap map.
 
-Compare a race with up to five others at once: other years, other runners, or a ghost at a pace you choose. Races on the same course are lined up by GPS position, so every split, and the gap at every point, compares the same stretch of road.
+Compare a race with up to five others at once: other years, other runners, or a ghost at a pace you choose. Races on the same course are lined up by GPS position, so every split, and the gap at every point, compares the same stretch of road. Or compare them at the same race time and press play to watch every runner move over the map, with the order as it changes.
 
 At `/plan` you can turn a race into a plan for the next one. Start from a race you've run, and every climb, descent and aid station gets a slider for going faster or slower than last time, against a goal time. Or start from the GPX of a course you haven't run: the plan begins at an even effort for your goal, with the race's aid stations typed in and the forecast's heat allowed for. Add gels and notes, then print it as a race-day sheet.
 

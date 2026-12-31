@@ -15,6 +15,8 @@ const SHORTCUTS: [keys: string, action: string][] = [
   ["← →", "Move along the course (chart focused)"],
   ["Shift + ← →", "Jump a whole km or mile, or 5 minutes when comparing by time"],
   ["[  ]", "Start or end the selection at the cursor"],
+  ["Space", "Play or pause the race, when comparing at the same time"],
+  ["Click on chart", "Move the replay to that moment"],
   ["?", "Show this list"],
 ];
 

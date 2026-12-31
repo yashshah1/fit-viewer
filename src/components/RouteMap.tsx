@@ -52,6 +52,8 @@ type Props = {
   comparisonCursors: (MapCursor & { id: string })[];
   /** The stretch the chart is zoomed to; the map frames it too. Null frames the whole course. */
   focusRange: DistanceRange | null;
+  /** Something sits over the map's left side, so this race's course is framed clear of it. */
+  isLeftCovered: boolean;
 };
 
 /** `maxZoom` is the deepest level the tile server draws; framing a short stretch never zooms past it. */
@@ -116,6 +118,7 @@ export default function RouteMap({
   hoveredDistanceM,
   comparisonCursors,
   focusRange,
+  isLeftCovered,
 }: Props) {
   const [userMovedAtReset, setUserMovedAtReset] = useState<number | null>(null);
   // A reset reframes the map, so a move from before it no longer counts.
@@ -126,7 +129,7 @@ export default function RouteMap({
   const sameMapComparisons = useMemo(() => comparisons.filter(({ id, isSameCourse }) => isSameCourse && id !== "ghost"), [comparisons]);
   const focused = comparisons.find(({ id }) => id === focusedId) ?? null;
   // Reframes when a race on this map starts being compared, since it may have run somewhere this race didn't.
-  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}:${sameMapComparisons.map(({ id }) => id).join()}`;
+  const frameKey = `${focusRange ? `${focusRange.startDistanceM}-${focusRange.endDistanceM}` : "course"}:${resetCount}:${sameMapComparisons.map(({ id }) => id).join()}:${isLeftCovered}`;
   const ownMapComparison = useMemo(() => (focused && !focused.isSameCourse && hasGps(focused.track) ? focused : null), [focused]);
   // The compared race's own map works on its own distance axis.
   const comparisonHighlight = useMemo(
@@ -161,6 +164,7 @@ export default function RouteMap({
           focusRange={focusRange}
           comparisons={sameMapComparisons}
           highlightedComparison={sameMapComparisons.find(({ id }) => id === focusedId) ?? null}
+          isLeftCovered={isLeftCovered}
         />
         {ownMapComparison && (
           <RoutePanel
@@ -173,6 +177,7 @@ export default function RouteMap({
             focusRange={comparisonFocusRange}
             comparisons={NO_COMPARISONS}
             highlightedComparison={null}
+            isLeftCovered={false}
           />
         )}
       </div>
@@ -229,6 +234,7 @@ type PanelProps = {
   comparisons: EntrantComparison[];
   /** The one of them whose stretch is highlighted beside this race's. */
   highlightedComparison: EntrantComparison | null;
+  isLeftCovered: boolean;
   /** Names what's framed; the map reframes only when it changes. */
   frameKey: string;
   onUserMove: () => void;
@@ -246,6 +252,7 @@ function RoutePanel({
   focusRange,
   comparisons,
   highlightedComparison: comparison,
+  isLeftCovered,
   frameKey,
   onUserMove,
 }: PanelProps) {
@@ -294,7 +301,7 @@ function RoutePanel({
       >
         <ResizeWithContainer isFramingRef={isFramingRef} />
         <ScrollAndPinchToZoom />
-        <FrameOnChange path={focusPath ?? framePath} frameKey={frameKey} isFramingRef={isFramingRef} />
+        <FrameOnChange path={focusPath ?? framePath} frameKey={frameKey} isLeftCovered={isLeftCovered} isFramingRef={isFramingRef} />
         <WatchUserMoves isFramingRef={isFramingRef} onUserMove={onUserMove} />
         <TileLayer key={basemap.id} attribution={basemap.attribution} url={basemap.url} className={basemap.className} maxZoom={basemap.maxZoom} />
         {/* Under this race's line even when added later, so other routes only show where they took another way. */}
@@ -357,12 +364,25 @@ type FramingRef = { current: boolean };
 
 /** Left free around a framed path, both sides together. */
 const FRAME_PADDING_PX = 48;
+/** The zoom buttons and about the width of the replay's panel. A map narrower than `MIN_WIDTH_TO_CLEAR_PX` has no room to spare for it. */
+const COVERED_LEFT_PX = 220;
+const MIN_WIDTH_TO_CLEAR_PX = 500;
 
 /**
  * Fits the path in view. `frameKey` names what's framed (a stretch or the whole course, plus the reset count), and the map only
  * reframes when it changes, so a re-render with the same stretch never undoes the user's own zooming.
  */
-function FrameOnChange({ path, frameKey, isFramingRef }: { path: LatLon[]; frameKey: string; isFramingRef: FramingRef }) {
+function FrameOnChange({
+  path,
+  frameKey,
+  isLeftCovered,
+  isFramingRef,
+}: {
+  path: LatLon[];
+  frameKey: string;
+  isLeftCovered: boolean;
+  isFramingRef: FramingRef;
+}) {
   const map = useMap();
   /** On a phone the map starts behind the Chart tab, with no size to fit a route into until it's opened. */
   const isWaitingForSize = useRef(false);
@@ -373,10 +393,12 @@ function FrameOnChange({ path, frameKey, isFramingRef }: { path: LatLon[]; frame
     isWaitingForSize.current = Math.min(widthPx, heightPx) <= FRAME_PADDING_PX;
     if (isWaitingForSize.current) return;
     const bounds = latLngBounds(path);
-    const fittingZoom = map.getBoundsZoom(bounds, false, point(FRAME_PADDING_PX, FRAME_PADDING_PX));
+    const coveredPx = isLeftCovered && widthPx >= MIN_WIDTH_TO_CLEAR_PX ? COVERED_LEFT_PX : 0;
+    const fittingZoom = map.getBoundsZoom(bounds, false, point(FRAME_PADDING_PX + coveredPx, FRAME_PADDING_PX));
+    const center = map.unproject(map.project(bounds.getCenter(), fittingZoom).subtract(point(coveredPx / 2, 0)), fittingZoom);
     // Without animation Leaflet fires its move events during setView, while the flag is up.
     isFramingRef.current = true;
-    map.setView(bounds.getCenter(), fittingZoom, { animate: false });
+    map.setView(center, fittingZoom, { animate: false });
     isFramingRef.current = false;
   });
   useEffect(() => frame(), [frameKey]);

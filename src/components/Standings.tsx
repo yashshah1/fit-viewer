@@ -2,7 +2,7 @@ import { faFlagCheckered } from "@fortawesome/free-solid-svg-icons";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import type { Standing } from "@/lib/compare/standings";
 import { formatDuration } from "@/lib/format";
-import { RaceMarker, type RaceMark } from "./RaceMarker";
+import type { RaceMark } from "./RaceMarker";
 
 /** Who was ahead at one moment of the race clock, the leader first. Finishers show a flag. */
 export function Standings({ standings, raceById }: { standings: Standing[]; raceById: Map<string, RaceMark> }) {
@@ -11,9 +11,7 @@ export function Standings({ standings, raceById }: { standings: Standing[]; race
       {standings.map(({ id, behindSec, finishedSec }, index) => (
         <li key={id} className="contents">
           <span className="text-right text-muted">{index + 1}</span>
-          <span className="max-w-32 truncate [&_span]:text-xs">
-            <RaceMarker race={raceById.get(id)!} />
-          </span>
+          <RaceName race={raceById.get(id)!} />
           <span className="flex items-baseline justify-end gap-1.5 text-right">
             {finishedSec != null && <FontAwesomeIcon icon={faFlagCheckered} title="Finished" className="self-center text-muted" />}
             {gapText(index, behindSec, finishedSec)}
@@ -21,6 +19,16 @@ export function Standings({ standings, raceById }: { standings: Standing[]; race
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Like `RaceMarker`, but short, since the list lies over the map. */
+function RaceName({ race }: { race: RaceMark }) {
+  return (
+    <span title={race.label} className="flex min-w-0 items-baseline gap-2 font-medium">
+      <span className="inline-block h-0.5 w-4 shrink-0 self-center" style={{ background: `var(${race.colorVar})` }} />
+      <span className="max-w-24 truncate">{race.label}</span>
+    </span>
   );
 }
 

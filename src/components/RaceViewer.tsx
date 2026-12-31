@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { analyzeRace, detectRaceType, isTrackRace, type DistanceMode, type RaceType } from "@/lib/analysis/analyzeRace";
 import type { BeerMile } from "@/lib/analysis/beerMile";
 import type { Halves } from "@/lib/analysis/halves";
+import { distanceAtTime } from "@/lib/analysis/interpolate";
 import type { Segment } from "@/lib/analysis/segment";
 import { withStats } from "@/lib/analysis/segmentStats";
 import { selectionSegment, type DistanceRange } from "@/lib/analysis/selection";
@@ -40,6 +41,7 @@ import { PANEL_LABELS, RaceChart, type ChartStyle, type PanelKey } from "./RaceC
 import { RaceControls, SegmentedControl } from "./RaceControls";
 import { RaceWeather } from "./RaceWeather";
 import type { RaceMark } from "./RaceMarker";
+import { ReplayPanel } from "./ReplayPanel";
 import { RouteQuestionPrompt } from "./RouteQuestionPrompt";
 import { BeerSummary, HalvesSummary, LapSpreadSummary, type HalvesSplit } from "./HalvesSummary";
 import { DEFAULT_COLUMN_ORDER, SegmentTable, type ColumnKey, type SegmentTab } from "./SegmentTable";
@@ -58,6 +60,7 @@ import { setPlanSource } from "./plan/planSource";
 import { useEntrants, type StravaPick } from "./useEntrants";
 import { useGlobalShortcuts } from "./useGlobalShortcuts";
 import { useRaceCourse } from "./useRaceCourse";
+import { useReplay } from "./useReplay";
 import { useStoredState } from "./useStoredState";
 
 // Leaflet reads `window` when imported, so the map can only render in the browser.
@@ -321,6 +324,27 @@ export function RaceViewer() {
     return isSameTime ? raceClockAxis(analysis.measuredTrack, samples) : distanceAxis(samples);
   }, [analysis, samples, isSameTime, clockEndSec]);
 
+  const replay = useReplay(
+    analysis && clockEndSec != null && clockEndSec > analysis.measuredTrack[0].elapsedSec
+      ? { startSec: analysis.measuredTrack[0].elapsedSec, endSec: clockEndSec }
+      : null,
+  );
+  const replayCursor = useMemo(
+    () => analysis && replay.clockSec != null ? { elapsedSec: replay.clockSec, distanceM: distanceAtTime(analysis.measuredTrack, replay.clockSec) } : null,
+    [analysis, replay.clockSec],
+  );
+
+  // A pointer left resting on the chart would otherwise hold the view at its own moment while the race plays on.
+  function toggleReplay() {
+    setCursor(null);
+    replay.toggle();
+  }
+
+  function moveReplayTo({ elapsedSec }: RacePoint) {
+    setCursor(null);
+    replay.seek(elapsedSec);
+  }
+
   /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
   function zoomChart(factor: number) {
     if (!samples || samples.length < 2) return;
@@ -335,6 +359,7 @@ export function RaceViewer() {
     "+": () => zoomChart(ZOOM_STEP),
     "=": () => zoomChart(ZOOM_STEP),
     "-": () => zoomChart(1 / ZOOM_STEP),
+    ...(isSameTime ? { " ": toggleReplay } : {}),
   });
 
   /** The focused entrant's comparison, for everything with room for only one. */
@@ -449,8 +474,9 @@ export function RaceViewer() {
   // Highlights overlap and terrain sections vary wildly in length, so other tabs fall back to the splits.
   const barTab = activeTab?.isSequential ? activeTab : tabs.find((tab) => tab.id === "splits");
   const bars = chartStyle === "bars" ? (barTab?.segments.filter((segment) => segment.id !== "selection") ?? null) : null;
-  // Bars are hovered a whole row at a time, so there's no single point to mark.
-  const visibleCursor = bars ? null : cursor;
+  // Hovering a paused replay looks at another moment without moving it. Bars are hovered a whole row at a time,
+  // so there's no single point to mark.
+  const visibleCursor = (bars ? null : cursor) ?? replayCursor;
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
@@ -823,11 +849,14 @@ export function RaceViewer() {
               hoveredDistanceM={visibleCursor?.distanceM ?? null}
               comparisonCursors={visibleCursor ? cursorsOf(comparisons, visibleCursor, compareBy) : []}
               focusRange={mapFocusRange ?? zoomRange}
+              isLeftCovered={isSameTime}
             />
-            {standings && (
-              // Above Leaflet's panes and controls, clear of its credits and a second map's label.
-              <div className="pointer-events-none absolute bottom-9 left-2 z-[1000] rounded-md border border-floating-border bg-floating/95 px-2.5 py-1.5 shadow-sm">
-                <Standings standings={standings} raceById={raceMarks} />
+            {isSameTime && (
+              // Above Leaflet's panes, beside its zoom buttons, and on a phone below the map styles.
+              <div className="absolute left-12 top-11 z-[1000] sm:top-2">
+                <ReplayPanel replay={replay} onToggle={toggleReplay} shownSec={visibleCursor ? visibleCursor.elapsedSec - analysis.measuredTrack[0].elapsedSec : null}>
+                  {standings && <Standings standings={standings} raceById={raceMarks} />}
+                </ReplayPanel>
               </div>
             )}
           </>
@@ -869,7 +898,9 @@ export function RaceViewer() {
                   sameTimes={sameTimes}
                   raceName={openRace.name}
                   cursor={visibleCursor}
-                  onCursorChange={setCursor}
+                  isCursorReplay={visibleCursor != null && visibleCursor === replayCursor}
+                  onCursorChange={(moment) => !replay.isPlaying && setCursor(moment)}
+                  onPickMoment={isSameTime ? moveReplayTo : undefined}
                   bars={bars}
                   onHoverSegment={setHoveredSegmentId}
                   beers={analysis.beerMile?.legs.filter((leg) => leg.beerMileLeg === "beer") ?? []}

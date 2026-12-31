@@ -46,7 +46,11 @@ type Props = {
   sameTimes: Map<string, SameTime> | null;
   raceName: string;
   cursor: RacePoint | null;
+  /** The cursor is a replay's rather than the pointer's, so no tooltip follows it over the chart. */
+  isCursorReplay: boolean;
   onCursorChange: (cursor: RacePoint | null) => void;
+  /** A click that isn't a drag, for moving a replay to that moment. */
+  onPickMoment?: (moment: RacePoint) => void;
   /** Rows to draw as one bar each instead of lines, such as laps; null draws lines. */
   bars: Segment[] | null;
   onHoverSegment: (segmentId: string | null) => void;
@@ -233,7 +237,9 @@ export function RaceChart({
   sameTimes,
   raceName,
   cursor,
+  isCursorReplay,
   onCursorChange,
+  onPickMoment,
   bars,
   onHoverSegment,
   beers,
@@ -354,8 +360,9 @@ export function RaceChart({
     if (range.endDistanceM > range.startDistanceM) onSelectionChange(range);
   }
 
-  function handlePointerUp() {
+  function handlePointerUp(event: PointerEvent<SVGRectElement>) {
     if (draftSelection) select(draftSelection);
+    else if (dragStart.current) onPickMoment?.(pointAtPointer(event));
     dragStart.current = null;
     setDraftSelection(null);
   }
@@ -591,7 +598,7 @@ export function RaceChart({
             </text>
           ))}
 
-          {!bars && hoveredSample && (
+          {hoveredSample && (
             <line
               x1={sampleX(hoveredSample)}
               x2={sampleX(hoveredSample)}
@@ -631,7 +638,7 @@ export function RaceChart({
             containerWidth={width}
           />
         )}
-        {!bars && hoveredSample && (
+        {!bars && hoveredSample && !isCursorReplay && (
           <ChartTooltip
             sample={hoveredSample}
             clockSec={hoveredSample.elapsedSec - allSamples[0].elapsedSec}
