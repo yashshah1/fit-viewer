@@ -5,27 +5,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { Fragment, Suspense, use, useEffect, useId, useMemo, useRef, useState } from "react";
 import { classMerge } from "@/lib/classMerge";
 import type { ParsedRace } from "@/lib/track";
-import { describeConditions, fetchRaceConditions, openMeteoUrl, raceWindow, type RaceConditions, type RaceWindow } from "@/lib/weather/raceWeather";
-
-/** `unavailable` covers a failed request and a gap in the archive alike: either way there's nothing to show. */
-type ConditionsResult = RaceConditions | "unavailable";
-
-/**
- * Past weather doesn't change, so each race is fetched once per page. A failure stays cached too: the chart
- * re-renders on every hover, and retrying on each one would flood Open-Meteo. Reloading the page retries.
- */
-const conditionsByUrl = new Map<string, Promise<ConditionsResult>>();
-
-function loadConditions(raceTimeAndPlace: RaceWindow): Promise<ConditionsResult> {
-  const url = openMeteoUrl(raceTimeAndPlace);
-  const cached = conditionsByUrl.get(url);
-  if (cached) return cached;
-  const loading = fetchRaceConditions(raceTimeAndPlace)
-    .then((conditions) => conditions ?? ("unavailable" as const))
-    .catch(() => "unavailable" as const);
-  conditionsByUrl.set(url, loading);
-  return loading;
-}
+import { loadConditions } from "@/lib/weather/raceConditions";
+import { describeConditions, raceWindow, type RaceConditions, type RaceWindow } from "@/lib/weather/raceWeather";
 
 /** The race's weather in a few words beside its stats, with the details on hover, focus or click. */
 export function RaceWeather({ race }: { race: ParsedRace }) {
