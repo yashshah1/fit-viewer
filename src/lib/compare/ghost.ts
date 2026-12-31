@@ -1,4 +1,5 @@
 import { flatEquivalentAt, type GradeProfile } from "@/lib/analysis/gap";
+import { formatDuration } from "@/lib/format";
 import type { TrackPoint } from "@/lib/track";
 
 export type PacingStrategy = "even-pace" | "even-effort" | "negative-split";
@@ -9,6 +10,15 @@ export type GhostPlan = {
   /** How much faster the second half is; only used by "negative-split". */
   negativeSplitSec: number;
 };
+
+export function ghostName(plan: GhostPlan): string {
+  const strategy = {
+    "even-pace": "even pace",
+    "even-effort": "even effort",
+    "negative-split": `negative split by ${formatDuration(plan.negativeSplitSec)}`,
+  }[plan.strategy];
+  return `Ghost ${formatDuration(plan.targetSec)} (${strategy})`;
+}
 
 /**
  * A runner who follows the plan exactly on this race's course. It keeps the route so the map

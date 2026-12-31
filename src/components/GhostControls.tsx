@@ -10,15 +10,6 @@ const STRATEGY_LABELS: Record<PacingStrategy, string> = {
   "negative-split": "Negative split",
 };
 
-export function ghostName(plan: GhostPlan): string {
-  const strategy = {
-    "even-pace": "even pace",
-    "even-effort": "even effort",
-    "negative-split": `negative split by ${formatDuration(plan.negativeSplitSec)}`,
-  }[plan.strategy];
-  return `Ghost ${formatDuration(plan.targetSec)} (${strategy})`;
-}
-
 type Props = {
   plan: GhostPlan;
   onPlanChange: (plan: GhostPlan) => void;

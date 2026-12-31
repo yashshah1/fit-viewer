@@ -1,12 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { ComparisonTotals } from "@/lib/compare/entrant";
 import { formatDuration } from "@/lib/format";
 import { FileInputLabel } from "./FileInputLabel";
 import { RaceMarker } from "./RaceMarker";
-
-/** Each race's time under its short label, usually its year; `scope` says over what, "overall" or a shared stretch. */
-export type ComparisonTotals = { referenceLabel: string; referenceSec: number; label: string; otherSec: number; scope: string };
 
 type Props = {
   totals: ComparisonTotals | null;
