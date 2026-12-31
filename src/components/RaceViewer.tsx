@@ -26,7 +26,7 @@ import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
 import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, routeModeOf, type EntrantComparison, type RaceEntrant } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { MAX_RACES, REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
-import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
+import { comparisonCursorPosition, lastFinishSec, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
 import { fetchLibraryCourse, finishedWhereRunStopped, NO_COURSE, readCourse, withoutProblem } from "@/lib/course/fitCourse";
@@ -291,21 +291,32 @@ export function RaceViewer() {
       ),
     [openRace, isCourseMode, courseTrack, raceType, distanceMode, units],
   );
+  const reference = useMemo(
+    () => openRace && analysis && { race: openRace, analysis, course: isCourseMode ? course : null },
+    [openRace, analysis, isCourseMode, course],
+  );
+  const comparisons = useMemo(() => {
+    if (!reference) return [];
+    const labels = entrantLabels(reference.race, entrants.entrants, entrants.ownLabels);
+    return entrants.entrants.map((other) => compareEntrant(reference, other, labels));
+  }, [reference, entrants.entrants, entrants.ownLabels]);
+  /** By race clock the chart runs until the last runner is in, not just the open race. */
+  const clockEndSec = isSameTime && analysis ? lastFinishSec(analysis.measuredTrack, comparisons) : undefined;
   const samples = useMemo(() => {
     if (!analysis) return null;
     const { beerMile, measuredTrack } = analysis;
     const rawSamples = beerMile
-      ? beerMileChartSamples(measuredTrack, beerMile.legs)
+      ? beerMileChartSamples(measuredTrack, beerMile.legs, BEER_MILE_STEP_SEC, clockEndSec)
       : isSameTime
-        ? clockSamples(measuredTrack, raceClockTimes(measuredTrack))
+        ? clockSamples(measuredTrack, raceClockTimes(measuredTrack, clockEndSec))
         : chartSamples(measuredTrack);
     return isChartSmoothed ? smoothSamples(rawSamples, beerMile ? BEER_MILE_SMOOTHING_RADIUS : SMOOTHING_RADIUS) : rawSamples;
-  }, [analysis, isChartSmoothed, isSameTime]);
+  }, [analysis, isChartSmoothed, isSameTime, clockEndSec]);
   const axis = useMemo(() => {
     if (!analysis || !samples) return null;
-    if (analysis.beerMile) return beerMileAxis(analysis.beerMile.legs);
+    if (analysis.beerMile) return beerMileAxis(analysis.beerMile.legs, clockEndSec);
     return isSameTime ? raceClockAxis(analysis.measuredTrack, samples) : distanceAxis(samples);
-  }, [analysis, samples, isSameTime]);
+  }, [analysis, samples, isSameTime, clockEndSec]);
 
   /** Zooms the chart in or out around the cursor, or the middle of the view when the cursor isn't over it. */
   function zoomChart(factor: number) {
@@ -323,15 +334,6 @@ export function RaceViewer() {
     "-": () => zoomChart(1 / ZOOM_STEP),
   });
 
-  const reference = useMemo(
-    () => openRace && analysis && { race: openRace, analysis, course: isCourseMode ? course : null },
-    [openRace, analysis, isCourseMode, course],
-  );
-  const comparisons = useMemo(() => {
-    if (!reference) return [];
-    const labels = entrantLabels(reference.race, entrants.entrants, entrants.ownLabels);
-    return entrants.entrants.map((other) => compareEntrant(reference, other, labels));
-  }, [reference, entrants.entrants, entrants.ownLabels]);
   /** The focused entrant's comparison, for everything with room for only one. */
   const comparison = useMemo(() => {
     const focused = comparisons.find(({ id }) => id === entrant?.id) ?? null;

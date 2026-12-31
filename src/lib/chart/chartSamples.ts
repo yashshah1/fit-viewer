@@ -71,12 +71,15 @@ export function clockSamples(track: TrackPoint[], timesSec: number[]): ChartSamp
   return samplesAtTimes(track, timesSec, stepSec, (_, index) => paces[index]);
 }
 
-/** Clock times from start to finish, as far apart as the race took on average to cover a step of the distance grid. */
-export function raceClockTimes(track: TrackPoint[]): number[] {
+/**
+ * Clock times from start to finish, as far apart as the race took on average to cover a step of the distance grid.
+ * They carry on to `untilSec` when someone being compared finished later; this race has no readings by then.
+ */
+export function raceClockTimes(track: TrackPoint[], untilSec?: number): number[] {
   const start = track[0];
   const finish = track[track.length - 1];
   const steps = (finish.distanceM - start.distanceM) / CHART_STEP_M;
-  return evenTimes(track, Math.max(1, Math.round((finish.elapsedSec - start.elapsedSec) / steps)));
+  return evenTimes(track, Math.max(1, Math.round((finish.elapsedSec - start.elapsedSec) / steps)), untilSec);
 }
 
 /**
@@ -84,16 +87,19 @@ export function raceClockTimes(track: TrackPoint[]): number[] {
  * a distance grid would skip it, losing the heart rate while drinking. Pace is measured within each
  * lap only, so the beers either side don't slow it.
  */
-export function beerMileChartSamples(track: TrackPoint[], legs: Segment[], stepSec = BEER_MILE_STEP_SEC): ChartSample[] {
-  return samplesAtTimes(track, evenTimes(track, stepSec), stepSec, (elapsedSec) => {
+export function beerMileChartSamples(track: TrackPoint[], legs: Segment[], stepSec = BEER_MILE_STEP_SEC, untilSec?: number): ChartSample[] {
+  return samplesAtTimes(track, evenTimes(track, stepSec, untilSec), stepSec, (elapsedSec) => {
     const leg = legs.find((candidate) => elapsedSec >= candidate.startSec && elapsedSec <= candidate.endSec);
     return leg && leg.beerMileLeg !== "beer" ? lapPaceAt(track, leg, elapsedSec) : undefined;
   });
 }
 
-function evenTimes(track: TrackPoint[], stepSec: number): number[] {
+function evenTimes(track: TrackPoint[], stepSec: number, untilSec = 0): number[] {
   const startSec = track[0].elapsedSec;
-  const count = Math.floor((track[track.length - 1].elapsedSec - startSec) / stepSec) + 1;
+  const finishSec = track[track.length - 1].elapsedSec;
+  // Past this race's finish, one more step reaches the last finisher's, so the chart ends with everyone in.
+  const steps = untilSec > finishSec ? Math.ceil((untilSec - startSec) / stepSec) : Math.floor((finishSec - startSec) / stepSec);
+  const count = steps + 1;
   return Array.from({ length: count }, (_, index) => startSec + index * stepSec);
 }
 
@@ -130,7 +136,7 @@ function movingPaces(track: TrackPoint[], timesSec: number[], stepSec: number): 
   };
   const steps = timesSec.map((elapsedSec) => {
     const nearby = covered(elapsedSec, Math.max(stepSec, MIN_STANDING_WINDOW_SEC));
-    return { ...covered(elapsedSec, stepSec), isStanding: nearby.distanceM < STANDING_SPEED_MPS * nearby.sec };
+    return { ...covered(elapsedSec, stepSec), isStanding: elapsedSec > finishSec || nearby.distanceM < STANDING_SPEED_MPS * nearby.sec };
   });
   const radius = Math.round(Math.max(PACE_WINDOW_STEPS, MIN_PACE_WINDOW_SEC / stepSec) / 2);
   return steps.map(({ isStanding }, index) => {

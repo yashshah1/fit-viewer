@@ -3,7 +3,7 @@ import { trackFromPace, trackFromStretches } from "@/lib/analysis/testTracks";
 import { clockSamples, raceClockTimes } from "@/lib/chart/chartSamples";
 import type { TrackPoint } from "@/lib/track";
 import { buildComparison, buildSharedStretchComparison } from "./comparison";
-import { comparisonCursorPosition, comparisonDistanceAtTime, comparisonDistanceDuring, sameTimeComparison, sameTimeNote } from "./sameTime";
+import { comparisonCursorPosition, comparisonDistanceAtTime, comparisonDistanceDuring, lastFinishSec, sameTimeComparison, sameTimeNote } from "./sameTime";
 import { toLatLon, trackAlong } from "./testRoutes";
 
 const NAMES = { name: "Other", label: "Other", referenceLabel: "This" };
@@ -82,6 +82,24 @@ describe("sameTimeComparison", () => {
     const comparison = { ...buildComparison(reference, reference, NAMES), aligned: [] };
 
     expect(sameTimeComparison(comparison, clockSamples(reference, raceClockTimes(reference)))).toEqual({ gaps: [], samples: [] });
+  });
+});
+
+describe("lastFinishSec", () => {
+  const reference = startedLate(trackFromPace(5000, () => 300), 30);
+  const against = (other: TrackPoint[]) => buildComparison(reference, other, NAMES);
+
+  it("waits for the slowest runner, on this race's clock", () => {
+    const faster = against(trackFromPace(5000, () => 270));
+    // 1600 s from a watch started 100 s before its race, against this one's 30 s.
+    const slower = against(startedLate(trackFromPace(5000, () => 320), 100));
+
+    expect(lastFinishSec(reference, [faster, slower])).toBeCloseTo(1630, 6);
+    expect(lastFinishSec(reference, [faster])).toBe(1530);
+  });
+
+  it("doesn't wait for a race of another length", () => {
+    expect(lastFinishSec(reference, [against(trackFromPace(20_000, () => 300))])).toBe(1530);
   });
 });
 

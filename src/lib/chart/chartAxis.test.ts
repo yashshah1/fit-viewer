@@ -74,6 +74,17 @@ describe("raceClockAxis", () => {
     ]);
   });
 
+  it("runs on past this race's finish when the points do", () => {
+    const track = trackFromPace(1000, () => 300);
+    const axis = raceClockAxis(track, clockSamples(track, raceClockTimes(track, 390)));
+
+    expect(axis.finish).toBe(300);
+    expect(axis.full).toEqual([0, 390]);
+    expect(axis.pointAt(390)).toMatchObject({ distanceM: 1000, elapsedSec: 390 });
+    // A stretch of course still ends at the finish.
+    expect(axis.rangeOf({ startDistanceM: 500, endDistanceM: 1000 })).toEqual([150, 300]);
+  });
+
   it("tells apart the moments of a stop", () => {
     // 1 km at 4 m/s, five minutes at an aid station, then another 1 km.
     // 800 s over 40 steps of 50 m puts a sample every 20 s.

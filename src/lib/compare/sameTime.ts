@@ -45,6 +45,18 @@ export function sameTimeComparison(comparison: Comparison, referenceSamples: Cha
   return { gaps, samples: clockSamples(onReferenceClock, timesSec) };
 }
 
+/**
+ * When the last runner finished, on the reference's clock. Races of different lengths are left out, or an ultra
+ * would squeeze the 10k it's compared with into the first few minutes of the chart. Over a shared stretch the other
+ * race ends where the routes part.
+ */
+export function lastFinishSec(reference: TrackPoint[], comparisons: Comparison[]): number {
+  const othersSec = comparisons
+    .filter(({ alignment, aligned }) => alignment !== "distance" && aligned.length > 0)
+    .map((comparison) => referenceSecAt(comparison, finishSec(comparison.sharedRange ? comparison.aligned : comparison.track)));
+  return Math.max(finishSec(reference), ...othersSec);
+}
+
 /** Where on its own track the other race was at a moment of the reference's clock; at its start before it set off, and its finish after. */
 export function comparisonDistanceAtTime(comparison: Comparison, referenceSec: number): number {
   return distanceAtTime(comparison.track, otherSecAt(comparison, referenceSec));

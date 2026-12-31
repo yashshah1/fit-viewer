@@ -242,6 +242,8 @@ export function RaceChart({
   const [firstValue, lastValue] = axisView(axis, zoomRange);
   const inView = (candidates: ChartSample[]) => (zoomRange ? samplesInView(candidates, axis, firstValue, lastValue) : candidates);
   const samples = inView(allSamples);
+  /** Up to this race's finish. By race clock the rest of the chart belongs to whoever finished later. */
+  const raceSamples = samples.filter((sample) => axis.valueOf(sample) <= axis.finish);
   const dragStart = useRef<{ distanceM: number; clientX: number } | null>(null);
   const [draftSelection, setDraftSelection] = useState<DistanceRange | null>(null);
   const { ref: containerRef, element: containerElement, width, height: paneHeight } = useElementSize<HTMLDivElement>();
@@ -263,7 +265,7 @@ export function RaceChart({
       // The gap over a shared stretch is the point of comparing it, however little of this race the stretch covers.
       (panel.key === "pace" ||
         (panel.key === "delta" && comparisons.some(({ sharedRange }) => sharedRange != null)) ||
-        panel.lines.some(({ value }) => samples.filter((sample) => value(sample) != null).length >= samples.length / 2)),
+        panel.lines.some(({ value }) => raceSamples.filter((sample) => value(sample) != null).length >= raceSamples.length / 2)),
   );
   if (width === 0 || panels.length === 0) {
     return (
@@ -274,7 +276,7 @@ export function RaceChart({
   }
 
   const altitudesM = samples.map((sample) => sample.altitudeM).filter((altitudeM): altitudeM is number => altitudeM != null);
-  const showsElevation = !hiddenPanels.includes("elevation") && altitudesM.length >= samples.length / 2;
+  const showsElevation = !hiddenPanels.includes("elevation") && altitudesM.length >= raceSamples.length / 2;
   const [elevationMin, elevationMax] = showsElevation ? elevationDomain(altitudesM) : [0, 1];
   const plotWidth = width - MARGIN.left - MARGIN.right - (showsElevation ? ELEVATION_AXIS_WIDTH : 0);
   const fittedPanelHeight = (paneHeight - MARGIN.top - MARGIN.bottom - (panels.length - 1) * PANEL_GAP) / panels.length;
@@ -347,8 +349,13 @@ export function RaceChart({
     }
   }
 
+  /** A stretch with no length, such as one dragged after this race finished, isn't a selection. */
+  function select(range: DistanceRange) {
+    if (range.endDistanceM > range.startDistanceM) onSelectionChange(range);
+  }
+
   function handlePointerUp() {
-    if (draftSelection) onSelectionChange(draftSelection);
+    if (draftSelection) select(draftSelection);
     dragStart.current = null;
     setDraftSelection(null);
   }
@@ -367,9 +374,9 @@ export function RaceChart({
     const endCursorM = hoveredBar?.endDistanceM ?? hoveredSample?.distanceM;
     // Escape is handled page-wide so it can close dialogs before clearing the selection.
     if (event.key === "[" && startCursorM != null) {
-      onSelectionChange(orderedRange(startCursorM, selection?.endDistanceM ?? lastM));
+      select(orderedRange(startCursorM, selection?.endDistanceM ?? lastM));
     } else if (event.key === "]" && endCursorM != null) {
-      onSelectionChange(orderedRange(selection?.startDistanceM ?? firstM, endCursorM));
+      select(orderedRange(selection?.startDistanceM ?? firstM, endCursorM));
     } else if (visibleBars) {
       const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
       if (direction === 0) return;
@@ -449,7 +456,7 @@ export function RaceChart({
                 {showsElevation && (
                   <>
                     <path
-                      d={`${pathFor(samples, (s) => s.altitudeM, sampleX, elevationY)} L${MARGIN.left + plotWidth},${top + panelHeight} L${MARGIN.left},${top + panelHeight} Z`}
+                      d={`${pathFor(samples, (s) => s.altitudeM, sampleX, elevationY)} L${sampleX(raceSamples[raceSamples.length - 1])},${top + panelHeight} L${MARGIN.left},${top + panelHeight} Z`}
                       clipPath={`url(#${clipId})`}
                       style={{ fill: "var(--chart-elevation)" }}
                     />

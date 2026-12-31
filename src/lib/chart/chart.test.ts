@@ -53,6 +53,17 @@ describe("clockSamples", () => {
     expect(paceAt(700)).toBeCloseTo(250, 6);
   });
 
+  it("carries on blank until a later finisher is in, without touching the pace before", () => {
+    // 1 km in 300 s, against someone who takes 400 s.
+    const track = trackFromPace(1000, () => 300).map((point) => ({ ...point, heartRateBpm: 150 }));
+    const samples = clockSamples(track, raceClockTimes(track, 400));
+    const after = samples.filter((sample) => sample.elapsedSec > 300);
+
+    expect(samples.at(-1)!.elapsedSec).toBeGreaterThanOrEqual(400);
+    expect(after.every((sample) => sample.distanceM === 1000 && sample.paceSecPerKm == null && sample.heartRateBpm == null)).toBe(true);
+    expect(samples.find((sample) => sample.elapsedSec === 300)!.paceSecPerKm).toBeCloseTo(300, 6);
+  });
+
   it("doesn't let a stop slow the running either side of it", () => {
     // Only the step across the edge of the stop mixes in; averaging over all 50 s would give about 346.
     expect(paceAt(240)).toBeLessThan(280);

@@ -17,8 +17,10 @@ export type AxisTick = { value: number; label: string };
  * race clock on a clock axis; the chart turns values into pixels without needing to know which it has.
  */
 export type ChartAxis = {
-  /** The first and last values of the whole race. */
+  /** The first and last values of the whole chart. */
   full: [number, number];
+  /** Where this race finished. The chart runs on past it by race clock when someone being compared finished later. */
+  finish: number;
   valueOf: (point: RacePoint) => number;
   /** Where a table row starts and ends. */
   spanOf: (span: Span) => [number, number];
@@ -40,6 +42,7 @@ export function distanceAxis(points: RacePoint[]): ChartAxis {
   const valueOf = (point: RacePoint) => point.distanceM;
   return {
     full: [points[0].distanceM, points[points.length - 1].distanceM],
+    finish: points[points.length - 1].distanceM,
     valueOf,
     spanOf: (span) => [span.startDistanceM, span.endDistanceM],
     rangeOf: (range) => [range.startDistanceM, range.endDistanceM],
@@ -61,17 +64,23 @@ export function raceClockAxis(track: TrackPoint[], points: RacePoint[]): ChartAx
   const startSec = track[0].elapsedSec;
   const finishSec = track[track.length - 1].elapsedSec;
   return clockAxis({
-    full: [startSec, finishSec],
+    full: [startSec, Math.max(finishSec, points[points.length - 1].elapsedSec)],
+    finish: finishSec,
     rangeOf: (range) => [timeAtDistance(track, range.startDistanceM), timeAtDistance(track, range.endDistanceM)],
     pointAt: (elapsedSec) => nearestOnGrid(points, elapsedSec, (point) => point.elapsedSec),
     jumpSec: finishSec - startSec > LONG_RACE_SEC ? LONG_RACE_JUMP_SEC : SHORT_RACE_JUMP_SEC,
   });
 }
 
-/** Lays a beer mile out along the race clock, since a beer takes time but covers no distance. `legs` are its beers and laps. */
-export function beerMileAxis(legs: Span[]): ChartAxis {
+/**
+ * Lays a beer mile out along the race clock, since a beer takes time but covers no distance. `legs` are its beers
+ * and laps; `untilSec` carries on to a later finisher.
+ */
+export function beerMileAxis(legs: Span[], untilSec = 0): ChartAxis {
+  const finishSec = legs[legs.length - 1].endSec;
   return clockAxis({
-    full: [legs[0].startSec, legs[legs.length - 1].endSec],
+    full: [legs[0].startSec, Math.max(finishSec, untilSec)],
+    finish: finishSec,
     rangeOf: (range) => [timeAtBarDistance(legs, range.startDistanceM, "start"), timeAtBarDistance(legs, range.endDistanceM, "end")],
     pointAt: (elapsedSec) => ({ distanceM: distanceAtBarTime(legs, elapsedSec), elapsedSec }),
     jumpSec: SHORT_RACE_JUMP_SEC,
@@ -80,13 +89,15 @@ export function beerMileAxis(legs: Span[]): ChartAxis {
 
 function clockAxis({
   full,
+  finish,
   rangeOf,
   pointAt,
   jumpSec,
-}: Pick<ChartAxis, "full" | "rangeOf" | "pointAt"> & { jumpSec: number }): ChartAxis {
+}: Pick<ChartAxis, "full" | "finish" | "rangeOf" | "pointAt"> & { jumpSec: number }): ChartAxis {
   const [startSec] = full;
   return {
     full,
+    finish,
     valueOf: (point) => point.elapsedSec,
     spanOf: (span) => [span.startSec, span.endSec],
     rangeOf,
