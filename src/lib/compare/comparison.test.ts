@@ -181,6 +181,11 @@ describe("buildSharedStretchComparison", () => {
     expect(aheadAt(comparison, 10_000, 2400)).toBeCloseTo(360, -1);
   });
 
+  it("has no running gap before the routes meet", () => {
+    expect(aheadAt(comparison, 3000, 720)).toBeNull();
+    expect(aheadAt(comparison, 5000, 1200)).not.toBeNull();
+  });
+
   it("puts the gap on the reference's 50 m grid, where the chart reads it", () => {
     expect(comparison.delta.slice(0, -1).every((point) => point.positionM % 50 === 0)).toBe(true);
     expect(comparison.delta.at(-1)!.positionM).toBeCloseTo(10_000, -1);

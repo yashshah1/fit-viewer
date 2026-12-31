@@ -176,10 +176,11 @@ export function comparisonHalvesDiffSec(comparison: Comparison, first: DistanceR
 
 /**
  * How many seconds the reference race was ahead on reaching `distanceM`, given its own clock time
- * there; negative when behind, null where the other race has no data.
+ * there; negative when behind, null where the other race has no data or before a shared stretch begins.
  */
 export function aheadAt(comparison: Comparison, distanceM: number, referenceElapsedSec: number): number | null {
   const { referenceStart } = comparison;
+  if (distanceM < referenceStart.distanceM) return null;
   const otherSec = comparisonTimeForSpan(comparison, referenceStart.distanceM, distanceM);
   return otherSec == null ? null : otherSec - (referenceElapsedSec - referenceStart.elapsedSec);
 }
