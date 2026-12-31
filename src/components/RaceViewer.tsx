@@ -22,7 +22,7 @@ import { fetchStravaRace, parseActivityId, stravaLoadError, type LoadError } fro
 import type { Position } from "@/lib/geo";
 import type { ParsedRace, TrackPoint } from "@/lib/track";
 import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewState";
-import { comparisonHalvesDiffSec, type Comparison } from "@/lib/compare/comparison";
+import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
 import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
 import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
@@ -70,12 +70,12 @@ const SMOOTHING_RADIUS = Math.round(SMOOTHING_WINDOW_M / CHART_STEP_M / 2);
 const BEER_MILE_SMOOTHING_RADIUS = Math.round(25 / BEER_MILE_STEP_SEC / 2);
 
 /**
- * A stop covers only a few metres, so timing the other race over the same metres says nothing.
- * Instead each stop is paired with the other race's stop at the same place, usually the same aid station.
+ * A stop covers only a few metres, so timing another race over the same metres says nothing.
+ * Instead each stop is paired with the other races' stops at the same place, usually the same aid station.
  */
-function stopsTab(stops: Segment[], comparison: Comparison | null, units: Units): SegmentTab {
-  if (!comparison) return { id: "stops", label: "Stops", segments: stops };
-  const { segments, times } = matchStops(stops, stopSegments(comparison.aligned, units));
+function stopsTab(stops: Segment[], comparisons: EntrantComparison[], units: Units): SegmentTab {
+  if (comparisons.length === 0) return { id: "stops", label: "Stops", segments: stops };
+  const { segments, times } = matchStops(stops, new Map(comparisons.map(({ id, aligned }) => [id, stopSegments(aligned, units)])));
   return { id: "stops", label: "Stops", segments, comparisonTimes: times };
 }
 
@@ -353,6 +353,11 @@ export function RaceViewer() {
     () => analysis && selection && selectionSegment(analysis.measuredTrack, selection, analysis.profile),
     [analysis, selection],
   );
+  // Finding every race's stops walks each whole track, so it's kept apart from what a new selection rebuilds.
+  const stopTabs = useMemo(
+    () => (analysis && analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparisons, units)] : []),
+    [analysis, comparisons, units],
+  );
   const tabs = useMemo((): SegmentTab[] => {
     if (!analysis) return [];
     const highlights: SegmentTab[] = analysis.halves
@@ -399,7 +404,6 @@ export function RaceViewer() {
             },
           ]
         : [];
-    const stopTabs: SegmentTab[] = analysis.stops.length > 0 ? [stopsTab(analysis.stops, comparison, units)] : [];
     const splitTab: SegmentTab = trackSplitRows
       ? {
           id: "splits",
@@ -423,7 +427,7 @@ export function RaceViewer() {
     return allTabs.map((tab) =>
       tab.segments.some((segment) => isSameRange(segment, selectedSegment)) ? tab : { ...tab, segments: [selectedSegment, ...tab.segments] },
     );
-  }, [analysis, openRace, raceType, units, selectedSegment, comparison, comparisons, trackSplitRows, trackSplitName, setTrackSplitName]);
+  }, [analysis, openRace, raceType, units, selectedSegment, comparisons, stopTabs, trackSplitRows, trackSplitName, setTrackSplitName]);
   const activeTab = tabs.find((tab) => tab.id === activeTabId) ?? tabs[0];
   const isFlatRace = isTrackRace(raceType) || raceType === "beer-mile";
   const hasForm = samples?.some((sample) => sample.stepLengthM != null || sample.groundContactMs != null) ?? false;

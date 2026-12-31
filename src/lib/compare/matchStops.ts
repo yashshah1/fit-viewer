@@ -3,25 +3,28 @@ import type { Segment } from "@/lib/analysis/segment";
 /** Aid stations sit at the same place each year; GPS and where the runner paused put stops this far apart. */
 const MAX_STOP_GAP_M = 500;
 
-/** Null where that race didn't stop at this place. */
-export type StopTimes = { referenceSec: number | null; otherSec: number | null };
+/** How long each race stopped at one place: the open race's null, or another's id missing, where it didn't stop there. */
+export type StopTimes = { referenceSec: number | null; otherSecById: Map<string, number> };
 
 /**
- * Pairs each race's stops by course position, so the Stops table can show how long each race spent
- * at the same aid station. `otherStops` must be on the reference's distance axis (the aligned track).
- * Stops only one race made get a row of their own; rows come back in course order.
+ * Pairs every race's stops by course position, so the Stops table can show how long each one spent at the same
+ * aid station. Each race's stops must be on the reference's distance axis (the aligned track). A place the
+ * reference ran straight past gets a row of its own; rows come back in course order.
  */
-export function matchStops(referenceStops: Segment[], otherStops: Segment[]): { segments: Segment[]; times: Map<string, StopTimes> } {
-  const matchFor = closestPairs(referenceStops, otherStops);
-  const matchedOthers = new Set(matchFor.values());
-  const times = new Map<string, StopTimes>();
-  for (const stop of referenceStops) {
-    times.set(stop.id, { referenceSec: stop.durationSec, otherSec: matchFor.get(stop)?.durationSec ?? null });
+export function matchStops(referenceStops: Segment[], stopsById: Map<string, Segment[]>): { segments: Segment[]; times: Map<string, StopTimes> } {
+  const segments = [...referenceStops];
+  const times = new Map<string, StopTimes>(referenceStops.map((stop) => [stop.id, { referenceSec: stop.durationSec, otherSecById: new Map() }]));
+  for (const [raceId, stops] of stopsById) {
+    const matchFor = closestPairs(segments, stops);
+    for (const [row, stop] of matchFor) times.get(row.id)!.otherSecById.set(raceId, stop.durationSec);
+    const matched = new Set(matchFor.values());
+    for (const stop of stops.filter((candidate) => !matched.has(candidate))) {
+      const row = { ...stop, id: `other-${raceId}-${stop.id}` };
+      segments.push(row);
+      times.set(row.id, { referenceSec: null, otherSecById: new Map([[raceId, stop.durationSec]]) });
+    }
   }
-  const otherOnly = otherStops.filter((stop) => !matchedOthers.has(stop)).map((stop) => ({ ...stop, id: `other-${stop.id}` }));
-  for (const stop of otherOnly) times.set(stop.id, { referenceSec: null, otherSec: stop.durationSec });
-  const segments = [...referenceStops, ...otherOnly].sort((a, b) => a.startDistanceM - b.startDistanceM);
-  return { segments, times };
+  return { segments: segments.sort((a, b) => a.startDistanceM - b.startDistanceM), times };
 }
 
 /** Closest pairs first, each stop used once, so a near neighbour can't take another stop's aid station. */

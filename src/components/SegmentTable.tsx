@@ -12,7 +12,7 @@ import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { formatDuration } from "@/lib/format";
 import { formatDistance, formatPace, paceInUnits, type PaceUnit, type Units } from "@/lib/units";
 import { ComparisonBar, ComparisonBarHeader } from "./ComparisonBar";
-import { biggestGapSec, GapCells, GapHeaders } from "./GapColumns";
+import { biggestGapSec, biggestStopGapSec, GapCells, GapHeaders, StopCells } from "./GapColumns";
 import { SegmentedControl } from "./RaceControls";
 import { useStoredState } from "./useStoredState";
 
@@ -27,7 +27,7 @@ export type SegmentTab = {
   footer?: ReactNode;
   /** Overrides the usual column order. */
   columnOrder?: ColumnKey[];
-  /** Each row's time in both races, when it can't be read off the course (stops). Keyed by segment id. */
+  /** Each row's time in every race, when it can't be read off the course (stops). Keyed by segment id. */
   comparisonTimes?: Map<string, StopTimes>;
   /** A first row the watch didn't record, listed anyway so the rows after it keep their numbers. */
   unrecordedFirstRow?: string;
@@ -172,21 +172,23 @@ export function SegmentTable({
   const [storedGapBy, setGapBy] = useStoredState<GapBy>("gapBy", "split", isGapBy);
   // Rows that overlap or skip about have no running total.
   const gapBy = showsLead ? storedGapBy : "split";
-  // Stops are paired with the focused race's stops rather than timed over the same stretch.
-  const showsGaps = comparisons.length > 1 && !activeTab.comparisonTimes;
-  const biggestSec = showsGaps ? biggestGapSec(segments, comparisons, gapBy) : 0;
+  const showsGaps = comparisons.length > 1;
+  const { comparisonTimes } = activeTab;
+  const biggestSec = showsGaps ? (comparisonTimes ? biggestStopGapSec(segments, comparisonTimes, comparisons) : biggestGapSec(segments, comparisons, gapBy)) : 0;
   const groups = [...new Set(segments.map((segment) => segment.group))];
   // A stop's label already says where it was, and its start and end are the same spot.
   const showsDistanceRange = segments.some((segment) => segment.group !== "stops");
-  const timesFor = (segment: Segment): StopTimes =>
-    activeTab.comparisonTimes?.get(segment.id) ?? {
+  /** This race's time and the shown one's. */
+  const timesFor = (segment: Segment): { referenceSec: number | null; otherSec: number | null } => {
+    const stopTimes = comparisonTimes?.get(segment.id);
+    if (stopTimes) return { referenceSec: stopTimes.referenceSec, otherSec: (comparison && stopTimes.otherSecById.get(comparison.id)) ?? null };
+    // A beer in official mode covers no distance, so the other race's time can't be read off the course.
+    const canTime = comparison != null && !isStandingStill(segment);
+    return {
       referenceSec: segment.durationSec,
-      otherSec:
-        // A beer in official mode covers no distance, so the other race's time can't be read off the course.
-        comparison && !isStandingStill(segment)
-          ? comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM)
-          : null,
+      otherSec: canTime ? comparisonTimeForSpan(comparison, segment.startDistanceM, segment.endDistanceM) : null,
     };
+  };
   const isSelected = (segment: Segment) =>
     selection != null &&
     Math.abs(segment.startDistanceM - selection.startDistanceM) < 0.5 &&
@@ -303,6 +305,7 @@ export function SegmentTable({
                 .filter((segment) => segment.group === group)
                 .map((segment) => {
                   const { referenceSec, otherSec } = timesFor(segment);
+                  const stopTimes = comparisonTimes?.get(segment.id);
                   return (
                     <tr
                       key={segment.id}
@@ -322,7 +325,8 @@ export function SegmentTable({
                     >
                       <td className={classMerge(STICKY_CELL, "whitespace-nowrap py-2 pl-1 font-medium")}>{segment.label}</td>
                       <td className={classMerge("py-2 pl-3 text-right font-semibold", showsGaps && "pr-1.5")}>{formatOptionalDuration(referenceSec)}</td>
-                      {showsGaps && <GapCells segment={segment} comparisons={comparisons} gapBy={gapBy} biggestSec={biggestSec} />}
+                      {showsGaps && !stopTimes && <GapCells segment={segment} comparisons={comparisons} gapBy={gapBy} biggestSec={biggestSec} />}
+                      {showsGaps && stopTimes && <StopCells segment={segment} times={stopTimes} comparisons={comparisons} biggestSec={biggestSec} />}
                       {comparison && !showsGaps && (
                         <>
                           <td className="py-2 pl-3 text-right font-semibold">{formatOptionalDuration(otherSec)}</td>
