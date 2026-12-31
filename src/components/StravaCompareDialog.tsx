@@ -7,12 +7,14 @@ import type { ActivitySummary } from "@/lib/strava/types";
 import { isUnits, type Units } from "@/lib/units";
 import { Dialog } from "./Dialog";
 import { StravaActivityBrowser } from "./StravaSearch";
-import { StravaSearchTable } from "./StravaSearchTable";
+import { StravaSearchTable, type ActivitySelection } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
 
 type Props = {
   race: RaceIdentity & { startMs: number; stravaActivityId?: number };
-  onPick: (activity: ActivitySummary) => void;
+  onPick: (activities: ActivitySummary[]) => void;
+  /** How many more races fit. */
+  room: number;
   onReconnectNeeded: () => void;
   onClose: () => void;
 };
@@ -25,12 +27,20 @@ type SameRaceResult = { activities: ActivitySummary[] } | { errorMessage: string
  */
 const sameRaceCache = new Map<string, ActivitySummary[]>();
 
-export function StravaCompareDialog({ race, onPick, onReconnectNeeded, onClose }: Props) {
+export function StravaCompareDialog({ race, onPick, room, onReconnectNeeded, onClose }: Props) {
   const [units] = useStoredState<Units>("units", "km", isUnits);
   const sameRace = useSameRaceActivities(race, onReconnectNeeded);
+  const [picked, setPicked] = useState<ActivitySummary[]>([]);
+  const selection: ActivitySelection = {
+    ids: new Set(picked.map(({ id }) => id)),
+    onToggle: (activity) =>
+      setPicked((current) => (current.some(({ id }) => id === activity.id) ? current.filter(({ id }) => id !== activity.id) : [...current, activity])),
+    isFull: picked.length >= room,
+  };
+  const pickOne = (activity: ActivitySummary) => onPick([activity]);
 
   return (
-    <Dialog title="Compare with a Strava activity" onClose={onClose}>
+    <Dialog title="Compare with Strava activities" onClose={onClose}>
       <section className="flex flex-col gap-2">
         <h3 className="font-medium">Same race, other years</h3>
         <p className="text-sm text-muted">Activities within three weeks of this date in other years, of a similar distance, from the same start.</p>
@@ -40,14 +50,26 @@ export function StravaCompareDialog({ race, onPick, onReconnectNeeded, onClose }
           <p className="text-sm text-muted">None found. Search all activities below.</p>
         )}
         {sameRace && "activities" in sameRace && sameRace.activities.length > 0 && (
-          <StravaSearchTable activities={sameRace.activities} units={units} onPick={onPick} />
+          <StravaSearchTable activities={sameRace.activities} units={units} onPick={pickOne} selection={selection} />
         )}
       </section>
 
       <section className="flex flex-col gap-3 border-t border-floating-border pt-5">
         <h3 className="font-medium">All activities</h3>
-        <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={onPick} />
+        <StravaActivityBrowser onReconnectNeeded={onReconnectNeeded} onPick={pickOne} selection={selection} />
       </section>
+      {picked.length > 0 && (
+        <div className="sticky bottom-0 -mx-5 -mb-5 flex items-center gap-4 rounded-b-lg border-t border-floating-border bg-floating px-5 py-3 text-sm">
+          <button
+            type="button"
+            onClick={() => onPick(picked)}
+            className="rounded-md bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+          >
+            {picked.length === 1 ? "Compare 1 race" : `Compare ${picked.length} races`}
+          </button>
+          {selection.isFull && <span className="text-muted">That&apos;s as many as fit.</span>}
+        </div>
+      )}
     </Dialog>
   );
 }

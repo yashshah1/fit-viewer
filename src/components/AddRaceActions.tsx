@@ -2,7 +2,7 @@ import { classMerge } from "@/lib/classMerge";
 import { FileInputLabel } from "./FileInputLabel";
 
 type Props = {
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
   /** Absent while Strava isn't connected. */
   onCompareStrava?: () => void;
   /** Absent while a ghost is already running. */
@@ -17,19 +17,19 @@ const ACTION_BUTTON =
 const COMPACT_BUTTON = "flex-none border-zinc-300 px-2 py-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300";
 
 /** The ways to pick something to compare the open race with. */
-export function AddRaceActions({ onFile, onCompareStrava, onStartGhost, isCompact }: Props) {
-  const fileTitle = onCompareStrava || isCompact ? "Compare with a file" : "Compare with another race";
+export function AddRaceActions({ onFiles, onCompareStrava, onStartGhost, isCompact }: Props) {
+  const fileTitle = onCompareStrava || isCompact ? "Compare with files" : "Compare with other races";
   const className = classMerge(ACTION_BUTTON, isCompact && COMPACT_BUTTON);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {isCompact && <span className="text-muted">Add</span>}
       {onCompareStrava && (
-        <button type="button" onClick={onCompareStrava} title="Compare with a Strava activity" className={className}>
-          {isCompact ? "Strava" : "Compare with a Strava activity"}
+        <button type="button" onClick={onCompareStrava} title="Compare with Strava activities" className={className}>
+          {isCompact ? "Strava" : "Compare with Strava activities"}
         </button>
       )}
-      <FileInputLabel accept=".fit,.gpx" onFile={onFile} title={fileTitle} className={className}>
-        {isCompact ? "File" : fileTitle}
+      <FileInputLabel accept=".fit,.gpx" onFiles={onFiles} title={fileTitle} className={className}>
+        {isCompact ? "Files" : fileTitle}
       </FileInputLabel>
       {onStartGhost && (
         <button type="button" onClick={onStartGhost} title="Race a ghost" className={className}>

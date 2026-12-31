@@ -25,7 +25,7 @@ import { decodeViewState, encodeViewState, type ViewState } from "@/lib/viewStat
 import { comparisonHalvesDiffSec } from "@/lib/compare/comparison";
 import { compareEntrant, comparisonTotals, entrantLabels, entrantRace, type EntrantComparison } from "@/lib/compare/entrant";
 import { matchStops } from "@/lib/compare/matchStops";
-import { REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
+import { MAX_RACES, REFERENCE_COLOR_VAR } from "@/lib/compare/raceColors";
 import { comparisonCursorPosition, sameTimeComparison, type CompareBy } from "@/lib/compare/sameTime";
 import { matchLibraryCourse, type LibraryCourseListing } from "@/lib/course/courseLibrary";
 import { watchDistanceError } from "@/lib/course/courseSuggestion";
@@ -444,7 +444,7 @@ export function RaceViewer() {
   const hoveredSegment = tabs.flatMap((tab) => tab.segments).find((segment) => segment.id === hoveredSegmentId) ?? null;
   const highlightedSegment = hoveredSegment ?? selectedSegment ?? null;
 
-  const restoreComparison = useEffectEvent((activityId: number) => entrants.addStravaRace(activityId));
+  const restoreComparison = useEffectEvent((activityId: number) => entrants.addStravaRaces([{ id: activityId, name: "" }]));
 
   useEffect(() => {
     const activityId = comparisonIdToRestore.current;
@@ -708,7 +708,7 @@ export function RaceViewer() {
         onClear={entrants.clear}
         isFull={entrants.isFull}
         addActions={{
-          onFile: entrants.addFile,
+          onFiles: entrants.addFiles,
           onCompareStrava: athlete ? () => setIsCompareDialogOpen(true) : undefined,
           onStartGhost: hasGhost ? undefined : startGhost,
         }}
@@ -738,15 +738,16 @@ export function RaceViewer() {
         }
       />
       {!hasRaceDetails && ghostControls}
-      {entrants.isLoading && <p className="text-sm text-muted">Loading the comparison from Strava…</p>}
+      {entrants.isLoading && <p className="text-sm text-muted">Loading from Strava…</p>}
       {entrants.question && (
         <RouteQuestionPrompt
           key={raceKey(entrants.question.race)}
           question={entrants.question}
           referenceName={openRace.name}
-          isOnlyEntrant={entrants.entrants.length === 0}
+          isOnlyEntrant={entrants.isOnlyQuestion}
           units={units}
           onChoose={entrants.answerQuestion}
+          onSkip={entrants.skipQuestion}
         />
       )}
       {entrants.error && (
@@ -860,9 +861,10 @@ export function RaceViewer() {
             start: raceStart(openRace.track),
             stravaActivityId: openRace.stravaActivityId,
           }}
-          onPick={(activity) => {
+          room={MAX_RACES - 1 - entrants.entrants.length}
+          onPick={(activities) => {
             setIsCompareDialogOpen(false);
-            entrants.addStravaRace(activity.id);
+            entrants.addStravaRaces(activities);
           }}
           onReconnectNeeded={() => {
             setIsCompareDialogOpen(false);

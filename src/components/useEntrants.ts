@@ -18,8 +18,12 @@ import { MAX_RACES } from "@/lib/compare/raceColors";
 import { cropRace } from "@/lib/cropRace";
 import { raceNameFromFile, type LoadedRace } from "@/lib/loadedRace";
 import { parseTrackFile, TrackParseError } from "@/lib/parse/parseTrackFile";
-import { fetchStravaRace, stravaLoadError } from "@/lib/strava/fetchRace";
+import { fetchStravaRace, stravaLoadError, type LoadError } from "@/lib/strava/fetchRace";
 import type { ReverseMode, RouteQuestion } from "./RouteQuestionPrompt";
+
+type RacePick = { name: string; load: () => Promise<LoadedRace> };
+
+const fileError = (error: unknown): LoadError => ({ message: error instanceof TrackParseError ? error.message : "Could not read this file." });
 
 /**
  * What the open race is compared with. `loadedRace` is that race whole; the hook hands back `openRace`, which is
@@ -30,11 +34,12 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   /** The entrant whose details are shown, where there's room for only one. */
   const [focusedId, setFocusedId] = useState<string | null>(null);
   /**
-   * A race on another course that would fit reversed or cropped, waiting for the user to say whether it should.
+   * Races on another course that would fit reversed or cropped, waiting for the user to say whether they should.
    * Asked rather than assumed, so a wrong file isn't quietly flipped or trimmed.
    */
-  const [question, setQuestion] = useState<RouteQuestion | null>(null);
-  /** Why the last race picked couldn't be compared, such as an unreadable file. */
+  const [questions, setQuestions] = useState<RouteQuestion[]>([]);
+  const question = questions.at(0) ?? null;
+  /** Why some of the last races picked couldn't be compared, such as an unreadable file. */
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [ownLabels, setOwnLabels] = useState<OwnLabels>({});
@@ -44,50 +49,71 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   const isFull = entrants.length >= MAX_RACES - 1;
   const openRace = useMemo(() => loadedRace && (crop ? cropRace(loadedRace, crop) : loadedRace), [loadedRace, crop]);
 
-  function enter(entrant: NewEntrant) {
-    setEntrants((current) => withEntrant(current, entrant));
-    setFocusedId(entrant.id);
-    setQuestion(null);
-    setError(null);
+  /** Adds entrants together, showing the last one's details. */
+  function enter(entering: NewEntrant[]) {
+    const last = entering.at(-1);
+    if (!last) return;
+    setEntrants((current) => entering.reduce(withEntrant, current));
+    setFocusedId(last.id);
   }
 
-  function addRace(race: LoadedRace) {
-    const match = loadedRace ? matchRoutes(loadedRace.track, race.track) : ({ kind: "direct" } as const);
-    if (match.kind === "direct") {
-      enter(newRaceEntrant(race));
-      return;
-    }
-    setQuestion({ race, ...match });
-    setError(null);
+  /** Races whose route matches go straight in; the user is asked about the others one at a time. */
+  function addRaces(races: LoadedRace[]) {
+    const matched = races.map((race) => ({ race, match: loadedRace ? matchRoutes(loadedRace.track, race.track) : ({ kind: "direct" } as const) }));
+    enter(matched.filter(({ match }) => match.kind === "direct").map(({ race }) => newRaceEntrant(race)));
+    const asked = matched.flatMap(({ race, match }) => (match.kind === "direct" ? [] : [{ race, ...match }]));
+    setQuestions((current) => [...current, ...asked]);
+  }
+
+  /** Loads races together and adds those that could be read, saying what became of the rest. */
+  async function addAll(picks: RacePick[], describeError: (error: unknown) => LoadError) {
+    const room = MAX_RACES - 1 - entrants.length;
+    const taken = picks.slice(0, room);
+    const loads = await Promise.allSettled(taken.map(({ load }) => load()));
+    const problems = loads.flatMap((load, index) => (load.status === "rejected" ? [{ name: taken[index].name, ...describeError(load.reason) }] : []));
+    addRaces(loads.flatMap((load) => (load.status === "fulfilled" ? [load.value] : [])));
+    const expired = problems.find(({ needsReconnect }) => needsReconnect);
+    if (expired) onReconnectNeeded(expired.message);
+    const messages = problems.filter(({ needsReconnect }) => !needsReconnect).map(({ name, message }) => (picks.length > 1 ? `${name}: ${message}` : message));
+    if (picks.length > room) messages.push(`Only ${MAX_RACES} races fit at once, so ${picks.length - room} weren't added.`);
+    setError(messages.join(" ") || null);
+  }
+
+  function addFiles(files: File[]) {
+    return addAll(
+      files.map((file) => ({
+        name: file.name,
+        load: async () => ({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) }),
+      })),
+      fileError,
+    );
+  }
+
+  async function addStravaRaces(activities: { id: number; name: string }[]) {
+    setIsLoading(true);
+    await addAll(
+      activities.map(({ id, name }) => ({
+        name,
+        load: async () => {
+          const race = await fetchStravaRace(id);
+          // The same race in other years shares a name, so the year tells them apart in the legend.
+          return { ...race, name: `${race.name} (${new Date(race.startMs).getFullYear()})` };
+        },
+      })),
+      stravaLoadError,
+    );
+    setIsLoading(false);
   }
 
   function answerQuestion(mode: ReverseMode | SharedRouteMode) {
     if (!question) return;
-    if (question.kind === "reverse") enter(newRaceEntrant(question.race, { isReversed: mode === "reverse" }));
-    else enter(newRaceEntrant(question.race, { shared: { route: question.route, mode: mode as SharedRouteMode } }));
+    if (question.kind === "reverse") enter([newRaceEntrant(question.race, { isReversed: mode === "reverse" })]);
+    else enter([newRaceEntrant(question.race, { shared: { route: question.route, mode: mode as SharedRouteMode } })]);
+    skipQuestion();
   }
 
-  async function addFile(file: File) {
-    try {
-      addRace({ ...parseTrackFile(file.name, await file.arrayBuffer()), name: raceNameFromFile(file.name) });
-    } catch (caught) {
-      setError(caught instanceof TrackParseError ? caught.message : "Could not read this file.");
-    }
-  }
-
-  async function addStravaRace(activityId: number) {
-    setIsLoading(true);
-    try {
-      const race = await fetchStravaRace(activityId);
-      // The same race in other years shares a name, so the year tells them apart in the legend.
-      addRace({ ...race, name: `${race.name} (${new Date(race.startMs).getFullYear()})` });
-    } catch (caught) {
-      const { message, needsReconnect } = stravaLoadError(caught);
-      if (needsReconnect) onReconnectNeeded(message);
-      else setError(message);
-    } finally {
-      setIsLoading(false);
-    }
+  function skipQuestion() {
+    setQuestions((current) => current.slice(1));
   }
 
   function updateRace(id: string, change: (entrant: RaceEntrant) => RaceEntrant) {
@@ -96,7 +122,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
 
   /** Starts from the race as loaded, so the mode can be switched back and forth; a course picked for the old crop goes with it. */
   function setSharedRouteMode({ race, shared }: RaceEntrant, mode: SharedRouteMode) {
-    if (shared) enter(newRaceEntrant(race, { shared: { ...shared, mode } }));
+    if (shared) enter([newRaceEntrant(race, { shared: { ...shared, mode } })]);
   }
 
   function updateCourse(id: string, change: (choice: CourseChoice) => CourseChoice) {
@@ -120,7 +146,7 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
   function clear() {
     setEntrants([]);
     setOwnLabels({});
-    setQuestion(null);
+    setQuestions([]);
     setError(null);
   }
 
@@ -131,13 +157,16 @@ export function useEntrants(loadedRace: LoadedRace | null, onReconnectNeeded: (m
     focused,
     isFull,
     question,
+    /** Nothing else is compared or waiting to be, so the open race could be cropped to match the one asked about. */
+    isOnlyQuestion: entrants.length === 0 && questions.length === 1,
     error,
     isLoading,
     ownLabels,
-    addFile,
-    addStravaRace,
+    addFiles,
+    addStravaRaces,
     answerQuestion,
-    setGhost: (plan: GhostPlan) => enter({ kind: "ghost", id: "ghost", plan }),
+    skipQuestion,
+    setGhost: (plan: GhostPlan) => enter([{ kind: "ghost", id: "ghost", plan }]),
     setSharedRouteMode,
     updateCourse,
     pickCourse,

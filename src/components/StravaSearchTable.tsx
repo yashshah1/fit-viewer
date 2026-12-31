@@ -9,6 +9,15 @@ type Props = {
   units: Units;
   /** When set, rows are buttons that pick the activity; otherwise they link to its analysis. */
   onPick?: (activity: ActivitySummary) => void;
+  /** Adds a checkbox to each row, for picking several. */
+  selection?: ActivitySelection;
+};
+
+export type ActivitySelection = {
+  ids: Set<number>;
+  onToggle: (activity: ActivitySummary) => void;
+  /** No more can be picked, so only the picked ones respond. */
+  isFull: boolean;
 };
 
 /** "TrailRun" reads as "Trail Run". */
@@ -16,12 +25,13 @@ export function sportTypeLabel(sportType: string): string {
   return sportType.replace(/([a-z])([A-Z])/g, "$1 $2");
 }
 
-export function StravaSearchTable({ activities, units, onPick }: Props) {
+export function StravaSearchTable({ activities, units, onPick, selection }: Props) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm tabular-nums">
         <thead className="text-xs uppercase tracking-wide text-muted">
           <tr>
+            {selection && <th aria-label="Pick" className="w-8 py-2 pl-1" />}
             <th className="py-2 pl-1 font-medium">Date</th>
             <th className="py-2 pl-3 font-medium">Name</th>
             <th className="py-2 pl-3 font-medium">Type</th>
@@ -33,7 +43,7 @@ export function StravaSearchTable({ activities, units, onPick }: Props) {
         </thead>
         <tbody>
           {activities.map((activity) => (
-            <ActivityRow key={activity.id} activity={activity} units={units} onPick={onPick} />
+            <ActivityRow key={activity.id} activity={activity} units={units} onPick={onPick} selection={selection} />
           ))}
         </tbody>
       </table>
@@ -41,12 +51,26 @@ export function StravaSearchTable({ activities, units, onPick }: Props) {
   );
 }
 
-function ActivityRow({ activity, units, onPick }: { activity: ActivitySummary; units: Units; onPick?: Props["onPick"] }) {
+function ActivityRow({ activity, units, onPick, selection }: { activity: ActivitySummary } & Omit<Props, "activities">) {
+  const isPicked = selection?.ids.has(activity.id) ?? false;
   const stretchedClassName = "text-left font-medium outline-none after:absolute after:inset-0";
   const mutedCell = "whitespace-nowrap py-2 pl-3 text-right text-zinc-600 dark:text-zinc-400";
   return (
     // The name link or button stretches over the whole row, so clicking anywhere on it opens or picks the activity.
     <tr className="relative border-t border-zinc-200 hover:bg-zinc-50 has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-orange-500 dark:border-zinc-800 dark:hover:bg-zinc-800">
+      {selection && (
+        <td className="py-2 pl-1">
+          {/* Above the name's button, which covers the rest of the row. */}
+          <input
+            type="checkbox"
+            aria-label={`Pick ${activity.name}`}
+            checked={isPicked}
+            disabled={selection.isFull && !isPicked}
+            onChange={() => selection.onToggle(activity)}
+            className="relative z-10 size-4 align-middle"
+          />
+        </td>
+      )}
       <td className="whitespace-nowrap py-2 pl-1 text-zinc-600 dark:text-zinc-400">{formatActivityDate(activity.startDateLocal)}</td>
       <td className="py-2 pl-3">
         <span className="flex min-w-48 items-center gap-2">

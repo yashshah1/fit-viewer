@@ -28,6 +28,7 @@ export function RouteQuestionPrompt({
   isOnlyEntrant,
   units,
   onChoose,
+  onSkip,
 }: {
   question: RouteQuestion;
   referenceName: string;
@@ -35,6 +36,8 @@ export function RouteQuestionPrompt({
   isOnlyEntrant: boolean;
   units: Units;
   onChoose: (mode: ReverseMode | SharedRouteMode) => void;
+  /** Leaves this race out. */
+  onSkip: () => void;
 }) {
   const { race } = question;
   const options: ModeOption<ReverseMode | SharedRouteMode>[] =
@@ -91,6 +94,9 @@ export function RouteQuestionPrompt({
           className="rounded-md bg-amber-600 px-3 py-1 font-medium text-white hover:bg-amber-700 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
         >
           Compare
+        </button>
+        <button type="button" onClick={onSkip} className="px-1 underline underline-offset-2">
+          Skip
         </button>
       </div>
     </div>

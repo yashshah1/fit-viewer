@@ -7,7 +7,7 @@ import { ActivityListError, activityPages, MAX_PAGES, PAGE_SIZE } from "@/lib/st
 import type { ActivitySummary } from "@/lib/strava/types";
 import { isUnits, type Units } from "@/lib/units";
 import { NO_FILTER_INPUTS, StravaSearchFilters, toActivityFilters } from "./StravaSearchFilters";
-import { StravaSearchTable } from "./StravaSearchTable";
+import { StravaSearchTable, type ActivitySelection } from "./StravaSearchTable";
 import { useStoredState } from "./useStoredState";
 
 /** Typing a year into a date input changes it once per digit; wait so each keystroke isn't a Strava request. */
@@ -40,10 +40,11 @@ type BrowserProps = {
   onReconnectNeeded: () => void;
   /** Picking a row calls this instead of opening the activity, as the compare dialog does. */
   onPick?: (activity: ActivitySummary) => void;
+  selection?: ActivitySelection;
 };
 
 /** Date range, filters and results; renders only in the browser (see `StravaSearch`). */
-export function StravaActivityBrowser({ onReconnectNeeded, onPick }: BrowserProps) {
+export function StravaActivityBrowser({ onReconnectNeeded, onPick, selection }: BrowserProps) {
   const reconnect = useEffectEvent(onReconnectNeeded);
   const [units] = useStoredState<Units>("units", "km", isUnits);
   const [dateRange, setDateRange] = useState(lastTwelveMonths);
@@ -112,7 +113,7 @@ export function StravaActivityBrowser({ onReconnectNeeded, onPick }: BrowserProp
           hint="Try fewer name words, more activity types, a wider distance or time range, or turn off Races only."
         />
       )}
-      {matchingActivities.length > 0 && <StravaSearchTable activities={matchingActivities} units={units} onPick={onPick} />}
+      {matchingActivities.length > 0 && <StravaSearchTable activities={matchingActivities} units={units} onPick={onPick} selection={selection} />}
     </div>
   );
 }
